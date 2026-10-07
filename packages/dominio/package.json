@@ -1,0 +1,19 @@
+{
+  "name": "@crm/dominio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Las reglas del negocio que comparten la app, las funciones y las pruebas: zona horaria, y después agenda, pacientes y validaciones.",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.3"
+  }
+}

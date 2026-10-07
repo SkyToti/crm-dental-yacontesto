@@ -1,0 +1,22 @@
+# Secretos: nunca, bajo ninguna circunstancia
+.env
+.env.*
+!.env.example
+
+# Dependencias y builds
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Vercel (se liga desde la PC de Diego)
+.vercel/
+
+# Capturas y salidas de las verificaciones
+capturas/
+test-results/
+playwright-report/
+
+# Sistema
+*.log
+Thumbs.db
+.DS_Store

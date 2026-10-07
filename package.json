@@ -1,0 +1,17 @@
+{
+  "name": "crm-dental",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "CRM clínico de YaContesto para clínicas dentales. Plan: docs/PLAN-FASE-1.md.",
+  "packageManager": "pnpm@12.6.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "node scripts/pnpm.mjs -r run typecheck && node scripts/pnpm.mjs -r run test && node scripts/pnpm.mjs --filter @crm/web run build",
+    "typecheck": "node scripts/pnpm.mjs -r run typecheck",
+    "test": "node scripts/pnpm.mjs -r run test",
+    "dev": "node scripts/pnpm.mjs --filter @crm/web run dev"
+  }
+}

@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Cadena de suministro (REVISION-STACK §5, control 5; el gusano de npm de sep-2025):
+# ninguna versión nueva entra antes de 24 horas de publicada...
+minimumReleaseAge: 1440
+# ...y ningún paquete corre scripts al instalarse sin estar en esta lista, uno por uno.
+onlyBuiltDependencies: []

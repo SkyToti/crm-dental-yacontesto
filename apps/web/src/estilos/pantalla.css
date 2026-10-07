@@ -1,0 +1,148 @@
+/* La cabeza y las piezas que comparten todas las pantallas (docs/DISENO.md §5 y §7). Los nombres de clase
+   son los del prototipo (agenda-*) a propósito: la agenda se porta en la subfase 1.4 sin renombrar nada. */
+
+/* Una pantalla completa: crece desde lo que la abrió; en el teléfono, hoja desde abajo */
+.agenda {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 14px 24px 12px;
+  background: var(--papel);
+  color: var(--tinta);
+}
+.agenda[data-telefono] {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  grid-template-rows: auto auto auto auto auto;
+}
+
+.agenda-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.agenda-regresar {
+  margin-left: -10px;
+}
+
+.agenda-cabeza {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.agenda[data-telefono] .agenda-cabeza {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.agenda-titulo {
+  margin: 0;
+  font-size: var(--t-titulo);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.agenda-que {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--tinta-2);
+}
+
+/* Cifras grandes y ligeras; la etiqueta chica al lado, nunca en mayúsculas */
+.agenda-cifra {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.agenda-cifra-valor {
+  font-size: 2.3rem;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.agenda-cifra-etiqueta {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+
+/* La procedencia: qué es dato y qué es ejemplo (regla 7 del diseño) */
+.agenda-nota {
+  margin: 0;
+  max-width: 64ch; /* ~75 letras por renglón */
+  font-size: 12.5px;
+  color: var(--tinta-2);
+}
+
+.detalle-regresar {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  margin-left: -10px;
+  border-radius: var(--r-control);
+  font-size: 15px;
+  transition: background-color 0.2s;
+}
+.detalle-regresar:hover {
+  background: rgba(24, 25, 25, 0.06);
+}
+.detalle-regresar:focus-visible {
+  outline: 1.5px solid currentColor;
+  outline-offset: 0;
+}
+
+/* El aviso con «Deshacer»: tinta con texto blanco; el choque lleva un anillo y un punto ámbar */
+.agenda-aviso {
+  position: absolute;
+  left: 50%;
+  bottom: 60px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(640px, calc(100% - 40px));
+  margin-left: calc(-1 * min(320px, 50% - 20px));
+  padding: 10px 12px 10px 18px;
+  border-radius: 12px;
+  background: var(--tinta);
+  color: #fff;
+  font-size: 14.5px;
+  box-shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.55);
+}
+.agenda[data-telefono] > .agenda-aviso {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+}
+.agenda-aviso[data-choque] {
+  box-shadow: inset 0 0 0 1.5px var(--ambar), 0 12px 28px -18px rgba(0, 0, 0, 0.55);
+}
+.agenda-aviso[data-choque] .agenda-aviso-texto::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--ambar);
+  vertical-align: 1px;
+}
+.agenda-aviso-texto {
+  flex: 1;
+}
+.agenda-aviso-deshacer {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-control);
+  background: var(--lima);
+  color: var(--tinta);
+  font-size: 14px;
+  font-weight: 500;
+}

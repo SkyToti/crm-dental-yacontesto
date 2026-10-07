@@ -1,0 +1,345 @@
+# Plan del CRM dental de YaContesto: fase 1 (2 semanas)
+
+> Aprobado por Diego el 7-oct-2026. Es el encargo de cada sesión: la sesión de una subfase lee su sección y la hace. Al cerrar cada subfase se actualiza la tabla «Estado» y se deja el encargo de la siguiente en `../ESTADO.md`. Las rutas que empiezan con `clientes/`, `notas/` o `src/` son de `proyecto/` (la carpeta de arriba), del estudio o del bot, según el renglón.
+
+## Estado
+
+| | Subfase | Estado | Evidencia |
+|---|---|---|---|
+| 1.0 | Cimientos | **Hecha el 7-oct-2026** | `pnpm check` verde: tipos en 3 paquetes, 19 pruebas de `dominio`, 4 de la app y 3 archivos pgTAP con 23 aserciones de la base, más el build. La app abre en 390 y 1194 px con los tokens del prototipo (fondo `#f6f6f6`, Urbanist cargada, letra mínima 12.5 px, sin desborde horizontal). El ensayo de PGlite pasó entero. La prueba 001 encontró que sin sesión se podía ejecutar una función de `public`: arreglado y vigilado por la 002 (ver «Lo que encontró 1.0») |
+| 1.1 | Datos multiempresa y seguridad | Siguiente | |
+| 1.2 | Accesos con doble factor | Pendiente | |
+| 1.3 | Pacientes | Pendiente | |
+| 1.4 | La agenda de verdad | Pendiente | |
+| 1.5 | La recepcionista agenda en el CRM | Pendiente | |
+| 1.6 | El expediente | Pendiente | |
+| 1.7 | iPad, en línea y el día completo | Pendiente | |
+
+### Lo que encontró 1.0
+
+- **El ensayo de PGlite pasó entero** (`000_motor.test.sql`, 9 aserciones). Corren las cuatro cosas: la exclusión con `btree_gist`, la búsqueda con `pg_trgm` + `unaccent`, las reglas por fila al cambiar de rol y pgTAP. No hace falta Docker.
+- **Un hueco real, el mismo que tendría Supabase.** PostgreSQL deja ejecutar a `PUBLIC` (a cualquiera, también sin sesión) toda función nueva, y eso no se quita con `alter default privileges in schema public`: solo de forma global.
+  - Arreglado en la migración de cimientos.
+  - Las guardas de `002_guardas.test.sql` lo vigilan: se comprobó que sin el arreglo fallan.
+- **pnpm 12 llega por corepack.** Dentro de los scripts no hay `pnpm` en el PATH, así que `scripts/pnpm.mjs` usa `npm_execpath`.
+- **El repo `SkyToti/CRM-DENTAL` estaba público el 7-oct** (sin sesión, HTTP 200). Diego lo cambia a privado antes del primer push.
+
+## Contexto
+
+- **Tu decisión (7-oct-2026):** el CRM se construye y es **de YaContesto**. Si Prospecto B entra después, entra como socio comercial (como la opción B del estudio). Si no entra, no cambia nada.
+- **Por qué el orden:** te quedan unas 2 semanas de suscripción. Por eso va primero lo que más pide a Claude (arquitectura, base de datos, seguridad y la agenda). Todo queda escrito para seguir después: pruebas, `CLAUDE.md` del repo y decisiones.
+- **No se empieza de cero:**
+  - **El prototipo `clientes/prospecto-b/crm-clinico/`:** 10,770 líneas de TS/TSX. Trae el sistema de diseño (`DISENO.md`), la agenda Día/Semana/Mes con arrastrar y Deshacer (`src/agenda/Agenda.tsx`, 1,067 líneas), el odontograma FDI (`src/expedientes/Odontograma.tsx`) y los scripts de verificación (recorrido, contraste, letra mínima y fluidez). Todo es de ejemplo y vive en memoria.
+  - **La arquitectura ya investigada y endurecida:** la sección 13 del estudio (`clientes/prospecto-b/estudio-hermano/fuente/secciones/s13.html`) y `notas/REVISION-STACK.md` (67 fuentes, 3-oct). No se reabre.
+  - **El bot:** agenda en Google Calendar con 5 funciones de `src/calendar.ts` y guarda sus citas con 5 de `src/db.ts`. Las dos las usa `src/brain.ts`.
+- **Meta de la fase 1:** una clínica dental de 1 a 3 sucursales opera su día completo en el CRM:
+  - agenda por doctor y sillón, sin choques;
+  - pacientes;
+  - expediente con odontograma y notas;
+  - accesos por puesto, con doble factor y bitácora.
+
+  Además, la recepcionista de WhatsApp agenda directo en el CRM. Todo con datos ficticios y listo para una prueba piloto.
+- **«Mejor que los de México», sin humo:**
+  - **En número de funciones no ganamos en 2 semanas.** La matriz del 3-oct revisa 9 funciones: Dentalink publica 8 y Dentis 7, y nosotros saldríamos con 4.
+  - **Ganamos en lo que se puede medir:**
+    - cero citas empalmadas por construcción, también con la recepcionista;
+    - la cita de WhatsApp aparece en vivo en el iPad;
+    - doble factor obligatorio y registro de quién abrió cada expediente;
+    - una búsqueda que perdona errores;
+    - el diseño del prototipo, medido: contraste, objetivos de 44 px y nada bajo 11 px.
+
+## Decisiones de arranque
+
+1. **Un repo nuevo:** `proyecto/CRM-DENTAL/`, con remoto `github.com/SkyToti/CRM-DENTAL` (lo creó Diego el 7-oct).
+   - Lleva su propio git y va privado en GitHub. Entra al `.gitignore` de `proyecto`, igual que el bot y la landing.
+   - El prototipo se queda como está; del prototipo se **copia** lo que sirve.
+   - **No se copia `src/datos.ts`:** trae datos de la visita a Prospecto B.
+2. **Multiempresa desde el día 1:** cada fila lleva `empresa_id`, con reglas por fila.
+   - Es la lección del bot (CLAUDE.md §4): sin `clinica_id`, dos clínicas en la misma base se ven entre sí.
+   - El estudio lo dejaba para la fase 4; como producto, va primero.
+3. **El stack del estudio, endurecido:**
+   - Vite + React 19, sin React en el servidor;
+   - TypeScript estricto, Tailwind 4 y Motion;
+   - TanStack Router y Query, React Hook Form + Zod;
+   - Supabase (PostgreSQL 17) y funciones de Vercel;
+   - pnpm, con 24 h de espera para versiones nuevas.
+
+   Los datos clínicos se leen solo por funciones que registran la consulta.
+4. **Las pruebas de la base no necesitan Docker.** No tienes Docker ni WSL: lo verifiqué hoy.
+   - **Dato (registro de npm, 7-oct):** PGlite 0.5.8 trae `btree_gist`, `pg_trgm`, `unaccent` y `pgcrypto`, y pgTAP viene en `@electric-sql/pglite-pgtap`.
+   - Corren dentro de `pnpm check`.
+   - La app corre contra un **proyecto gratis de Supabase**. **Dato (MCP, 7-oct):** hay lugar, porque Clínica A está pausado (`INACTIVE`) y solo el demo está activo.
+5. **El diseño es el del prototipo, tal cual** (`DISENO.md`).
+   - La marca (logo y nombre del producto) entra cuando cierres la ruta del logo.
+   - Nombre de trabajo: «CRM YaContesto».
+6. **En la fase 1 solo hay datos ficticios.** Meter pacientes reales es decisión aparte, porque pide tres cosas:
+   - Supabase Pro con PITR, unos 167 USD al mes (REVISION-STACK §11);
+   - el aviso de privacidad;
+   - el contrato de encargado.
+7. **Una subfase por sesión.** Cada una lleva su encargo listo para pegar. Al cerrarla se actualizan `ESTADO.md`, el estado en `docs/PLAN-FASE-1.md` y la memoria.
+8. **Todo local por ahora (tu decisión del 7-oct).**
+   - Solo hay commits locales. El repo privado del CRM lo creas tú y me avisas.
+   - El push sigue siendo con tu orden, igual que en el bot y la landing.
+9. **Dónde vive el CRM: en Vercel, y Railway entra en la fase 2.**
+   - El CRM no es un servidor encendido. Es una app que se compila a archivos (HTML, JS y CSS) que corren en el iPad, y su «servidor» es Supabase: la base, los accesos y el tiempo real.
+   - Vercel sirve esos archivos desde su red, con HTTPS y una vista previa por rama. También corre las funciones cortas que necesitan llave secreta: dar de alta al personal y la puerta de la recepcionista.
+   - Railway es para procesos que viven encendidos, como el bot, que espera los mensajes de WhatsApp. Ahí entra el CRM en la fase 2, con el conector a Dentis, las colas y el servidor de imagen.
+   - Así lo dejó la sección 13 del estudio.
+   - **Para probar no hace falta push:** la CLI de Vercel publica la vista previa desde tu PC, como `scripts/vista-previa.mjs` de la landing.
+
+## Las subfases
+
+| | Subfase | Días | Se comprueba con |
+|---|---|---|---|
+| 1.0 | Cimientos | 1 | `pnpm check` verde, con una prueba de aislamiento entre empresas |
+| 1.1 | Datos multiempresa y seguridad | 2 | la matriz de pruebas de permisos y choques, en verde |
+| 1.2 | Accesos con doble factor | 1 | sin el segundo factor, la base devuelve 0 filas |
+| 1.3 | Pacientes | 1 | búsqueda con errores e importación cuyos conteos cuadran |
+| 1.4 | La agenda de verdad | 2 | prueba de concurrencia: 0 citas empalmadas |
+| 1.5 | La recepcionista agenda en el CRM | 1.5 | WhatsApp simulado → la cita aparece en el iPad |
+| 1.6 | El expediente | 2 | nota cerrada inalterable y cada lectura registrada |
+| 1.7 | iPad, en línea y el día completo | 1 | el guion del día en verde en la URL y en tu iPad |
+| | Holgura | 2.5 | |
+
+### 1.0 Cimientos (1 día)
+
+- **El repo:** pnpm con workspaces, por corepack (ya lo tienes, 0.35), con espera de 1,440 min y scripts de instalación autorizados uno por uno. Tres paquetes:
+  - `apps/web`: la app;
+  - `packages/db`: las migraciones SQL, las pruebas de la base y la semilla;
+  - `packages/dominio`: Zod, las reglas de agenda y la zona horaria. La zona horaria se copia de `src/tiempo.ts` del bot.
+- **La puerta:** `pnpm check` = tipos + pruebas + pruebas de la base + build.
+- **Primera hora: el ensayo de PGlite.** Se prueba que corran en él cuatro cosas:
+  - las reglas por fila con `SET ROLE`;
+  - la exclusión con `btree_gist`;
+  - la búsqueda con `pg_trgm` y `unaccent`;
+  - pgTAP.
+
+  Antes, se emula lo de Supabase que usan las reglas: `auth.uid()`, `auth.jwt()` y los roles `anon`, `authenticated` y `service_role`, con las mismas definiciones de Supabase. Si algo no corre, plan B (ver Riesgos) y te aviso antes de seguir.
+- **El diseño, portado del prototipo:** `estilos.css` (los tokens), `color.ts`, `ui/*` (Aviso, PantallaCompleta, Cifra, iconos y el grano), `motor/*` y Urbanist local. La app abre vacía con su cabeza.
+- **La documentación:**
+  - un `CLAUDE.md` del repo con las invariantes: multiempresa; prohibido un `if` por clínica; el expediente solo por funciones; la base decide los choques; prueba primero; nada de datos reales en el repo ni en los registros; y lo que no es dato va marcado;
+  - `docs/PLAN-FASE-1.md`;
+  - `docs/decisiones/` con 4 registros de decisión.
+- **La revisión automática:** CI de GitHub con las acciones fijadas por SHA, gitleaks y Dependabot. Se activa cuando exista el remoto.
+- **Hecho cuando:**
+  - `pnpm check` está verde, con una prueba en la que la empresa A no ve filas de la B;
+  - la app abre en 390 y 1194 px con los tokens del prototipo.
+
+### 1.1 Datos multiempresa y seguridad (2 días)
+
+- **Quién y dónde:**
+  - `empresas`;
+  - `sucursales`, con su zona horaria IANA;
+  - `miembros`, con el puesto: dueño, doctor, recepción o asistente de WhatsApp (la máquina);
+  - `miembro_sucursales`;
+  - `doctores`, con su cédula;
+  - `sillones`;
+  - `horarios_doctor`, por doctor, sucursal y día. Así se ve al que rota.
+- **El catálogo:** `servicios`, con duración y precio en `numeric`.
+- **Los pacientes:** CURP opcional y validada, teléfono E.164 e índice de trigramas sobre el nombre normalizado.
+- **Las citas:**
+  - cada cita tiene un rango `tstzrange`, un estado y su origen (recepción, doctor o WhatsApp);
+  - **dos restricciones de exclusión, una por doctor y otra por sillón**, sobre las citas vivas.
+- **Lo clínico, en el esquema `clinico`, que la API no expone:**
+  - historia clínica;
+  - notas: borrador → cerrada; cerrada = inalterable, y se corrige con una adenda;
+  - el odontograma como eventos (pieza FDI, cara, estado, quién y cuándo);
+  - los consentimientos.
+- **La bitácora:**
+  - `bitacora`: cada alta, cambio o baja, escrita por un trigger; nadie la cambia ni la borra;
+  - `consultas`: cada lectura de un expediente.
+- **Las reglas:**
+  - por empresa y sucursal, con funciones `STABLE` envueltas en `select` y las columnas indexadas;
+  - los permisos por defecto, revocados;
+  - el expediente, solo por funciones `SECURITY DEFINER` con `search_path` fijo.
+- **La semilla «Clínica Dental Ejemplo»:** ficticia y marcada. Trae 2 sucursales, 4 doctores (uno rota), 5 sillones, unos 200 pacientes y dos semanas de citas.
+- **Hecho cuando** pasan las pruebas en PGlite:
+  - el aislamiento entre empresas y entre sucursales, para cada puesto;
+  - recepción no lee notas;
+  - el asistente no ve el expediente;
+  - una nota cerrada no cambia;
+  - dos citas empalmadas del mismo doctor o del mismo sillón no se guardan, también en paralelo;
+  - la bitácora no se borra;
+  - cada lectura queda en `consultas`.
+
+### 1.2 Accesos con doble factor (1 día)
+
+- **El proyecto `crm-dev` en Supabase:**
+  - las migraciones entran por el MCP (`apply_migration`);
+  - los tipos de TypeScript se generan del esquema;
+  - el Asesor de Seguridad, sin hallazgos.
+- **Entrar:** correo y contraseña, con **TOTP obligatorio**. Las reglas de la base exigen `aal2`, el patrón que documenta Supabase: sin el segundo factor no se lee nada, aunque la pantalla falle.
+- **Alta de personal:** la hace el dueño con una función de Vercel, que es el único lugar con la llave de servicio. El usuario recibe una contraseña temporal que cambia al entrar.
+  - Sin correo en la fase 1: el correo @yacontesto.com sigue pendiente.
+- **El iPad compartido:**
+  - se cierra solo tras unos minutos sin uso (la caducidad nativa es del plan Pro, así que va en la app);
+  - «cambiar de usuario» es rápido;
+  - se eligen la empresa y la sucursal activas.
+- **Hecho cuando:**
+  - Playwright entra, inscribe el factor y ve solo lo de su puesto;
+  - sin el factor, la API devuelve 0 filas.
+
+### 1.3 Pacientes (1 día)
+
+- **La lista y la ficha:**
+  - la lista va en renglones (DISENO §3), con la búsqueda que perdona errores: «Gonzales» encuentra a «González»;
+  - alta y edición validadas con Zod (CURP con su dígito verificador y teléfono de México);
+  - aviso de duplicado por teléfono o CURP;
+  - la ficha muestra las citas pasadas y las próximas.
+- **Se reutilizan** `pacientes/Pacientes.tsx` y `buscar/Buscar.tsx`.
+- **Importar desde CSV o Excel** (lo «hecho por ti»):
+  1. se mapean las columnas;
+  2. un ensayo sin guardar muestra los conteos;
+  3. se deduplica;
+  4. el reporte final cuadra.
+- **Hecho cuando:**
+  - pasan las pruebas de CURP, teléfono y búsqueda;
+  - 500 pacientes ficticios se importan con conteos que cuadran.
+
+### 1.4 La agenda de verdad (2 días)
+
+- **Se porta `Agenda.tsx` a datos reales**, por funciones: crear, mover, cancelar y cambiar de estado (en sillón, atendida, no llegó).
+  - Se conservan la sombra, el choque en ámbar antes de soltar y el Deshacer.
+- **El choque lo decide la base:** si dos personas agendan en el mismo segundo, gana una, y la otra ve el ámbar con la cita contra la que chocó.
+- **Los horarios:** la agenda solo ofrece lo abierto de cada doctor en cada sucursal.
+- **Tiempo real:** si recepción mueve una cita, los otros iPads la ven moverse. Va con Supabase Realtime, que respeta las reglas por fila.
+- **Hecho cuando:**
+  - Playwright crea, mueve, cancela y deshace;
+  - en la prueba de concurrencia, dos sesiones van por el mismo hueco: gana una y no queda ninguna cita empalmada;
+  - dos navegadores ven el cambio en menos de 2 s (**supuesto**: se mide);
+  - el contraste y la letra mínima siguen en verde.
+
+### 1.5 La recepcionista agenda en el CRM (1.5 días)
+
+- **En el CRM: el contrato HTTP `/api/asistente/v1/`.**
+  - Hace seis cosas: ocupados del día, siguiente día con atención, crear, buscar por teléfono, mover y cancelar.
+  - Cada clínica tiene su llave, guardada con hash, y el dueño la puede revocar.
+  - Solo toca la agenda; nunca el expediente.
+  - El paciente nuevo entra como «pre-registro», con nombre y teléfono, y recepción lo completa.
+- **En el bot:** las 10 funciones de agenda de `calendar.ts` y `db.ts` pasan detrás de una interfaz con dos implementaciones.
+  - Google es la de hoy y queda por defecto.
+  - CRM se activa con dos variables opcionales, `CRM_URL` y `CRM_LLAVE`; sin ellas, nada cambia (la regla del config opcional).
+  - Se escribe primero la prueba.
+- **Hecho cuando:**
+  - `npm run check` del bot está verde, con todas sus pruebas;
+  - de punta a punta, `npm run simulate` hace aparecer la cita en la agenda, con el punto de WhatsApp (captura de Playwright).
+
+### 1.6 El expediente (2 días)
+
+- **La historia clínica odontológica:**
+  - antes de escribir el formulario, los apartados se cotejan con el texto oficial de la NOM-004 y la NOM-013 (regla 5);
+  - se guarda por secciones, en el iPad.
+- **El odontograma FDI, permanente y temporal:**
+  - se porta `Odontograma.tsx` con los colores de `clinica.ts`;
+  - cada cambio es un evento, y se puede ver cómo estaba en una fecha.
+- **Las notas de evolución:**
+  - el doctor la cierra volviéndose a identificar, y cerrada no cambia;
+  - no se llama «firma electrónica avanzada»: la e.firma va después.
+- **El consentimiento:** se firma con el dedo (Signature Pad, MIT) y se guarda en Storage con las mismas reglas del expediente.
+- **El dueño ve quién abrió cada expediente.**
+- **Hecho cuando:**
+  - pasan las pruebas: la nota cerrada no cambia ni por SQL, cada lectura deja su renglón y el odontograma se reconstruye en una fecha;
+  - en Playwright, el doctor anota y cierra, y el dueño ve la consulta.
+
+### 1.7 iPad, en línea y el día completo (1 día)
+
+- **Instalable** (vite-plugin-pwa). Sin internet se ve la agenda del día, pero no se edita: así lo decidió el estudio.
+- **Vercel:** la vista previa se publica desde tu PC con la CLI, sin push. La vista previa por rama llega cuando conectes el repo. La llave de servicio vive solo en las funciones.
+- **La «Clínica Dental Ejemplo»** se reinicia con un comando, para las demos de venta.
+- **El recorrido** corre en los perfiles de tu iPad Pro 11 y tu iPhone 13, junto con el contraste, la letra mínima, la fluidez y Lighthouse de accesibilidad.
+- **Hecho cuando** el guion del día pasa en la URL:
+  1. recepción da de alta a un paciente;
+  2. lo agenda;
+  3. lo pasa al sillón;
+  4. el doctor anota y cierra;
+  5. el dueño ve la bitácora;
+  6. un WhatsApp simulado agenda y la cita aparece en vivo.
+
+  Después, tú lo instalas en tu iPad.
+
+## Calendario (supuesto)
+
+La base es la velocidad medida en el git del bot: unas 1,600 líneas con pruebas por jornada (memoria `estimaciones-con-ia`). La fase suma unas 14,500 líneas: es otro supuesto.
+
+| Días | Subfase |
+|---|---|
+| 1 (mié 7-oct) | 1.0 |
+| 2–3 | 1.1 |
+| 4 | 1.2 |
+| 5 | 1.3 |
+| 6–7 | 1.4 |
+| 8–9 | 1.5 + medio día de holgura |
+| 10–11 | 1.6 |
+| 12 | 1.7 |
+| 13–14 (hasta el mar 20-oct) | holgura o arranque de la fase 2 |
+
+**Si nos atrasamos, se recorta en este orden:**
+1. sin internet (1.7);
+2. el consentimiento con firma (1.6);
+3. la historia clínica completa: se quedan las notas y el odontograma;
+4. la importación (1.3).
+
+**Lo que no se recorta nunca:** los datos y la seguridad (1.1 y 1.2) y la agenda (1.4).
+
+## Lo que necesito de ti
+
+- **Antes del primer push:** cambiar `SkyToti/CRM-DENTAL` a privado (Settings → General → Danger Zone → Change visibility). El 7-oct estaba público. Mientras, todo es commit local; nada se bloquea.
+- **Antes del día 4:** el proyecto gratis `crm-dev` en Supabase, creado por ti o por mí con tu OK.
+  - Sin Docker, los accesos (1.2) no corren en tu PC: necesitan un Supabase de verdad.
+  - Ojo: si después hay que despausar a Clínica A para validar el detector de fechas antes del 26-oct, con dos proyectos activos se llena el plan gratis. Ese día se pausa `crm-dev` un rato.
+- **Días 8–9:** el push del bot, que despliega el demo. Y, cuando quieras que el demo agende en el CRM, sus variables en Railway.
+- **Día 12:** tu OK para publicar la vista previa en Vercel desde tu PC (la CLI ya tiene tu sesión; no hace falta push) y la prueba en tu iPad y tu iPhone.
+
+## Riesgos
+
+1. **PGlite no es Supabase.**
+   - Por eso las reglas se vuelven a comprobar en el proyecto real, con el Asesor de Seguridad y los recorridos contra la URL.
+   - Si el ensayo de 1.0 falla, hay dos salidas: probar contra el proyecto de la nube, o instalar WSL + Docker (tu clic, ~1 h con reinicio).
+2. **La conexión SQL directa a Supabase da timeout desde tu PC** (CLAUDE.md §4).
+   - Las migraciones van por el MCP; en 1.2 se prueba si el pooler responde.
+3. **El tiempo:** son 11.5 días de trabajo en 14 (supuesto).
+   - Si la landing o los videos también usan sesiones, el calendario se recorre.
+   - Manda el orden de recorte.
+4. **Lo legal:**
+   - no se dice «NOM-024» ni «firma electrónica avanzada» hasta tenerlas;
+   - los apartados del expediente salen del texto de la norma, no de memoria.
+
+## Verificación de la fase
+
+- **Cada commit:** `pnpm check` verde, con la salida pegada.
+- **La seguridad:**
+  - la matriz de permisos (puesto × empresa × sucursal) en PGlite;
+  - el Asesor de Seguridad sin hallazgos en el proyecto real;
+  - sin el segundo factor, 0 filas.
+- **Los choques:** la prueba de concurrencia, con 0 citas empalmadas.
+- **El bot:** su `npm run check` verde y `npm run simulate` de punta a punta.
+- **Lo visual:**
+  - contraste de al menos 4.5:1, medido;
+  - nada bajo 11 px;
+  - el iPad Pro 11 y el iPhone 13 en Playwright.
+- **El cierre:** el guion del día en la URL publicada, y tu prueba en los aparatos reales.
+
+## Después de la fase 1 (no entra ahora)
+
+- Presupuestos, cobros y caja por sucursal.
+- Recordatorios por WhatsApp (plantillas de Meta).
+- El tablero del dueño, con los mosaicos del prototipo y datos reales.
+- Laboratorio y centro de imagen (el caso de Prospecto B).
+- La importación por la API de Dentis.
+- La factura CFDI.
+- La e.firma.
+- La IA de apoyo al diagnóstico, con la consulta a COFEPRIS antes.
+- La certificación NOM-024.
+- Los pacientes reales.
+
+## Cómo se trabaja cada subfase
+
+1. **Sesión nueva** con el encargo de `../ESTADO.md`, que apunta a la sección de su subfase aquí.
+2. **Plan antes del código.** Si la subfase toca varias capas, se dice el plan antes de escribir.
+3. **Prueba primero:** pgTAP para la base, Vitest para la lógica y Playwright para los flujos.
+4. **`corepack pnpm check` verde y pegado.** Commit local de un solo tema, con el porqué en el mensaje.
+5. **Al cerrar:**
+   - la tabla «Estado» de arriba, con su evidencia;
+   - `../ESTADO.md`, con el encargo de la siguiente subfase;
+   - la memoria;
+   - `CLAUDE.md`, si cambió una invariante.

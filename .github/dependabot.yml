@@ -1,0 +1,18 @@
+# Avisa de vulnerabilidades y versiones nuevas. Con espera: una versión recién publicada no se propone
+# hasta pasados 7 días (el mismo criterio que la espera de pnpm, más largo para actualizaciones de rutina).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

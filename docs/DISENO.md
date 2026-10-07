@@ -1,0 +1,66 @@
+# DISENO.md: el sistema de diseño del CRM
+
+Es el del prototipo de Prospecto B (`../clientes/prospecto-b/crm-clinico/DISENO.md`, 25 y 26-sep-2026): **se conserva tal cual** (decisión de Diego, 7-oct).
+
+- **Este archivo dice qué ya vive en este repo y qué falta portar.** El detalle de cada componente (estados, medidas y por qué) está en el del prototipo, que es la referencia mientras se porta.
+- Si algo de aquí deja de ser cierto, **manda el código** y este archivo se corrige.
+
+## 1. Lo que ya vive aquí (subfase 1.0)
+
+| Pieza | Dónde | Notas |
+|---|---|---|
+| **Tokens de color, tipo, espacio, forma y movimiento** | `apps/web/src/estilos/base.css` (`:root`) | Los valores del prototipo. Se suman como tokens el papel de tarjeta (`#fcfbf8`), el campo (`#f1f0ec`), el ámbar del choque (`#f2b544`) y el error (`#9a3412`), que allá vivían sueltos |
+| **Urbanist, solo el subconjunto latino** | `base.css` (`@font-face`) | Cubre á, é, ñ, ¿ y ¡; `font-display: block` |
+| **La cabeza de pantalla, cifras, nota de procedencia, «Regresar» y el aviso** | `apps/web/src/estilos/pantalla.css` | Conservan los nombres `agenda-*` del prototipo, para que la agenda (1.4) se porte sin renombrar |
+| **La gramática de movimiento** | `apps/web/src/motor/movimiento.ts` (`crecerDesde`, `CURVA`) | Lo que se abre crece desde lo que tocaste y regresa a él |
+| **Un solo bucle de animación, las transiciones de datos y la carga diferida de Motion** | `motor/bucle.ts`, `motor/suave.ts` (`useSuave`, `partirCifra`) y `motor/funciones.ts` (LazyMotion) | |
+| **Componentes** | `apps/web/src/ui/` | `PantallaCompleta`, `Aviso` (con «Deshacer»; sin la línea «Es un demo» del prototipo), `Cifra` y los iconos propios, con trazo de 1.25 y sin familias de terceros |
+| **Medidas** | `apps/web/src/ui/medida.ts`, `ui/pantalla.ts` | `useMedida` y el grano (`granoURL`); `useTelefono`: menos de 641 px = teléfono |
+| **La pantalla de inicio de los cimientos** | `apps/web/src/App.tsx`, `estilos/inicio.css` | La cabeza, la fecha y la hora en la zona de la sucursal, con el punto lima de «ahora», y un estado vacío. Se reemplaza en 1.4 |
+
+## 2. Lo que falta portar, y cuándo
+
+| Pieza del prototipo | Subfase |
+|---|---|
+| La lista de pacientes en renglones, la búsqueda (`pacientes/Pacientes.tsx`, `buscar/Buscar.tsx`) y el estilo único de filtro (`.agenda-doctor`) | 1.3 |
+| La agenda Día/Semana/Mes, con arrastrar, la sombra, el choque en ámbar y Deshacer (`agenda/*`) | 1.4 |
+| El odontograma FDI y los colores clínicos (`expedientes/Odontograma.tsx`, `expedientes/clinica.ts`) | 1.6 |
+| Los scripts de verificación: recorrido, contraste, letra mínima y fluidez | 1.7 |
+| Los mosaicos, la muela en WebGL2, el equipo y el modo presentación | Fase 2 o después: son del tablero del dueño y de las demos |
+
+## 3. Las reglas (del prototipo, vigentes)
+
+1. **Un solo acento, el lima.** Significa «ahora» o «lo que elegiste», y marca la acción del momento. No decora.
+   - Sobre el papel lleva un anillo de `#a8ba0e`: solo, casi no se ve.
+2. **El rojo y el azul clínicos, solo con significado clínico.** La sugerencia de la IA va siempre con trama o punteado. El choque de dos citas es ámbar, no rojo.
+3. **Un degradado por unidad**, con grano. Las unidades nuevas nacen en gris cálido.
+4. **Línea fina (1 px) para separar.**
+   - Las tarjetas solo van donde algo se arrastra, se elige o habla, y nunca una dentro de otra.
+   - Nada de rayas de color a un lado.
+5. **Cifras grandes y ligeras** (peso 300). La etiqueta va chica al lado, nunca en mayúsculas.
+6. **Urbanist**, una sola familia.
+7. **Todo lo que no es dato va marcado:** «ejemplo», «ficticia», «por construir». Los datos reales llevan su fuente.
+8. **Todo se abre desde algo y regresa a ese algo.** Lo que no tiene origen a la vista entra con un fundido.
+9. **Contraste medido, no supuesto:** al menos 4.5:1 en texto chico y 3:1 en grande.
+10. **Nada bajo 11 px ni en vertical.** La pantalla de inicio mide 12.5 px como mínimo (7-oct).
+11. **Un solo estilo de filtro.**
+
+**Prohibido** (sigue vigente del prototipo):
+- la misma cápsula para todo;
+- ventanas de clave–valor con insignias;
+- Lucide;
+- la paleta ⌘K;
+- las mayúsculas de adorno;
+- la monoespaciada;
+- el brillo de fondo.
+
+## 4. Cómo nace una pantalla nueva
+
+1. Crece desde el botón que la abre (`PantallaCompleta` con su `layoutId`). En el teléfono es una hoja desde abajo.
+2. La cabeza lleva, en este orden: «Regresar», el título en `--t-titulo`, una línea de qué es (`.agenda-que`) y, a la derecha, sus filtros o su navegación.
+3. Si tiene cifras, van en `.agenda-cifra`.
+4. El contenido va en renglones sobre línea fina. Lo que se lee como documento va en `--papel-tarjeta`.
+5. Cada cambio responde con el `Aviso` y su «Deshacer».
+6. El estado vacío dice qué hacer, no cómo se siente.
+7. Al pie, una nota con la procedencia (`.agenda-nota`).
+8. Antes de darla por hecha se comprueba en 390 y en 1194 px: sin desborde, letra mínima y contraste. Desde 1.7, con los scripts portados.

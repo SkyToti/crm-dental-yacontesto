@@ -1,0 +1,91 @@
+/* La pantalla de inicio de los cimientos (subfase 1.0): la cabeza y un estado vacío que dice qué viene.
+   Se reemplaza cuando exista la agenda (subfase 1.4). */
+.inicio {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 18px;
+  padding: 14px 24px calc(14px + env(safe-area-inset-bottom));
+}
+
+.inicio-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 44px;
+}
+.inicio-marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.inicio-clinica {
+  padding: 6px 12px;
+  border-radius: var(--r-pastilla);
+  background: var(--pastilla);
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+
+.inicio-fecha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.inicio-fecha > span:first-child::first-letter {
+  text-transform: uppercase;
+}
+/* «ahora» en lima, con un anillo oscuro: el lima solo casi no se ve sobre el papel */
+.inicio-ahora {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--tinta);
+}
+.inicio-punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lima);
+  box-shadow: 0 0 0 1px #a8ba0e, 0 0 0 4px var(--lima-halo);
+}
+
+/* Estado vacío: dice qué hacer y qué viene, no cómo se siente (DISENO.md §7) */
+.inicio-vacio {
+  align-self: center;
+  justify-self: center;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 36ch;
+  text-align: center;
+  color: var(--tinta-2);
+  animation: aparece 0.45s var(--suave) both;
+}
+.inicio-vacio-titulo {
+  margin: 4px 0 0;
+  font-size: var(--t-estado);
+  color: var(--tinta);
+}
+.inicio-vacio-texto {
+  margin: 0;
+  font-size: 15px;
+}
+
+@media (max-width: 640px) {
+  .inicio {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inicio-vacio {
+    animation: none;
+  }
+}
