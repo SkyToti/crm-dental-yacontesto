@@ -158,7 +158,7 @@
   - recepción no lee notas;
   - el asistente no ve el expediente;
   - una nota cerrada no cambia;
-  - dos citas empalmadas del mismo doctor o del mismo sillón no se guardan, también en paralelo;
+  - dos citas empalmadas del mismo doctor o del mismo sillón no se guardan (en PGlite van en secuencia, porque tiene una sola conexión; la prueba en paralelo va contra la nube, en 1.4);
   - la bitácora no se borra;
   - cada lectura queda en `consultas`.
 
