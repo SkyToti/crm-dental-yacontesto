@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 1.0 | Cimientos | **Hecha el 7-oct-2026** | `pnpm check` verde: tipos en 3 paquetes, 19 pruebas de `dominio`, 4 de la app y 3 archivos pgTAP con 23 aserciones de la base, más el build. La app abre en 390 y 1194 px con los tokens del prototipo (fondo `#f6f6f6`, Urbanist cargada, letra mínima 12.5 px, sin desborde horizontal). El ensayo de PGlite pasó entero. La prueba 001 encontró que sin sesión se podía ejecutar una función de `public`: arreglado y vigilado por la 002 (ver «Lo que encontró 1.0») |
 | 1.1 | Datos multiempresa y seguridad | Siguiente | |
-| 1.2 | Accesos con doble factor | Pendiente | |
+| 1.2 | Accesos con doble factor | **Empezada el 7-oct:** el proyecto de Supabase ya existe y tiene las migraciones | Diego creó el proyecto `CRM-DENTAL` (`<id-del-proyecto-de-desarrollo>`, us-east-1, PostgreSQL 17.11). Se aplicaron por el MCP las 2 migraciones, con la misma versión que sus archivos. Las guardas del catálogo y el Asesor de Seguridad salieron limpios (0 avisos, después de mover `mis_empresas` a `privado`). Falta lo demás de 1.2: entrar con TOTP, el alta de personal, el iPad compartido y los tipos generados |
 | 1.3 | Pacientes | Pendiente | |
 | 1.4 | La agenda de verdad | Pendiente | |
 | 1.5 | La recepcionista agenda en el CRM | Pendiente | |
@@ -23,6 +23,17 @@
   - Las guardas de `002_guardas.test.sql` lo vigilan: se comprobó que sin el arreglo fallan.
 - **pnpm 12 llega por corepack.** Dentro de los scripts no hay `pnpm` en el PATH, así que `scripts/pnpm.mjs` usa `npm_execpath`.
 - **El repo `SkyToti/CRM-DENTAL` estaba público el 7-oct** (sin sesión, HTTP 200). Diego lo cambia a privado antes del primer push.
+
+### Lo que encontró la nube (7-oct, al conectar el proyecto real)
+
+- **La imitación de Supabase en las pruebas es fiel.** `auth.uid()`, `auth.jwt()` y `auth.role()` son idénticas, letra por letra, y los permisos de fábrica en `public` son los mismos.
+  - La única diferencia: en la nube los roles heredan (`inherit`). Ya se alineó en `pruebas/supabase.sql`.
+- **El hueco de `PUBLIC` también existe en la nube:** no hay una regla global que lo quite. La migración de cimientos lo corrigió ahí también.
+- **El Asesor de Seguridad vio algo que las guardas locales no** (aviso 0029): `mis_empresas()` era `SECURITY DEFINER` en `public`, así que cualquier usuario con sesión la podía llamar por `/rest/v1/rpc/`.
+  - Se movió a `privado` con una migración nueva, escrita con la prueba primero.
+  - `002_guardas` ahora lo vigila.
+  - El Asesor quedó en 0 avisos.
+- **El asesor de rendimiento solo avisa de los índices sin usar.** Es normal en una base vacía.
 
 ## Contexto
 
@@ -164,7 +175,7 @@
 
 ### 1.2 Accesos con doble factor (1 día)
 
-- **El proyecto `crm-dev` en Supabase:**
+- **El proyecto de Supabase (`CRM-DENTAL`, `<id-del-proyecto-de-desarrollo>`; lo creó Diego el 7-oct, ya con las migraciones de 1.0):**
   - las migraciones entran por el MCP (`apply_migration`);
   - los tipos de TypeScript se generan del esquema;
   - el Asesor de Seguridad, sin hallazgos.
@@ -284,9 +295,8 @@ La base es la velocidad medida en el git del bot: unas 1,600 líneas con pruebas
 ## Lo que necesito de ti
 
 - **Antes del primer push:** cambiar `SkyToti/CRM-DENTAL` a privado (Settings → General → Danger Zone → Change visibility). El 7-oct estaba público. Mientras, todo es commit local; nada se bloquea.
-- **Antes del día 4:** el proyecto gratis `crm-dev` en Supabase, creado por ti o por mí con tu OK.
-  - Sin Docker, los accesos (1.2) no corren en tu PC: necesitan un Supabase de verdad.
-  - Ojo: si después hay que despausar a Clínica A para validar el detector de fechas antes del 26-oct, con dos proyectos activos se llena el plan gratis. Ese día se pausa `crm-dev` un rato.
+- **Hecho el 7-oct:** el proyecto gratis de Supabase (`CRM-DENTAL`, `<id-del-proyecto-de-desarrollo>`), creado por Diego.
+  - Hoy hay dos proyectos activos en el plan gratis: este y el demo. El de Clínica A ya no aparece en la cuenta (7-oct, ~17:10; a las ~14:50 aparecía pausado). Si hiciera falta un tercero, el plan gratis no alcanza.
 - **Días 8–9:** el push del bot, que despliega el demo. Y, cuando quieras que el demo agende en el CRM, sus variables en Railway.
 - **Día 12:** tu OK para publicar la vista previa en Vercel desde tu PC (la CLI ya tiene tu sesión; no hace falta push) y la prueba en tu iPad y tu iPhone.
 

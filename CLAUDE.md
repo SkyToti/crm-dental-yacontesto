@@ -48,7 +48,8 @@ corepack pnpm dev          # la app en http://localhost:5193
    - Lo que cambia de una clínica a otra es dato, no código: **prohibido un `if` por clínica**.
 2. **Nada expuesto por defecto.**
    - Cada tabla y cada función concede lo suyo, explícito.
-   - La migración `20261007000000_cimientos.sql` revoca lo que Supabase concede de fábrica, y también el `EXECUTE` de toda función nueva a `PUBLIC`. Ese último no se quita por esquema: solo de forma global. Lo encontró una prueba el 7-oct.
+   - La migración `20261007230827_cimientos.sql` revoca lo que Supabase concede de fábrica, y también el `EXECUTE` de toda función nueva a `PUBLIC`. Ese último no se quita por esquema: solo de forma global. Lo encontró una prueba el 7-oct.
+   - **Las funciones que corren con privilegios de dueño (`SECURITY DEFINER`) viven en el esquema `privado`**, que la API no expone. En `public` se podrían llamar por `/rest/v1/rpc/…`: así lo avisó el Asesor de Seguridad de Supabase (aviso 0029) el 7-oct.
    - La prueba `002_guardas` falla, y dice cuál, si pasa cualquiera de estas cuatro cosas:
      - una tabla de `public` está sin reglas por fila;
      - `anon` tiene permiso sobre algo;
@@ -58,9 +59,11 @@ corepack pnpm dev          # la app en http://localhost:5193
 4. **El expediente se lee solo por funciones.**
    - Son funciones `SECURITY DEFINER` con `search_path` vacío, que revisan el puesto y anotan quién consultó qué.
    - Las tablas clínicas viven fuera de `public`, en un esquema que la API no expone (subfase 1.1).
-5. **Migraciones:**
-   - un archivo SQL nuevo por cambio;
-   - hasta que se apliquen al proyecto real (subfase 1.2) se pueden reescribir; desde entonces, solo se agregan.
+5. **Migraciones: ya se aplican al proyecto real, así que solo se agregan.** Nunca se edita una que ya está en la nube.
+   - El proyecto es `CRM-DENTAL` en Supabase (`<id-del-proyecto-de-desarrollo>`, us-east-1). Lo creó Diego el 7-oct y es de desarrollo, con datos ficticios.
+   - Se aplican con el MCP de Supabase (`apply_migration`). La conexión SQL directa da timeout desde esta PC.
+   - El MCP les pone su propia versión (la hora en que se aplicaron). Después de aplicarla, el archivo local se renombra a esa versión (`list_migrations`), para que los dos historiales coincidan.
+   - Después de cada migración se corre el Asesor de Seguridad (`get_advisors`), y debe salir sin avisos.
 6. **Prueba primero.**
    - Cada defecto se reproduce con una prueba que falla antes de arreglarlo.
    - Las de la base son pgTAP: las mismas que algún día correrá `supabase test db` contra la nube.

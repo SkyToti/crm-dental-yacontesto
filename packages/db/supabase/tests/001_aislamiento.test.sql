@@ -51,7 +51,7 @@ select is_empty('select 1 from public.sucursales', 'un miembro dado de baja ya n
 
 select pruebas.como_anonimo();
 select throws_ok('select 1 from public.empresas', '42501', null, 'sin sesión no hay permiso sobre las tablas');
-select throws_ok('select public.mis_empresas()', '42501', null, 'sin sesión no se puede llamar a la función de permisos');
+select throws_ok('select privado.mis_empresas()', '42501', null, 'sin sesión no se puede llamar a la función de permisos');
 
 select * from finish();
 rollback;

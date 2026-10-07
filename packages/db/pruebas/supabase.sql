@@ -5,10 +5,11 @@
 -- defecto también: Supabase concede todo en `public` a anon, authenticated y service_role. Por eso cada
 -- migración revoca y concede explícito, y las pruebas lo comprueban contra este mismo punto de partida.
 
--- Roles de la API (en Supabase los usa PostgREST según el token)
-create role anon nologin noinherit;
-create role authenticated nologin noinherit;
-create role service_role nologin noinherit bypassrls;
+-- Roles de la API (en Supabase los usa PostgREST según el token). Atributos cotejados contra el proyecto
+-- real el 7-oct-2026: heredan (inherit), no entran solos (nologin) y solo service_role salta las reglas por fila.
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
 
 create schema if not exists extensions;
 grant usage on schema extensions to anon, authenticated, service_role;

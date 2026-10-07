@@ -1,7 +1,8 @@
 -- Guardas del catálogo: lo que revisa el Asesor de Seguridad de Supabase, pero en cada `pnpm check` y sin
 -- nube. Si alguien agrega una tabla o una función y olvida sus permisos, esto falla y dice cuál.
+-- «Nuestros esquemas»: public (el que expone la API) y privado (funciones de permisos, fuera de la API).
 begin;
-select plan(5);
+select plan(7);
 
 select is_empty(
   $$select c.relname
@@ -20,28 +21,40 @@ select is_empty(
 );
 
 select is_empty(
-  $$select p.proname
+  $$select n.nspname || '.' || p.proname
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')$$,
-  'sin sesión no se puede ejecutar ninguna función de public'
+    where n.nspname in ('public', 'privado') and has_function_privilege('anon', p.oid, 'execute')$$,
+  'sin sesión no se puede ejecutar ninguna de nuestras funciones'
 );
 
+select is_empty(
+  $$select n.nspname || '.' || p.proname
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'privado') and p.prosecdef
+      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) ajuste where ajuste like 'search_path=%')$$,
+  'toda función SECURITY DEFINER fija su search_path'
+);
+
+-- El aviso 0029 del Asesor de Supabase (7-oct-2026): una función SECURITY DEFINER en public se puede llamar
+-- por la API (/rest/v1/rpc/...). Las que corren con privilegios de dueño viven en privado.
 select is_empty(
   $$select p.proname
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef
-      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) ajuste where ajuste like 'search_path=%')$$,
-  'toda función SECURITY DEFINER de public fija su search_path'
+      and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))$$,
+  'ninguna función SECURITY DEFINER queda llamable por la API (aviso 0029 de Supabase)'
 );
 
 -- Lo que authenticated puede ejecutar es una lista cerrada: cada función nueva se agrega aquí a propósito
 select is_empty(
-  $$select p.proname
+  $$select n.nspname || '.' || p.proname
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
-      and p.proname not in ('mis_empresas')$$,
+    where n.nspname in ('public', 'privado') and has_function_privilege('authenticated', p.oid, 'execute')
+      and n.nspname || '.' || p.proname not in ('privado.mis_empresas')$$,
   'authenticated solo ejecuta las funciones de la lista'
 );
+
+select ok(not has_schema_privilege('anon', 'privado', 'usage'), 'sin sesión no se entra al esquema privado');
 
 select * from finish();
 rollback;
