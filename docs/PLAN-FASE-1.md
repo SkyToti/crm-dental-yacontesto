@@ -296,7 +296,7 @@ La base es la velocidad medida en el git del bot: unas 1,600 líneas con pruebas
 
 - **Antes del primer push:** cambiar `SkyToti/CRM-DENTAL` a privado (Settings → General → Danger Zone → Change visibility). El 7-oct estaba público. Mientras, todo es commit local; nada se bloquea.
 - **Hecho el 7-oct:** el proyecto gratis de Supabase (`CRM-DENTAL`, `<id-del-proyecto-de-desarrollo>`), creado por Diego.
-  - Hoy hay dos proyectos activos en el plan gratis: este y el demo. El de Clínica A ya no aparece en la cuenta (7-oct, ~17:10; a las ~14:50 aparecía pausado). Si hiciera falta un tercero, el plan gratis no alcanza.
+  - Hoy hay dos proyectos activos en el plan gratis: este y el demo. Si hiciera falta un tercero, el plan gratis no alcanza.
 - **Días 8–9:** el push del bot, que despliega el demo. Y, cuando quieras que el demo agende en el CRM, sus variables en Railway.
 - **Día 12:** tu OK para publicar la vista previa en Vercel desde tu PC (la CLI ya tiene tu sesión; no hace falta push) y la prueba en tu iPad y tu iPhone.
 
