@@ -205,6 +205,14 @@ async function main() {
     exigir((await puerta("mover", { telefono: TELEFONO, cita: cita1.id, version: 1, inicio: iso(13 * 60), duracion_min: 45 })).cuerpo.resultado === "cambio", "con la versión vieja: «cambio», y no la toca");
     exigir((await puerta("cancelar", { telefono: TELEFONO, cita: f2?.id })).cuerpo.resultado === "listo" && (await leerCita(f2!.id))?.estado === "cancelada", "cancelar la de su hermana");
     exigir((await puerta("mover", { telefono: "5210000009999", cita: cita1.id, inicio: iso(13 * 60), duracion_min: 45 })).status === 404, "con otro teléfono, esa cita no existe: 404");
+    const [valoracion] = await n.leer<{ id: string }>("servicios", `select=id&${EMPRESA}&nombre=eq.${encodeURIComponent("Valoración")}`);
+    const otroServicio = await puerta("mover", { telefono: TELEFONO, cita: cita1.id, version: 2, inicio: iso(12 * 60 + 30), duracion_min: 30, servicio: "valoracion" });
+    const fs = await leerCita(cita1.id);
+    exigir(
+      otroServicio.cuerpo.cita?.servicio === "Valoración" && fs?.servicio_id === valoracion?.id && fs?.version === 4 && minutoLocal(rangoDe(fs.rango)!.inicio, ZONA) === 12 * 60 + 30,
+      "mover con otro servicio: a las 12:30 y ya como Valoración (la versión sube dos veces: la hora y el servicio)",
+      JSON.stringify(otroServicio.cuerpo),
+    );
 
     // Con la llave, directo a la API de datos como el asistente: lo que tendría quien la robe
     const partes = leerLlave(LLAVE)!;

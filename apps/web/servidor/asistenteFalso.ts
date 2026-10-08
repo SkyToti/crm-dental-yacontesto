@@ -223,6 +223,15 @@ export function asistenteFalso() {
         }
       }
 
+      // Cambiar el servicio de una cita (mover con otro servicio): como el asistente, con su versión
+      if (req.method === "PATCH" && tabla === "citas") {
+        const cita = estado.citas.find((c) => c.id === igual("id") && c.version === Number(igual("version")) && c.estado === "agendada");
+        if (!activo || !cita) return Response.json([]);
+        cita.servicio_id = (cuerpo.servicio_id as string | null) ?? null;
+        cita.version++;
+        return Response.json([{ version: cita.version }]);
+      }
+
       const funcion = tabla.match(/^rpc\/(\w+)$/)?.[1];
       if (req.method === "POST" && funcion) {
         const forzado = estado.forzar[funcion]?.shift();

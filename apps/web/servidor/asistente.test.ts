@@ -260,6 +260,16 @@ describe("buscar, mover y cancelar: solo las citas de ese teléfono", () => {
     });
   });
 
+  it("mover con otro servicio: la cita cambia de hora y de servicio (con su versión), y el nuevo se liga por nombre", async () => {
+    const { suya } = preparar();
+    s.estado.servicios.push({ id: "5e000000-0000-4000-8000-000000000002", nombre: "Valoración", activo: true });
+    const { cuerpo } = await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: iso("11:00"), duracion_min: 30, servicio: "valoracion" });
+    expect(cuerpo).toEqual({ resultado: "listo", cita: { id: suya.id, version: 3, inicio: iso("11:00"), fin: iso("11:30"), servicio: "Valoración" } });
+    expect(s.estado.citas.find((c) => c.id === suya.id)).toMatchObject({ servicio_id: "5e000000-0000-4000-8000-000000000002", version: 3 });
+    const [cambio] = s.llamadasA("PATCH", "/rest/v1/citas");
+    expect(cambio?.busqueda).toContain("version=eq.2");
+  });
+
   it("con una versión vieja: «cambio», sin tocarla", async () => {
     const { suya } = preparar();
     expect((await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, version: 7, inicio: iso("11:00"), duracion_min: 45 })).cuerpo).toEqual({

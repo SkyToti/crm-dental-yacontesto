@@ -16,7 +16,8 @@
  *                                                                       por: "doctor" | "paciente" } o
  *                                                                       { resultado: "fuera_de_horario" }
  *   buscar         { telefono }                                     → { citas }
- *   mover          { telefono, cita, version?, inicio, duracion_min }  → lo mismo que crear, o { resultado: "cambio" }
+ *   mover          { telefono, cita, version?, inicio, duracion_min, servicio? }
+ *                                                                   → lo mismo que crear, o { resultado: "cambio" }
  *   cancelar       { telefono, cita, version? }                     → { resultado: "listo" | "cambio" | "no_se_puede" }
  *
  * - Las horas son instantes ISO con su zona; las fechas, AAAA-MM-DD en la zona de la sucursal (va en `zona`).
@@ -213,7 +214,8 @@ async function mover(ctx: Contexto, tel: string, d: Datos<"mover">): Promise<Res
         }),
       );
       if (r?.resultado === "listo") {
-        return json(200, { resultado: "listo", cita: { ...actual, version: r.version, inicio: inicio.toISOString(), fin: fin.toISOString() } });
+        const movida = { ...actual, version: r.version, inicio: inicio.toISOString(), fin: fin.toISOString() };
+        return json(200, { resultado: "listo", cita: d.servicio === undefined ? movida : await cambiarServicio(ctx, movida, d.servicio) });
       }
       if (r?.resultado === "cambio") return json(200, { resultado: "cambio" });
       if (r?.resultado === "choque" && r.choque_por === "paciente") return json(200, { resultado: "choque", por: "paciente" });
@@ -221,6 +223,20 @@ async function mover(ctx: Contexto, tel: string, d: Datos<"mover">): Promise<Res
     }
   }
   return json(200, { resultado: "choque", por: "doctor" });
+}
+
+/**
+ * El paciente pidió otro servicio (el bot ya mandó su duración, y la cita ya se movió con ella): se liga por nombre,
+ * como al crear, con la versión que dejó mover_cita y como el asistente (su regla por fila y la bitácora). Si alguien la
+ * cambió en ese instante, la cita se queda con el servicio de antes: lo dice la versión que regresa.
+ */
+async function cambiarServicio<C extends { id: string; version: number; servicio: string | null }>(ctx: Contexto, cita: C, servicio: string): Promise<C> {
+  const servicios = await leer(ctx.como.from("servicios").select("id, nombre").eq("activo", true));
+  const elegido = servicios.find((s) => normalizarNombre(s.nombre) === normalizarNombre(servicio)) ?? null;
+  const [hecha] = await leer(
+    ctx.como.from("citas").update({ servicio_id: quizas(elegido?.id ?? null) }).eq("id", cita.id).eq("version", cita.version).select("version"),
+  );
+  return hecha ? { ...cita, version: hecha.version, servicio: elegido?.nombre ?? null } : cita;
 }
 
 async function cancelar(ctx: Contexto, tel: string, d: Datos<"cancelar">): Promise<Response> {

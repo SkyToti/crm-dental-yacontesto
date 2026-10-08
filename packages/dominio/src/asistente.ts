@@ -198,7 +198,15 @@ export const ESQUEMAS_DEL_ASISTENTE = {
     duracion_min: duracion,
   }),
   buscar: z.object({ telefono }),
-  mover: z.object({ telefono, cita, version: z.number().int().optional(), inicio: instante, duracion_min: duracion }),
+  // Con `servicio`, además cambia el servicio (el paciente pidió otro: el bot ya mandó su duración)
+  mover: z.object({
+    telefono,
+    cita,
+    version: z.number().int().optional(),
+    inicio: instante,
+    duracion_min: duracion,
+    servicio: z.string().trim().min(1).max(120).optional(),
+  }),
   cancelar: z.object({ telefono, cita, version: z.number().int().optional() }),
 };
 export type OperacionDelAsistente = keyof typeof ESQUEMAS_DEL_ASISTENTE;
