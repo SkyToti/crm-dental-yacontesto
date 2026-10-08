@@ -3,7 +3,7 @@
 -- «Nuestros esquemas»: public (el que expone la API), privado (funciones, fuera de la API) y clinico (el
 -- expediente, fuera de la API).
 begin;
-select plan(13);
+select plan(14);
 
 select is_empty(
   $$select n.nspname || '.' || c.relname
@@ -80,7 +80,11 @@ select set_eq(
     ('public.buscar_pacientes'), ('public.posibles_duplicados'),
     -- el expediente: leer (cada lectura queda en consultas) y las notas
     ('privado.leer_historia'), ('privado.leer_notas'), ('privado.leer_odontograma'), ('privado.leer_consentimientos'),
-    ('privado.escribir_nota'), ('privado.editar_nota'), ('privado.cerrar_nota')$$,
+    ('privado.escribir_nota'), ('privado.editar_nota'), ('privado.cerrar_nota'),
+    -- la agenda (1.4): agendar, mover y cambiar de estado, con los permisos de quien llama; lo abierto de cada doctor
+    -- (lo usa también la regla por fila del asistente) y con qué cita chocó un cambio
+    ('public.agendar_cita'), ('public.mover_cita'), ('public.cambiar_estado_cita'), ('privado.en_horario'),
+    ('privado.con_que_choca')$$,
   'authenticated ejecuta justo las funciones de su lista'
 );
 select set_eq(
@@ -96,6 +100,14 @@ select set_eq(
 );
 
 select ok(not has_schema_privilege('anon', 'privado', 'usage'), 'sin sesión no se entra al esquema privado');
+
+-- Realtime (1.4): solo viajan en vivo las tablas de esta lista, y cada pantalla recibe lo que sus reglas por fila le
+-- dejan ver. Una tabla nueva en la publicación hace fallar esto hasta que alguien la agregue aquí, a propósito.
+select set_eq(
+  $$select schemaname || '.' || tablename from pg_publication_tables where pubname = 'supabase_realtime'$$,
+  $$values ('public.citas')$$,
+  'en Realtime viajan justo estas tablas: las citas'
+);
 
 select is_empty(
   $$select r.rol || ' ' || p.permiso || ' ' || t.tabla

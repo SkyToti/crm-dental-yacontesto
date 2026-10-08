@@ -217,12 +217,19 @@ function generar() {
         const siViene = sortear(r, [["agendada", 94], ["cancelada", 6]]);
         const origen = sortear(r, [["recepcion", 60], ["whatsapp", 25], ["doctor", 15]]);
         const id = uuid(r);
+        // El paciente, al azar; si ya tiene cita a esa hora ese día (en cualquier sucursal), el siguiente de la lista.
+        // Una sola llamada al azar, como antes: solo cambia la cita que se empalmaba (1.4: un paciente no está en dos
+        // citas a la vez, y la base no deja guardarlo).
+        let p = Math.floor(r() * pacientes.length);
+        const ocupado = (paciente: string) =>
+          citas.some((x) => x.dia === dia && x.paciente === paciente && minutos(x.desde) < c.fin && c.inicio < minutos(x.hasta));
+        while (ocupado(pacientes[p]!.id)) p = (p + 1) % pacientes.length;
         citas.push({
           id,
           sucursal: s.id,
           doctor: c.doctor.id,
           sillon: s.sillonIds[sillon]!,
-          paciente: elegir(r, pacientes).id,
+          paciente: pacientes[p]!.id,
           servicio: c.servicio.id,
           dia,
           desde: hora(c.inicio),

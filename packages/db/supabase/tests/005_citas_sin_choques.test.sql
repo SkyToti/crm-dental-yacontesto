@@ -1,13 +1,22 @@
--- Dos citas empalmadas del mismo doctor o del mismo sillón no se guardan: lo decide la base, con dos
--- restricciones de exclusión sobre las citas vivas (agendada, en sillón y atendida), no la pantalla.
--- En PGlite van en secuencia, porque tiene una sola conexión; la prueba en paralelo va contra la nube, en
--- la subfase 1.4. Datos ficticios (pruebas/escenario.sql); las horas son de Cuernavaca.
+-- Dos citas vivas (agendada, en sillón y atendida) no se empalman si son del mismo doctor, del mismo sillón o del
+-- mismo paciente: lo decide la base, con tres restricciones de exclusión, no la pantalla. La del paciente es de la
+-- subfase 1.4 (decisión de Diego, 8-oct-2026: un paciente no está en dos sillones a la vez).
+-- En PGlite van en secuencia, porque tiene una sola conexión; la prueba en paralelo va contra la nube
+-- (apps/web/e2e/agenda.e2e.ts). Datos ficticios (pruebas/escenario.sql); las horas son de Cuernavaca.
 --
--- Ya agendada en el escenario: el Dr. Centro, en el sillón 1 de Centro, el lunes 12 de 10:00 a 11:00.
+-- Ya agendadas en el escenario: Ana (paciente_a_1) con el Dr. Centro, en el sillón 1 de Centro, el lunes 12 de 10:00
+-- a 11:00; y Luis (paciente_a_2) con la doctora que rota, en Norte, el miércoles 14 de 10:00 a 11:00.
 begin;
-select plan(26);
+select plan(30);
 select pruebas.escenario();
 select pruebas.como(pruebas.id('duena_a'));
+
+-- Un tercer paciente, para los casos que no deben chocar por paciente
+select lives_ok(
+  $$with p as (insert into public.pacientes (empresa_id, nombre, telefono)
+               values (pruebas.id('empresa_a'), 'Rosa Medina Flores (ficticia)', '+520000000009') returning id)
+    select pruebas.nombrar('paciente_a_3', p.id) from p$$,
+  'la dueña da de alta a un tercer paciente');
 
 -- ── Por doctor ───────────────────────────────────────────────────────────────────────────────────────
 select throws_ok(
@@ -25,6 +34,18 @@ select throws_ok(
   $$select pruebas.agendar('dra_rota', 'sillon_a_centro_1', '2026-10-12 10:30', '2026-10-12 11:30')$$,
   '23P01', null, 'el mismo sillón, a la misma hora, con otro doctor: no entra');
 
+-- ── Por paciente (1.4) ───────────────────────────────────────────────────────────────────────────────
+select throws_ok(
+  $$select pruebas.agendar('dra_rota', 'sillon_a_centro_2', '2026-10-12 10:30', '2026-10-12 11:00', 'a_centro', 'paciente_a_1')$$,
+  '23P01', null, 'el mismo paciente, a la misma hora, con otro doctor y en otro sillón: no entra');
+select throws_ok(
+  $$select pruebas.agendar('dra_rota', 'sillon_a_norte_1', '2026-10-12 10:30', '2026-10-12 11:00', 'a_norte', 'paciente_a_1')$$,
+  '23P01', null, 'ni en otra sucursal: no puede estar en dos lugares a la vez');
+select lives_ok(
+  $$select pruebas.nombrar('ana_despues',
+      pruebas.agendar('dra_rota', 'sillon_a_centro_2', '2026-10-12 11:00', '2026-10-12 11:30', 'a_centro', 'paciente_a_1'))$$,
+  'el mismo paciente, justo cuando termina su otra cita, sí');
+
 -- ── Lo que sí entra ──────────────────────────────────────────────────────────────────────────────────
 select lives_ok(
   $$select pruebas.nombrar('contigua',
@@ -32,10 +53,10 @@ select lives_ok(
   'la que empieza justo cuando termina la otra sí entra');
 select lives_ok(
   $$select pruebas.agendar('dra_rota', 'sillon_a_centro_2', '2026-10-12 10:00', '2026-10-12 11:00')$$,
-  'otro doctor en otro sillón, a la misma hora, también');
+  'otro doctor en otro sillón, con otro paciente, a la misma hora, también');
 select lives_ok(
   $$select pruebas.agendar('dra_rota', null, '2026-10-13 10:00', '2026-10-13 11:00'),
-           pruebas.agendar('dr_centro', null, '2026-10-13 10:00', '2026-10-13 11:00')$$,
+           pruebas.agendar('dr_centro', null, '2026-10-13 10:00', '2026-10-13 11:00', 'a_centro', 'paciente_a_1')$$,
   'dos citas sin sillón asignado no chocan por sillón');
 
 -- ── Mover también pasa por la restricción ────────────────────────────────────────────────────────────
@@ -48,18 +69,18 @@ select isnt_empty($$update public.citas set estado = 'cancelada' where id = prue
   'se cancela la de las 10:00');
 select lives_ok(
   $$select pruebas.nombrar('en_su_lugar',
-      pruebas.agendar('dr_centro', 'sillon_a_centro_1', '2026-10-12 10:00', '2026-10-12 11:00'))$$,
+      pruebas.agendar('dr_centro', 'sillon_a_centro_1', '2026-10-12 10:00', '2026-10-12 11:00', 'a_centro', 'paciente_a_3'))$$,
   'una cita cancelada libera su hueco');
 select isnt_empty($$update public.citas set estado = 'no_llego' where id = pruebas.id('en_su_lugar') returning id$$,
   'el paciente no llegó');
 select lives_ok(
   $$select pruebas.nombrar('urgencia',
-      pruebas.agendar('dr_centro', 'sillon_a_centro_1', '2026-10-12 10:15', '2026-10-12 10:45'))$$,
-  '«no llegó» también libera el hueco: entra una urgencia');
+      pruebas.agendar('dr_centro', 'sillon_a_centro_1', '2026-10-12 10:15', '2026-10-12 10:45', 'a_centro', 'paciente_a_3'))$$,
+  '«no llegó» también libera el hueco (y al paciente): entra una urgencia');
 select isnt_empty($$update public.citas set estado = 'atendida' where id = pruebas.id('urgencia') returning id$$,
   'la urgencia se atiende');
 select throws_ok(
-  $$select pruebas.agendar('dr_centro', null, '2026-10-12 10:30', '2026-10-12 10:40')$$,
+  $$select pruebas.agendar('dr_centro', null, '2026-10-12 10:30', '2026-10-12 10:40', 'a_centro', 'paciente_a_1')$$,
   '23P01', null, 'una cita atendida sigue ocupando su hueco');
 select throws_ok($$update public.citas set estado = 'agendada' where id = pruebas.id('cita_a_centro')$$,
   '23P01', null, 'reactivar una cancelada encima de otra: no entra');
@@ -71,8 +92,8 @@ select throws_ok(
   '23P01', null, 'recepción tampoco empalma');
 select pruebas.como(pruebas.id('asistente_a_centro'));
 select throws_ok(
-  $$select pruebas.agendar('dra_rota', 'sillon_a_centro_2', '2026-10-12 10:30', '2026-10-12 11:00')$$,
-  '23P01', null, 'ni el asistente de WhatsApp');
+  $$select pruebas.agendar('dra_rota', 'sillon_a_centro_2', '2026-10-13 10:30', '2026-10-13 11:00', 'a_centro', 'paciente_a_3')$$,
+  '23P01', null, 'ni el asistente de WhatsApp, dentro del horario de la doctora');
 
 -- ── Rangos que no tienen sentido ─────────────────────────────────────────────────────────────────────
 select pruebas.como(pruebas.id('duena_a'));

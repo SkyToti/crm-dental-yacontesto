@@ -47,6 +47,12 @@ describe("la semilla «Clínica Dental Ejemplo»", () => {
           from public.citas`),
       ).toEqual({ desde: "2026-10-12", hasta: "2026-10-24", dias: 12, domingos: 0 });
 
+      // Un paciente no está en dos citas a la vez (1.4), en ningún estado: así la semilla entra con cualquier «ahora»
+      expect(
+        await uno(`select count(*)::int as n from public.citas a
+          join public.citas b on a.paciente_id = b.paciente_id and a.id < b.id and a.rango && b.rango`),
+      ).toEqual({ n: 0 });
+
       // «Ahora» es el lunes 19 a mediodía: lo que ya pasó no sigue agendado, y lo que viene no está atendido
       expect(
         await uno(`select

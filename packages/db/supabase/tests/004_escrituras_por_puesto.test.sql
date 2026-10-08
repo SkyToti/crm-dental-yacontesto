@@ -2,7 +2,7 @@
 -- pacientes: la cita se cancela y el paciente se archiva. El origen de la cita lo pone la base según el
 -- puesto de quien la crea. Datos ficticios (pruebas/escenario.sql); las horas son de Cuernavaca.
 begin;
-select plan(41);
+select plan(43);
 select pruebas.escenario();
 
 -- ── Recepción de Norte: agenda y da de alta pacientes, solo en lo suyo ───────────────────────────────
@@ -79,6 +79,12 @@ select isnt_empty(
   $$update public.citas set rango = tstzrange('2026-10-13 13:00-06', '2026-10-13 14:00-06')
     where id = pruebas.id('cita_whatsapp') returning id$$,
   'el asistente mueve una cita');
+select throws_ok(
+  $$update public.citas set rango = tstzrange('2026-10-13 14:00-06', '2026-10-13 15:00-06') where id = pruebas.id('cita_whatsapp')$$,
+  '42501', null, 'pero no fuera del horario de la doctora (cierra a las 14:00): lo impide su regla por fila');
+select throws_ok(
+  $$select pruebas.agendar('dra_rota', 'sillon_a_centro_2', '2026-10-12 12:00', '2026-10-12 13:00')$$,
+  '42501', null, 'ni agenda un día que la doctora no atiende en Centro (el lunes), aunque escriba directo en la tabla');
 select throws_ok($$update public.citas set estado = 'atendida' where id = pruebas.id('cita_whatsapp')$$,
   '42501', null, 'el asistente no marca una cita como atendida');
 select throws_ok(

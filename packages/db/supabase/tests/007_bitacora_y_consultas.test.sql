@@ -21,8 +21,8 @@ select results_eq(
   $$select operacion, usuario_id, campos from public.bitacora
     where tabla = 'public.citas' and fila_id = pruebas.id('cita_nueva') order by id$$,
   $$values ('alta'::text, pruebas.id('recepcion_a_norte'), null::text[]),
-           ('cambio', pruebas.id('recepcion_a_norte'), array['rango'])$$,
-  'la bitácora anota el alta y el cambio, quién los hizo y qué campo cambió');
+           ('cambio', pruebas.id('recepcion_a_norte'), array['inicio', 'rango', 'version'])$$,
+  'la bitácora anota el alta y el cambio, quién los hizo y qué campos cambiaron (con el rango, su inicio y la versión: 1.4)');
 select ok(
   (select antes ->> 'rango' <> despues ->> 'rango' from public.bitacora
    where fila_id = pruebas.id('cita_nueva') and operacion = 'cambio'),

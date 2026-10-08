@@ -55,6 +55,10 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 
+-- La publicación de Realtime: en Supabase ya existe, vacía (verificado en el proyecto el 8-oct-2026). Cada tabla
+-- que viaja en vivo la agrega su migración, a propósito (subfase 1.4).
+create publication supabase_realtime;
+
 -- pgTAP, como en Supabase: en el esquema extensions
 create extension pgtap with schema extensions;
 set search_path to public, extensions;

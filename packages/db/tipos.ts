@@ -66,12 +66,14 @@ export type Database = {
           empresa_id: string
           estado: Database["public"]["Enums"]["estado_cita"]
           id: string
+          inicio: string | null
           origen: Database["public"]["Enums"]["origen_cita"]
           paciente_id: string
           rango: unknown
           servicio_id: string | null
           sillon_id: string | null
           sucursal_id: string
+          version: number
         }
         Insert: {
           creada_en?: string
@@ -80,12 +82,14 @@ export type Database = {
           empresa_id: string
           estado?: Database["public"]["Enums"]["estado_cita"]
           id?: string
+          inicio?: string | null
           origen?: Database["public"]["Enums"]["origen_cita"]
           paciente_id: string
           rango: unknown
           servicio_id?: string | null
           sillon_id?: string | null
           sucursal_id: string
+          version?: number
         }
         Update: {
           creada_en?: string
@@ -94,12 +98,14 @@ export type Database = {
           empresa_id?: string
           estado?: Database["public"]["Enums"]["estado_cita"]
           id?: string
+          inicio?: string | null
           origen?: Database["public"]["Enums"]["origen_cita"]
           paciente_id?: string
           rango?: unknown
           servicio_id?: string | null
           sillon_id?: string | null
           sucursal_id?: string
+          version?: number
         }
         Relationships: [
           {
@@ -518,6 +524,25 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      agendar_cita: {
+        Args: {
+          p_doctor: string
+          p_fin: string
+          p_fuera_de_horario?: boolean
+          p_inicio: string
+          p_paciente: string
+          p_servicio: string
+          p_sillon: string
+          p_sucursal: string
+        }
+        Returns: {
+          choque_id: string
+          choque_por: string
+          cita_id: string
+          resultado: string
+          version: number
+        }[]
+      }
       alta_de_personal: {
         Args: {
           p_doctor?: string
@@ -550,6 +575,38 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      cambiar_estado_cita: {
+        Args: {
+          p_cita: string
+          p_estado: Database["public"]["Enums"]["estado_cita"]
+          p_version: number
+        }
+        Returns: {
+          choque_id: string
+          choque_por: string
+          cita_id: string
+          resultado: string
+          version: number
+        }[]
+      }
+      mover_cita: {
+        Args: {
+          p_cita: string
+          p_doctor: string
+          p_fin: string
+          p_fuera_de_horario?: boolean
+          p_inicio: string
+          p_sillon: string
+          p_version: number
+        }
+        Returns: {
+          choque_id: string
+          choque_por: string
+          cita_id: string
+          resultado: string
+          version: number
+        }[]
       }
       posibles_duplicados: {
         Args: { p_candidatos: Json; p_empresa: string; p_excepto?: string }
