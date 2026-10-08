@@ -73,7 +73,13 @@ export function useSesion(supabase: Cliente) {
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_evento, sesion) => {
       // supabase-js pide no llamar a sus otros métodos dentro de este aviso: se difiere un turno
-      window.setTimeout(() => void recalcular(sesion), 0);
+      window.setTimeout(() => {
+        // Realtime, con el token de ahora. supabase-js solo se lo da al entrar y al renovarlo, no al pasar el segundo
+        // factor: el canal se suscribía con el token aal1 y las reglas por fila no dejaban pasar nada (8-oct-2026).
+        // Va antes de recalcular: así la agenda, que se monta después, ya se suscribe con el bueno.
+        if (sesion) void supabase.realtime.setAuth(sesion.access_token);
+        void recalcular(sesion);
+      }, 0);
     });
     return () => data.subscription.unsubscribe();
   }, [supabase, recalcular]);
