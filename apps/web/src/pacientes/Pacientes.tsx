@@ -4,8 +4,8 @@
  * base, y su búsqueda es la de Buscar.tsx: el campo arriba, las flechas mueven, Enter abre y Esc limpia o regresa.
  * Buscar lo hace la base (public.buscar_pacientes), que perdona errores de dedo y acentos.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence } from "motion/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, m as motion } from "motion/react";
 import { edad, telefonoLegible, type DatosPaciente } from "@crm/dominio/pacientes";
 import { fechaLocalYMD } from "@crm/dominio/tiempo";
 import type { Cliente } from "../supabase";
@@ -16,6 +16,7 @@ import { useTelefono } from "../ui/pantalla";
 import { buscar, guardar, pagina, POR_PAGINA, type Paciente } from "./datos";
 import Ficha from "./Ficha";
 import FormularioPaciente from "./FormularioPaciente";
+import Importar from "./Importar";
 import { consultaUtil } from "./logica";
 
 type Derecha = { tipo: "vacio" } | { tipo: "ficha"; paciente: Paciente } | { tipo: "alta" } | { tipo: "editar"; paciente: Paciente };
@@ -33,11 +34,11 @@ interface Props {
   opcion: Opcion;
   sucursal: Sucursal;
   alCerrar: () => void;
-  /** a la derecha de la cabeza, junto a «Nuevo paciente» (el dueño: «Importar») */
-  extra?: ReactNode;
+  /** el dueño importa la hoja de la clínica (lo «hecho por ti» de la instalación) */
+  puedeImportar?: boolean;
 }
 
-export default function Pacientes({ supabase, opcion, sucursal, alCerrar, extra }: Props) {
+export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeImportar = false }: Props) {
   const empresa = opcion.empresa_id;
   const telefono = useTelefono();
   const hoy = fechaLocalYMD(new Date(), sucursal.zona_horaria);
@@ -55,6 +56,7 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, extra 
   const [sel, setSel] = useState(-1);
   const [derecha, setDerecha] = useState<Derecha>({ tipo: "vacio" });
   const [aviso, setAviso] = useState<DatosAviso | null>(null);
+  const [importando, setImportando] = useState(false);
   // estable: el aviso cuenta sus 6 s desde que aparece, no desde la última tecla
   const cerrarAviso = useCallback(() => setAviso(null), []);
   const version = useRef(0);
@@ -205,7 +207,11 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, extra 
               <span className="agenda-cifra-etiqueta">{total === 1 ? "paciente" : "pacientes"}</span>
             </p>
           )}
-          {extra}
+          {puedeImportar && (
+            <motion.button layoutId="importar" type="button" className="boton" onClick={() => setImportando(true)}>
+              Importar
+            </motion.button>
+          )}
           <button type="button" className="boton boton-principal" onClick={() => setDerecha({ tipo: "alta" })}>
             Nuevo paciente
           </button>
@@ -329,6 +335,11 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, extra 
         Datos de ejemplo, ficticios · La búsqueda perdona errores de dedo y acentos · Cada alta y cada cambio quedan en la bitácora con tu nombre
       </p>
       <AnimatePresence>{aviso && <Aviso key={aviso.texto} aviso={aviso} alCerrar={cerrarAviso} />}</AnimatePresence>
+      <AnimatePresence>
+        {importando && (
+          <Importar supabase={supabase} opcion={opcion} sucursal={sucursal} alCerrar={() => setImportando(false)} alImportar={() => void cargar()} />
+        )}
+      </AnimatePresence>
     </Pantalla>
   );
 }

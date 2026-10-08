@@ -110,8 +110,11 @@ export function leerCsv(texto: string): string[][] {
 
 // ── El ZIP de un .xlsx ───────────────────────────────────────────────────────────────────────────────
 
-async function porElTubo(bytes: Uint8Array, tubo: TransformStream<Uint8Array, Uint8Array>): Promise<Uint8Array> {
-  return new Uint8Array(await new Response(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(tubo)).arrayBuffer());
+/** Comprime o descomprime con deflate («raw»: sin encabezado, como va dentro de un ZIP) */
+async function porElTubo(bytes: Uint8Array, comprimir: boolean): Promise<Uint8Array> {
+  const entrada = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream();
+  const salida = comprimir ? entrada.pipeThrough(new CompressionStream("deflate-raw")) : entrada.pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(salida).arrayBuffer());
 }
 
 /** Los archivos de un ZIP, por nombre; cada uno se descomprime solo cuando se pide */
@@ -141,7 +144,7 @@ function archivosDelZip(zip: Uint8Array): Map<string, () => Promise<Uint8Array>>
       const datos = zip.subarray(inicio, inicio + comprimido);
       if (metodo === 0) return datos;
       if (metodo !== 8) throw new Error(`${nombre} usa una compresión que no se lee aquí`);
-      return porElTubo(datos, new DecompressionStream("deflate-raw"));
+      return porElTubo(datos, false);
     });
     p += 46 + largoNombre + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
   }
@@ -242,7 +245,7 @@ export async function zipear(archivos: Record<string, string | Uint8Array>, comp
   let desplazamiento = 0;
   for (const [nombre, contenido] of Object.entries(archivos)) {
     const datos = typeof contenido === "string" ? new TextEncoder().encode(contenido) : contenido;
-    const guardado = comprimir ? await porElTubo(datos, new CompressionStream("deflate-raw")) : datos;
+    const guardado = comprimir ? await porElTubo(datos, true) : datos;
     const n = new TextEncoder().encode(nombre);
     const local = new Uint8Array(30 + n.length);
     const l = new DataView(local.buffer);

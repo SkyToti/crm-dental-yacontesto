@@ -300,3 +300,109 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
+
+/* ── Importar (el dueño): los pasos, uno a la vez, en el papel de tarjeta ──────────────────────────── */
+.imp-cuerpo {
+  min-height: 0;
+  overflow-y: auto;
+}
+.imp-paso {
+  display: grid;
+  gap: var(--e4);
+  max-width: 920px;
+  box-sizing: border-box;
+  padding: var(--e5);
+  border-radius: var(--r-tarjeta);
+  background: var(--papel-tarjeta);
+  box-shadow: 0 0 0 var(--trazo) var(--linea);
+}
+.imp-paso .acceso-que {
+  margin: -8px 0 0;
+}
+/* Donde se suelta el archivo: se nota cuando algo pasa por encima */
+.imp-soltar {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 28px 24px;
+  border-radius: var(--r-control);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--linea);
+  cursor: pointer;
+  transition: box-shadow 0.2s;
+}
+.imp-soltar[data-encima] {
+  box-shadow: inset 0 0 0 1.5px var(--tinta);
+}
+.imp-soltar-titulo {
+  font-size: 17px;
+}
+.imp-soltar-que {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.imp-archivo {
+  margin-top: 8px;
+  max-width: 100%;
+  font: inherit;
+  font-size: 15px;
+}
+.imp-mapeo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start; /* sin estirar: el campo sin «Por ejemplo» no crece a la altura del de al lado */
+  gap: var(--e4) var(--e5);
+}
+.imp-ignoradas,
+.imp-nota {
+  margin: 0;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.imp-cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+.imp-cuadre {
+  margin: 0;
+  font-size: 15px;
+}
+.imp-cuadre[data-cuadra="false"] {
+  color: var(--error);
+}
+.imp-detalle {
+  padding-top: 8px;
+  border-top: var(--trazo) solid var(--linea);
+}
+.imp-detalle summary {
+  padding: 8px 0;
+  font-size: 15px;
+  cursor: pointer;
+}
+.imp-renglones {
+  list-style: none;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: 14px;
+}
+.imp-renglones li {
+  padding: 6px 0;
+  border-bottom: var(--trazo) solid var(--linea);
+}
+.imp-renglon {
+  margin-right: 8px;
+  color: var(--tinta-2);
+}
+.imp-guardando {
+  margin: 0;
+  font-size: 18px;
+}
+.agenda[data-telefono] .imp-mapeo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.agenda[data-telefono] .imp-paso {
+  padding: var(--e4);
+}

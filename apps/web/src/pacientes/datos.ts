@@ -4,6 +4,7 @@
  * funciones de la base (public.buscar_pacientes y public.posibles_duplicados) con los permisos de quien llama.
  */
 import type { Database } from "@crm/db/tipos";
+import type { Candidato } from "@crm/dominio/importar";
 import type { DatosPaciente } from "@crm/dominio/pacientes";
 import type { Cliente } from "../supabase";
 import { rangoDe } from "../datos/rango";
@@ -103,4 +104,29 @@ export async function guardar(
     : await supabase.from("pacientes").insert({ empresa_id: empresa, ...datos }).select(COLUMNAS).single();
   if (r.error || !r.data) return { errores: erroresDeLaBase(r.error && r.status ? r.error : null) };
   return { paciente: r.data };
+}
+
+// ── La importación (Importar.tsx) ────────────────────────────────────────────────────────────────────
+
+/** Cuántos pacientes tiene la empresa: antes y después de importar, para el cuadre */
+export async function contar(supabase: Cliente, empresa: string): Promise<number> {
+  const { count, error } = await supabase.from("pacientes").select("id", { count: "exact", head: true }).eq("empresa_id", empresa);
+  if (error || count === null) throw falla("cuántos pacientes hay");
+  return count;
+}
+
+/** public.posibles_duplicados para un bloque de candidatos de la importación */
+export const duplicadosDe =
+  (supabase: Cliente, empresa: string) =>
+  async (candidatos: Candidato[]): Promise<Coincidencia[]> => {
+    const { data, error } = await supabase.rpc("posibles_duplicados", { p_empresa: empresa, p_candidatos: candidatos.map((c) => ({ ...c })) });
+    if (error) throw falla("si ya estaban dados de alta");
+    return data;
+  };
+
+/** Da de alta un bloque de un jalón: una petición, así que entra entero o no entra. null si entró. */
+export async function insertar(supabase: Cliente, empresa: string, datos: DatosPaciente[]): Promise<string | null> {
+  const { error, status } = await supabase.from("pacientes").insert(datos.map((d) => ({ empresa_id: empresa, ...d })));
+  if (!error) return null;
+  return Object.values(erroresDeLaBase(status ? error : null))[0] ?? "La base no los aceptó.";
 }

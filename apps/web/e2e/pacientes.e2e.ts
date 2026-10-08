@@ -9,15 +9,20 @@
  *    a un paciente pasando por el aviso de duplicado (teléfono) y por el error de la CURP; lo encuentra buscándolo
  *    con un error; lo edita y deshace; y la CURP repetida no se guarda. Después, las medidas en 1194 y en 390.
  * 3. El asistente de WhatsApp, con su factor: la API no le da la lista ni buscando, y en pantalla no ve «Pacientes».
+ * 4. La dueña importa el archivo de ejemplo (semilla/importacion.ts: 562 renglones ficticios) como .xlsx: el ensayo
+ *    dice 500 nuevos, 20 ya existían, 30 repetidos y 10 con errores, y cuadra; entran los 500, el reporte cuadra contra
+ *    la base y la bitácora anota las 500 altas. El mismo archivo como CSV, otra vez: solo saldrían los 2 sin llave.
  *
  * No va dentro de `pnpm check`: necesita la nube y la llave secreta de .env.local. Prepara los usuarios de ejemplo
- * (contraseñas nuevas, sin factor) y antes de empezar borra lo que dejó la corrida anterior: los pacientes con
- * teléfono +52 000 9xx xxxx, que son los de esta prueba. Al final se quedan, para verlos en la app.
+ * (contraseñas nuevas, sin factor) y antes de empezar borra lo que dejó la corrida anterior: los pacientes que dieron de
+ * alta recepción de Norte y la dueña (los de la semilla no tienen autor). Al final se quedan, para verlos en la app.
  */
+import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { createServer } from "vite";
 import { curpValida, normalizarNombre } from "@crm/dominio/pacientes";
+import { archivoDeImportacion, comoCsv, comoXlsx } from "@crm/db/semilla/importacion";
 import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { guardarCredenciales, prepararUsuariosDeEjemplo } from "@crm/db/semilla/usuarios";
@@ -30,9 +35,6 @@ const inscribir = (pagina: Page, quien: string) => inscribirCon(pagina, quien, c
 const n = nube(); // carga .env.local
 const nuevoCliente = () => clienteDeLaApi(n.url, process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "");
 const EMPRESA = `empresa_id=eq.${EMPRESA_EJEMPLO}`;
-
-/** Los pacientes de esta prueba: teléfonos de lada 000 (no existe) y 9 después, que la semilla no usa */
-const TELEFONO_DE_PRUEBA = "+520009";
 
 /** Una CURP ficticia (armada con X) con su verificador: se prueba cada dígito hasta que cuadra */
 function conVerificador(diecisiete: string): string {
@@ -60,9 +62,9 @@ async function buscarEnPantalla(pagina: Page, texto: string) {
 
 async function main() {
   console.log("0. Preparando los usuarios de ejemplo y quitando lo que dejó la corrida anterior…");
-  await n.borrar("pacientes", `${EMPRESA}&telefono=like.${encodeURIComponent(`${TELEFONO_DE_PRUEBA}*`)}`);
   const credenciales = await prepararUsuariosDeEjemplo(n);
   const de = (clave: string) => credenciales.find((c) => c.clave === clave)!;
+  await n.borrar("pacientes", `${EMPRESA}&creado_por=in.(${de("norte").usuario_id},${de("duena").usuario_id})`);
   const claves: Record<string, string> = {};
 
   // Lo que la llave secreta ve de la empresa de ejemplo: contra esto se cuadra lo que ve cada puesto
@@ -117,6 +119,7 @@ async function main() {
     const dialogo = pagina.getByRole("dialog", { name: "Pacientes" });
     await dialogo.waitFor();
     await pagina.locator("#pac-lista[aria-busy='false']").waitFor();
+    exigir(!(await pagina.getByRole("button", { name: "Importar" }).isVisible()), "recepción no ve «Importar»: es del dueño");
     const cifra = await pagina.locator(".pac-lado .agenda-cifra-valor").textContent();
     exigir(cifra === pacientes.length.toLocaleString("es-MX"), `la cifra dice cuántos pacientes tiene la empresa: ${cifra}`, `debía ${pacientes.length}`);
     const primeros = await nombresEnLista(pagina);
@@ -272,6 +275,83 @@ async function main() {
     exigir(lista.count === 0 && b.data?.length === 0 && t.data?.length === 0 && d.data?.length === 0,
       "y aun así: 0 pacientes en la lista, 0 buscando por nombre o por teléfono, y 0 duplicados",
       `${lista.count}, ${b.data?.length}, ${t.data?.length}, ${d.data?.length}`);
+
+    // ── 4. La dueña importa la hoja de la clínica ──
+    console.log("\n4. La dueña importa 562 renglones ficticios (500 nuevos), como .xlsx y después como CSV:");
+    const archivo = archivoDeImportacion();
+    const rutaXlsx = fileURLToPath(new URL("../../../.pruebas/importacion.xlsx", import.meta.url));
+    const rutaCsv = fileURLToPath(new URL("../../../.pruebas/importacion.csv", import.meta.url));
+    writeFileSync(rutaXlsx, await comoXlsx(archivo));
+    writeFileSync(rutaCsv, comoCsv(archivo));
+    const pDuena = await (await navegador.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-MX", timezoneId: "America/Mexico_City" })).newPage();
+    seguir(pDuena);
+    pDuena.on("pageerror", (e) => erroresDeConsola.push(e.message));
+    await pDuena.goto(base);
+    await entrar(pDuena, de("duena").correo, de("duena").contrasena);
+    claves.duena = await inscribir(pDuena, "duena");
+    await pDuena.getByRole("heading", { name: "¿Dónde trabajas hoy?" }).waitFor();
+    await pDuena.getByRole("button", { name: /^Centro/ }).click();
+    await pDuena.getByRole("heading", { name: "Hoy" }).waitFor();
+    await pDuena.getByRole("button", { name: "Pacientes" }).click();
+    await pDuena.getByRole("dialog", { name: "Pacientes" }).waitFor();
+    exigir(await pDuena.getByRole("button", { name: "Importar" }).isVisible(), "la dueña sí ve «Importar»");
+    await pDuena.getByRole("button", { name: "Importar" }).click();
+    const imp = pDuena.getByRole("dialog", { name: "Importar pacientes" });
+    await imp.waitFor();
+    await imp.getByLabel("Elegir el archivo de pacientes").setInputFiles(rutaXlsx);
+    await imp.getByRole("heading", { name: "2. Las columnas de «importacion.xlsx»" }).waitFor();
+    exigir(await imp.getByText("562 renglones.", { exact: false }).isVisible(), "lee el .xlsx: 562 renglones debajo de los encabezados");
+    const columna = (campo: string) => imp.getByLabel(campo, { exact: true }).inputValue();
+    exigir(
+      (await columna("Nombre(s)")) === "0" && (await columna("Teléfono")) === "3" && (await columna("Nombre completo")) === "",
+      "adivina las columnas por su encabezado (Nombre(s) en la A, el teléfono en la D)",
+    );
+    await captura(pDuena, "10-importar-columnas.png");
+
+    const conteos = async () => {
+      const de = async (clave: string) => Number((await imp.locator(`[data-conteo="${clave}"] .agenda-cifra-valor`).textContent())?.replace(/,/g, ""));
+      return { nuevas: await de("nuevas"), existentes: await de("existentes"), repetidas: await de("repetidas"), errores: await de("errores") };
+    };
+    const antes = await n.contar("pacientes", EMPRESA);
+    const inicio = new Date().toISOString();
+    await imp.getByRole("button", { name: "Hacer el ensayo, sin guardar" }).click();
+    await imp.getByRole("heading", { name: /^3\. El ensayo/ }).waitFor();
+    const e = archivo.esperado;
+    const vio = await conteos();
+    exigir(
+      JSON.stringify(vio) === JSON.stringify({ nuevas: e.nuevas, existentes: e.existentes, repetidas: e.repetidas, errores: e.errores }),
+      `el ensayo: ${vio.nuevas} nuevos, ${vio.existentes} ya existían, ${vio.repetidas} repetidos en el archivo y ${vio.errores} con errores`,
+      JSON.stringify(vio),
+    );
+    const cuadre = (await imp.locator(".imp-cuadre").textContent()) ?? "";
+    exigir(/= 560 de 560 renglones con datos: cuadra\./.test(cuadre) && /2 renglones vacíos no cuentan/.test(cuadre), "y cuadra: 500 + 20 + 30 + 10 = 560 (los 2 vacíos no cuentan)", cuadre);
+    exigir((await n.contar("pacientes", EMPRESA)) === antes, "el ensayo no guardó nada");
+    await medidas(pDuena, "El ensayo en 1280");
+    await captura(pDuena, "11-importar-ensayo.png");
+
+    await imp.getByRole("button", { name: "Importar 500 pacientes" }).click();
+    await imp.getByRole("heading", { name: "4. Se importaron 500 pacientes" }).waitFor({ timeout: 60_000 });
+    const despues = await n.contar("pacientes", EMPRESA);
+    const reporte = (await imp.locator("[data-reporte]").textContent()) ?? "";
+    exigir(despues === antes + 500 && /cuadra con la base/.test(reporte), `entran los 500 y el reporte cuadra con la base: ${antes} + 500 = ${despues}`, reporte);
+    const altas = await n.contar("bitacora", `${EMPRESA}&tabla=eq.public.pacientes&operacion=eq.alta&usuario_id=eq.${de("duena").usuario_id}&en=gte.${encodeURIComponent(inicio)}`);
+    exigir(altas === 500, "la bitácora anota las 500 altas con el nombre de la dueña", String(altas));
+    await captura(pDuena, "12-importar-reporte.png");
+
+    // El mismo archivo otra vez, ahora como CSV: ya están todos, menos los 2 sin teléfono ni CURP
+    await imp.getByRole("button", { name: "Importar otro archivo" }).click();
+    await imp.getByLabel("Elegir el archivo de pacientes").setInputFiles(rutaCsv);
+    await imp.getByRole("heading", { name: "2. Las columnas de «importacion.csv»" }).waitFor();
+    await imp.getByRole("button", { name: "Hacer el ensayo, sin guardar" }).click();
+    await imp.getByRole("heading", { name: /^3\. El ensayo/ }).waitFor();
+    const otraVez = await conteos();
+    exigir(
+      JSON.stringify(otraVez) === JSON.stringify({ nuevas: 2, existentes: 518, repetidas: 30, errores: 10 }),
+      "el mismo archivo otra vez, como CSV: 518 ya existían y solo los 2 sin teléfono ni CURP saldrían como nuevos",
+      JSON.stringify(otraVez),
+    );
+    exigir(await imp.getByText("no traen teléfono ni CURP", { exact: false }).isVisible(), "y el ensayo avisa por qué esos 2 entrarían otra vez");
+    await imp.getByRole("button", { name: "Regresar (Esc)" }).click();
 
     exigir(erroresDeConsola.length === 0, "sin errores de JavaScript en la página", erroresDeConsola.join(" | "));
   } catch (e) {

@@ -154,7 +154,9 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
           </Pantalla>
         )}
         {personal && yo && <Personal supabase={supabase} opcion={yo} alCerrar={() => setPersonal(false)} />}
-        {pacientes && yo && <Pacientes supabase={supabase} opcion={yo} sucursal={donde.sucursal} alCerrar={() => setPacientes(false)} />}
+        {pacientes && yo && (
+          <Pacientes supabase={supabase} opcion={yo} sucursal={donde.sucursal} puedeImportar={yo.puesto === "dueno"} alCerrar={() => setPacientes(false)} />
+        )}
       </AnimatePresence>
     </main>
   );
