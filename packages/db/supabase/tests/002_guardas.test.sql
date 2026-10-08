@@ -1,38 +1,56 @@
--- Guardas del catálogo: lo que revisa el Asesor de Seguridad de Supabase, pero en cada `pnpm check` y sin
--- nube. Si alguien agrega una tabla o una función y olvida sus permisos, esto falla y dice cuál.
--- «Nuestros esquemas»: public (el que expone la API) y privado (funciones de permisos, fuera de la API).
+-- Guardas del catálogo: lo que revisa el Asesor de Seguridad de Supabase, y un poco más, en cada `pnpm check`
+-- y sin nube. Si alguien agrega una tabla o una función y olvida sus permisos, esto falla y dice cuál.
+-- «Nuestros esquemas»: public (el que expone la API), privado (funciones, fuera de la API) y clinico (el
+-- expediente, fuera de la API).
 begin;
-select plan(7);
+select plan(13);
 
 select is_empty(
-  $$select c.relname
+  $$select n.nspname || '.' || c.relname
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity$$,
-  'toda tabla de public tiene las reglas por fila encendidas'
+    where n.nspname in ('public', 'clinico') and c.relkind in ('r', 'p') and not c.relrowsecurity$$,
+  'toda tabla de public y de clinico tiene las reglas por fila encendidas'
 );
 
 select is_empty(
-  $$select c.relname
+  $$select n.nspname || '.' || c.relname
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm')
+    where n.nspname in ('public', 'clinico') and c.relkind in ('r', 'p', 'v', 'm')
       and (has_table_privilege('anon', c.oid, 'select') or has_table_privilege('anon', c.oid, 'insert')
         or has_table_privilege('anon', c.oid, 'update') or has_table_privilege('anon', c.oid, 'delete'))$$,
-  'sin sesión no hay permiso sobre ninguna tabla ni vista de public'
+  'sin sesión no hay permiso sobre ninguna tabla ni vista'
+);
+
+-- El expediente: ningún rol de la API, ni la llave de servicio, entra al esquema ni toca sus tablas
+select is_empty(
+  $$select r.rol from (values ('anon'), ('authenticated'), ('service_role')) r (rol)
+    where has_schema_privilege(r.rol, 'clinico', 'usage')$$,
+  'ningún rol de la API entra al esquema clinico'
+);
+select is_empty(
+  $$select r.rol || ' → ' || c.relname
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    cross join (values ('anon'), ('authenticated'), ('service_role')) r (rol)
+    where n.nspname = 'clinico' and c.relkind in ('r', 'p', 'v', 'm')
+      and (has_table_privilege(r.rol, c.oid, 'select') or has_table_privilege(r.rol, c.oid, 'insert')
+        or has_table_privilege(r.rol, c.oid, 'update') or has_table_privilege(r.rol, c.oid, 'delete'))$$,
+  'ningún rol de la API tiene permiso sobre las tablas del expediente'
 );
 
 select is_empty(
   $$select n.nspname || '.' || p.proname
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'privado') and has_function_privilege('anon', p.oid, 'execute')$$,
+    where n.nspname in ('public', 'privado', 'clinico') and has_function_privilege('anon', p.oid, 'execute')$$,
   'sin sesión no se puede ejecutar ninguna de nuestras funciones'
 );
 
+-- El aviso 0011 del Asesor revisa todas las funciones, no solo las SECURITY DEFINER
 select is_empty(
   $$select n.nspname || '.' || p.proname
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'privado') and p.prosecdef
+    where n.nspname in ('public', 'privado', 'clinico')
       and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) ajuste where ajuste like 'search_path=%')$$,
-  'toda función SECURITY DEFINER fija su search_path'
+  'toda función nuestra fija su search_path (aviso 0011 de Supabase)'
 );
 
 -- El aviso 0029 del Asesor de Supabase (7-oct-2026): una función SECURITY DEFINER en public se puede llamar
@@ -45,16 +63,65 @@ select is_empty(
   'ninguna función SECURITY DEFINER queda llamable por la API (aviso 0029 de Supabase)'
 );
 
--- Lo que authenticated puede ejecutar es una lista cerrada: cada función nueva se agrega aquí a propósito
-select is_empty(
+-- Cada función nuestra está en una de dos listas, a propósito: las que ejecuta authenticated y las internas.
+-- Las dos comparaciones son exactas: una función nueva o una que sobra en la lista hacen fallar la prueba.
+select set_eq(
   $$select n.nspname || '.' || p.proname
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'privado') and has_function_privilege('authenticated', p.oid, 'execute')
-      and n.nspname || '.' || p.proname not in ('privado.mis_empresas')$$,
-  'authenticated solo ejecuta las funciones de la lista'
+    where n.nspname in ('public', 'privado', 'clinico') and has_function_privilege('authenticated', p.oid, 'execute')$$,
+  $$values
+    -- las reglas por fila
+    ('privado.mis_empresas'), ('privado.empresas_como'), ('privado.sucursales_como'),
+    -- las que usan las restricciones de pacientes (el nombre para buscar y la CURP)
+    ('privado.normalizar'), ('privado.curp_valida'),
+    -- el expediente: leer (cada lectura queda en consultas) y las notas
+    ('privado.leer_historia'), ('privado.leer_notas'), ('privado.leer_odontograma'), ('privado.leer_consentimientos'),
+    ('privado.escribir_nota'), ('privado.editar_nota'), ('privado.cerrar_nota')$$,
+  'authenticated ejecuta justo las funciones de su lista'
+);
+select set_eq(
+  $$select n.nspname || '.' || p.proname
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'privado', 'clinico') and not has_function_privilege('authenticated', p.oid, 'execute')$$,
+  $$values
+    -- ayudantes de las funciones del expediente y de los disparadores
+    ('privado.puesto_en'), ('privado.doctor_en'), ('privado.abrir_expediente'),
+    -- los disparadores
+    ('privado.anotar_en_bitacora'), ('privado.no_se_cambia'), ('privado.cuidar_nota'), ('privado.sellar_cita')$$,
+  'las funciones internas son justo estas: nadie de la API las ejecuta'
 );
 
 select ok(not has_schema_privilege('anon', 'privado', 'usage'), 'sin sesión no se entra al esquema privado');
+
+select is_empty(
+  $$select r.rol || ' ' || p.permiso || ' ' || t.tabla
+    from (values ('anon'), ('authenticated'), ('service_role')) r (rol)
+    cross join (values ('public.bitacora'), ('public.consultas')) t (tabla)
+    cross join (values ('insert'), ('update'), ('delete'), ('truncate')) p (permiso)
+    where has_table_privilege(r.rol, t.tabla, p.permiso)$$,
+  'en la bitácora y en las consultas nadie escribe, cambia, borra ni vacía: solo los disparadores y las funciones'
+);
+
+-- Multiempresa (CLAUDE.md, invariante 1)
+select is_empty(
+  $$select n.nspname || '.' || c.relname
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'clinico') and c.relkind in ('r', 'p')
+      and (n.nspname, c.relname) <> ('public', 'empresas')
+      and not exists (select 1 from pg_attribute a
+                      where a.attrelid = c.oid and a.attname = 'empresa_id' and a.attnotnull and not a.attisdropped)$$,
+  'toda tabla lleva su empresa_id, obligatoria'
+);
+
+select is_empty(
+  $$select n.nspname || '.' || c.relname
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'clinico') and c.relkind in ('r', 'p')
+      and (n.nspname, c.relname) not in (('public', 'bitacora'), ('public', 'consultas'))
+      and not exists (select 1 from pg_trigger t
+                      where t.tgrelid = c.oid and t.tgfoid = 'privado.anotar_en_bitacora()'::regprocedure)$$,
+  'toda tabla tiene su disparador de bitácora: cada alta, cambio y baja queda anotada'
+);
 
 select * from finish();
 rollback;

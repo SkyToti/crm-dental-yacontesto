@@ -27,7 +27,10 @@ function sqlDe(sub: string, sufijo: string): { nombre: string; sql: string }[] {
 export const migraciones = () => sqlDe("migrations", ".sql");
 export const archivosDePrueba = () => sqlDe("tests", ".test.sql");
 
-/** Una base nueva con todas las migraciones aplicadas */
+/**
+ * Una base nueva con todas las migraciones aplicadas, más el escenario de las pruebas de permisos
+ * (escenario.sql: solo define pruebas.escenario(); cada archivo de pruebas decide si lo arma).
+ */
 export async function baseNueva(): Promise<PGlite> {
   const db = await PGlite.create({ extensions: { btree_gist, pg_trgm, pgcrypto, unaccent, pgtap } });
   await db.exec(leer(carpeta("./supabase.sql")));
@@ -38,6 +41,7 @@ export async function baseNueva(): Promise<PGlite> {
       throw new Error(`La migración ${m.nombre} falló: ${(e as Error).message}`);
     }
   }
+  await db.exec(leer(carpeta("./escenario.sql")));
   return db;
 }
 

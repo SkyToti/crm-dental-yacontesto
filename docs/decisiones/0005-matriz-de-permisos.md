@@ -1,0 +1,77 @@
+# 0005 · La matriz de permisos: quién ve y quién cambia qué
+
+**Fecha:** 7-oct-2026 · **Estado:** vigente (la aprobó Diego antes de escribir la subfase 1.1)
+
+## Contexto
+
+- **El encargo de la subfase 1.1 fijó los puestos:**
+  - el dueño, todo;
+  - el doctor, la agenda y los expedientes;
+  - recepción, la agenda y el contacto, sin notas;
+  - el asistente de WhatsApp, solo la agenda.
+- **Faltaba bajarlo a tablas y acciones** antes de escribir las reglas por fila.
+- **Dato de la nube (7-oct, `pg_default_acl` del proyecto `CRM-DENTAL`):**
+  - un esquema nuevo no le da permisos a nadie;
+  - cada tabla nueva de `public` le da todo a `service_role`, también borrar y vaciar.
+
+## Decisión
+
+**Cómo leer las tablas:**
+- **L** lee · **A** da de alta · **C** cambia · **—** nada.
+- **(E)**: toda su empresa. **(S)**: solo las sucursales donde trabaja (el dueño, todas).
+
+**Agenda, pacientes y bitácora** (en `public`, con reglas por fila):
+
+| Tabla | Dueño | Doctor | Recepción | Asistente (WhatsApp) |
+|---|---|---|---|---|
+| empresas | L | L | L | L |
+| sucursales | L A C (E) | L (E) | L (E) | L (E) |
+| miembros | L (E) | solo su renglón | solo su renglón | solo su renglón |
+| miembro_sucursales | L A, quita (E) | los suyos | los suyos | los suyos |
+| doctores | L A C (E) | L (E) | L (E) | L (E) |
+| sillones | L A C (S) | L (S) | L (S) | L (S) |
+| horarios_doctor | L A C, quita (S) | L (S) | L (S) | L (S) |
+| servicios | L A C (E) | L (E) | L (E) | L (E) |
+| pacientes | L A C (E) | L A C (E) | L A C (E) | — |
+| citas | L A C (S) | L A C (S) | L A C (S) | L A C (S): agenda, mueve y cancela; no puede marcar «en sillón», «atendida» ni «no llegó» |
+| bitácora | L (E) | — | — | — |
+| consultas | L (E) | — | — | — |
+
+**Expediente** (esquema `clinico`; la API no lo ve y solo se entra por funciones de `privado`):
+
+| | Dueño | Doctor | Recepción | Asistente |
+|---|---|---|---|---|
+| historia clínica, odontograma, consentimientos | L* | L* | — | — |
+| notas | L* (las cerradas y sus borradores); escribe solo si es doctor | L*, escribe, cierra, adenda | — | — |
+
+\* Cada lectura deja un renglón en `consultas`.
+
+**Las cinco decisiones de esta matriz** (Diego las aprobó tal como venían recomendadas):
+
+1. **Los pacientes y el expediente son de la empresa; las citas, los sillones y los horarios, de cada sucursal.** Un paciente puede ir a cualquier sucursal.
+2. **El dueño lee todo, pero solo escribe en el expediente si también está dado de alta como doctor, con su cédula** (`doctores.usuario_id`). Así cada nota queda ligada a un profesional.
+3. **El asistente no lee la lista de pacientes.**
+   - En sus citas ve el id del paciente, no el nombre.
+   - En la subfase 1.5, buscar por teléfono y el pre-registro van por funciones que devuelven solo lo necesario.
+   - Así, aunque alguien le meta instrucciones al bot, no puede sacar la lista.
+4. **`miembros`: el dueño ve a todos y los demás solo su propio renglón.** En 1.0, todos veían a todos.
+5. **Un borrador de nota solo lo ve su autor** hasta que la cierra, ni siquiera el dueño.
+
+**Reglas que van con la matriz:**
+- **Nadie borra** pacientes, citas, doctores, sillones ni servicios: la cita se cancela y lo demás se archiva con `activo`.
+- **La base pone el origen de la cita** según el puesto de quien la crea (`privado.sellar_cita`). Nadie lo elige: ni siquiera tiene permiso sobre esa columna.
+- **Las llaves foráneas llevan la empresa o la sucursal.** Una cita no puede apuntar a un paciente, doctor o sillón de otra empresa.
+- **Choques:** cuentan las citas vivas (agendada, en sillón y atendida). Una cancelada o una de «no llegó» libera el hueco.
+- **La llave de servicio:**
+  - no entra al expediente;
+  - no puede cambiar, borrar ni vaciar la bitácora ni las consultas;
+  - el resto de `public` lo tiene como viene de Supabase.
+- **Quien entra al panel como `postgres` lo ve todo**, y esas lecturas no quedan en `consultas`: es la llave maestra. En la fase 1 solo hay datos ficticios.
+
+## Consecuencias
+
+- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente` y `007_bitacora_y_consultas`.
+  - Cambiar un permiso es cambiar su prueba primero.
+  - El 7-oct se comprobó que las pruebas vigilan de verdad: se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja la prueba que le tocaba.
+- **Un intento de lectura negado no queda en `consultas`:** PostgreSQL deshace todo lo que hizo una función que truena. Anotar los intentos y avisar de las lecturas masivas es el control P1-9 de REVISION-STACK, para después.
+- **El reinicio de la demo (subfase 1.7) choca con «una nota cerrada no se borra».** Se resuelve en 1.7.

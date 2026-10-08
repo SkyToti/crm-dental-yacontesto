@@ -6,7 +6,8 @@
   "description": "La base del CRM: migraciones SQL (formato de la CLI de Supabase), pruebas en PGlite con pgTAP y la semilla ficticia.",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "semilla": "node semilla/semilla.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",

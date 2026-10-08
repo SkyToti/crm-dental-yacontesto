@@ -7,8 +7,8 @@
 | | Subfase | Estado | Evidencia |
 |---|---|---|---|
 | 1.0 | Cimientos | **Hecha el 7-oct-2026** | `pnpm check` verde: tipos en 3 paquetes, 19 pruebas de `dominio`, 4 de la app y 3 archivos pgTAP con 23 aserciones de la base, más el build. La app abre en 390 y 1194 px con los tokens del prototipo (fondo `#f6f6f6`, Urbanist cargada, letra mínima 12.5 px, sin desborde horizontal). El ensayo de PGlite pasó entero. La prueba 001 encontró que sin sesión se podía ejecutar una función de `public`: arreglado y vigilado por la 002 (ver «Lo que encontró 1.0») |
-| 1.1 | Datos multiempresa y seguridad | Siguiente | |
-| 1.2 | Accesos con doble factor | **Empezada el 7-oct:** el proyecto de Supabase ya existe y tiene las migraciones | Diego creó el proyecto `CRM-DENTAL` (`<id-del-proyecto-de-desarrollo>`, us-east-1, PostgreSQL 17.11). Se aplicaron por el MCP las 2 migraciones, con la misma versión que sus archivos. Las guardas del catálogo y el Asesor de Seguridad salieron limpios (0 avisos, después de mover `mis_empresas` a `privado`). Falta lo demás de 1.2: entrar con TOTP, el alta de personal, el iPad compartido y los tipos generados |
+| 1.1 | Datos multiempresa y seguridad | **Hecha el 7-oct-2026** | `pnpm check` verde: tipos en 3 paquetes, 19 pruebas de `dominio`, 4 de la app y 11 de la base (9 archivos pgTAP con 233 aserciones en PGlite, más 2 de la semilla), y el build. La matriz de permisos aprobada (`docs/decisiones/0005`) está escrita como pruebas, por puesto, empresa y sucursal. Se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja su prueba. Las 3 migraciones nuevas están en la nube, idénticas a sus archivos (md5), con el Asesor de Seguridad en 0 avisos y las guardas de 002 vacías también allá. La semilla carga 2 sucursales, 4 doctores (uno rota), 5 sillones, 200 pacientes y 303 citas de dos semanas |
+| 1.2 | Accesos con doble factor | **Siguiente.** Empezada el 7-oct: el proyecto de Supabase ya existe y tiene las migraciones | Diego creó el proyecto `CRM-DENTAL` (`<id-del-proyecto-de-desarrollo>`, us-east-1, PostgreSQL 17.11). Ya tiene las 5 migraciones (las 2 de 1.0 y las 3 de 1.1), con la misma versión y el mismo contenido que sus archivos. Las guardas del catálogo y el Asesor de Seguridad salieron limpios (0 avisos). Falta lo demás de 1.2: entrar con TOTP, el alta de personal, el iPad compartido, los tipos generados y cargar la semilla con sus usuarios |
 | 1.3 | Pacientes | Pendiente | |
 | 1.4 | La agenda de verdad | Pendiente | |
 | 1.5 | La recepcionista agenda en el CRM | Pendiente | |
@@ -34,6 +34,16 @@
   - `002_guardas` ahora lo vigila.
   - El Asesor quedó en 0 avisos.
 - **El asesor de rendimiento solo avisa de los índices sin usar.** Es normal en una base vacía.
+
+### Lo que encontró 1.1
+
+- **En la nube, cada tabla nueva de `public` le da todo a `service_role`**, también borrar y vaciar (`pg_default_acl`). Por eso la bitácora y las consultas le quitan todo menos leer. Un esquema nuevo, como `clinico`, no le da nada a nadie.
+- **Una restricción o una columna calculada usan los permisos de quien escribe.** Así que la CURP y el nombre para buscar dependen de dos funciones (`privado.curp_valida` y `privado.normalizar`) que ejecutan `authenticated` y la llave de servicio. En la nube se comprobó que ese rol alcanza `unaccent`.
+- **Las guardas de 002 se volvieron exactas.** Toda función está en una de dos listas: 12 que ejecuta `authenticated` y 7 internas. Ninguna nueva entra sin que alguien la ponga a propósito.
+- **Lo que queda abierto:**
+  - **Un intento de lectura negado no queda en `consultas`.** PostgreSQL deshace todo lo de una función que truena. Es el control P1-9 de REVISION-STACK, para después.
+  - **El reinicio de la demo (1.7) chocará con «una nota cerrada no se borra».**
+  - **El asesor de rendimiento da 20 avisos informativos de llaves foráneas compuestas sin índice propio**, y 19 de índices sin usar (la base está vacía). Se revisan en 1.4, con las consultas reales de la agenda.
 
 ## Contexto
 
@@ -180,6 +190,10 @@
   - los tipos de TypeScript se generan del esquema;
   - el Asesor de Seguridad, sin hallazgos.
 - **Entrar:** correo y contraseña, con **TOTP obligatorio**. Las reglas de la base exigen `aal2`, el patrón que documenta Supabase: sin el segundo factor no se lee nada, aunque la pantalla falle.
+  - **Desde 1.1, casi todas las reglas pasan por pocas funciones de `privado`:** `mis_empresas`, `empresas_como`, `sucursales_como`, `puesto_en` y `doctor_en`. Si ellas exigen `aal2`, se exige en todas las reglas a la vez.
+  - Las dos reglas de «solo su renglón» (`miembros` y `miembro_sucursales`) no pasan por ellas: hay que cubrirlas aparte.
+  - La prueba primero: `pruebas.como(usuario, 'aal1')` ya existe en el arnés.
+- **La semilla en la nube:** se carga con `node packages/db/semilla/semilla.ts` y el MCP (`execute_sql`). Después se le dan usuarios de prueba de cada puesto: miembros, sus sucursales y la ficha de doctor ligada (`doctores.usuario_id`).
 - **Alta de personal:** la hace el dueño con una función de Vercel, que es el único lugar con la llave de servicio. El usuario recibe una contraseña temporal que cambia al entrar.
   - Sin correo en la fase 1: el correo @yacontesto.com sigue pendiente.
 - **El iPad compartido:**
