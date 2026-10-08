@@ -68,3 +68,34 @@ export async function equipo(supabase: Cliente, empresa: string): Promise<{ pers
   const fichasLibres = doctores.data.filter((d) => d.activo && !d.usuario_id).map(({ id, nombre, cedula }) => ({ id, nombre, cedula }));
   return { personas, fichasLibres };
 }
+
+export interface LlaveDelAsistente {
+  id: string;
+  prefijo: string;
+  /** la cuenta de asistente que abre */
+  usuario_id: string;
+  creada_en: string;
+  revocada_en: string | null;
+  revocada_por: string | null;
+}
+
+/** Las llaves de la recepcionista de WhatsApp de la empresa (subfase 1.5): solo el dueño las ve; la más nueva primero */
+export async function llavesDelAsistente(supabase: Cliente, empresa: string): Promise<LlaveDelAsistente[]> {
+  const { data, error } = await supabase
+    .from("llaves_asistente")
+    .select("id, prefijo, usuario_id, creada_en, revocada_en, revocada_por")
+    .eq("empresa_id", empresa)
+    .order("creada_en", { ascending: false });
+  if (error) throw falla("las llaves de WhatsApp");
+  return data;
+}
+
+/**
+ * Revoca una llave. La hora y quién los pone la base, que además apaga la cuenta que abre: desde ese instante el bot no
+ * ve ni agenda nada (docs/decisiones/0009). null si quedó revocada; si no, por qué.
+ */
+export async function revocarLlave(supabase: Cliente, id: string): Promise<string | null> {
+  const { data, error } = await supabase.from("llaves_asistente").update({ revocada_en: new Date().toISOString() }).eq("id", id).select("id");
+  if (error) return error.code === "42501" ? "Esa llave ya estaba revocada." : "No se pudo revocar. Revisa tu conexión e intenta de nuevo.";
+  return data.length ? null : "Esa llave no es de tu clínica.";
+}

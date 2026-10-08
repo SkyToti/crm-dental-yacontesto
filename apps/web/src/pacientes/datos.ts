@@ -10,7 +10,7 @@ import type { Cliente } from "../supabase";
 import { rangoDe } from "../datos/rango";
 import { erroresDeLaBase, type CitaDePaciente } from "./logica";
 
-const COLUMNAS = "id, nombre, telefono, correo, fecha_nacimiento, curp, activo, creado_en";
+const COLUMNAS = "id, nombre, telefono, correo, fecha_nacimiento, curp, activo, creado_en, pre_registro";
 
 export interface Paciente {
   id: string;
@@ -21,6 +21,8 @@ export interface Paciente {
   curp: string | null;
   activo: boolean;
   creado_en: string;
+  /** lo dio de alta la recepcionista de WhatsApp con solo su nombre y su teléfono (1.5): recepción lo completa */
+  pre_registro: boolean;
 }
 
 export type Coincidencia = Database["public"]["Functions"]["posibles_duplicados"]["Returns"][number];
@@ -92,7 +94,10 @@ export async function duplicados(
   return data;
 }
 
-/** Da de alta (sin id) o cambia sus datos. Si la base dice que no, lo que dijo, junto a su campo. */
+/**
+ * Da de alta (sin id) o cambia sus datos. Si la base dice que no, lo que dijo, junto a su campo. Guardar sus datos completa
+ * el pre-registro de WhatsApp (1.5): se le quita la marca.
+ */
 export async function guardar(
   supabase: Cliente,
   empresa: string,
@@ -100,7 +105,7 @@ export async function guardar(
   id: string | null,
 ): Promise<{ paciente: Paciente } | { errores: Record<string, string> }> {
   const r = id
-    ? await supabase.from("pacientes").update(datos).eq("id", id).select(COLUMNAS).single()
+    ? await supabase.from("pacientes").update({ ...datos, pre_registro: false }).eq("id", id).select(COLUMNAS).single()
     : await supabase.from("pacientes").insert({ empresa_id: empresa, ...datos }).select(COLUMNAS).single();
   if (r.error || !r.data) return { errores: erroresDeLaBase(r.error && r.status ? r.error : null) };
   return { paciente: r.data };

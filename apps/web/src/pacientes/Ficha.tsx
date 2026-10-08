@@ -92,6 +92,9 @@ export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucurs
       <header className="pac-ficha-cabeza">
         <h2 className="pac-nombre">{p.nombre}</h2>
         <p className="pac-meta">{meta.join(" · ")}</p>
+        {p.pre_registro && (
+          <p className="pac-pre">Pre-registro de WhatsApp: solo trae su nombre y su teléfono. Complétalo con «Editar sus datos».</p>
+        )}
         {d && (
           <div className="agenda-resumen pac-resumen">
             <p className="agenda-cifra">

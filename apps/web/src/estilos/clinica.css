@@ -71,27 +71,64 @@ button.inicio-clinica[aria-disabled] {
   padding: 0;
   border-top: var(--trazo) solid var(--linea);
 }
-.persona {
+.persona,
+.llave {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 16px;
   padding: 12px 2px;
   border-bottom: var(--trazo) solid var(--linea);
 }
-.persona[data-baja] {
+.persona[data-baja],
+.llave[data-baja] {
   color: var(--tinta-2);
 }
-.persona-nombre {
+.persona-nombre,
+.llave-nombre {
   font-size: 16px;
 }
-.persona-puesto {
+.persona-puesto,
+.llave-sucursal {
   font-size: 14px;
   color: var(--tinta-2);
 }
-.persona-detalle {
+.persona-detalle,
+.llave-detalle {
   grid-column: 1 / -1;
   font-size: 14px;
   color: var(--tinta-2);
+}
+
+/* Las llaves de la recepcionista de WhatsApp (1.5): debajo del equipo, cada una con su «Revocar» */
+.llaves {
+  display: grid;
+  gap: var(--e3);
+  margin-top: var(--e6);
+}
+.llaves-que,
+.llaves-hecho {
+  margin: 0;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.llaves-hecho {
+  color: var(--tinta);
+}
+.llave-detalle {
+  grid-column: 1;
+}
+.llave-revocar {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+}
+.llave-confirmar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e3);
+  font-size: 14px;
 }
 
 .alta,

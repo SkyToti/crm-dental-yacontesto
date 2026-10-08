@@ -2,6 +2,7 @@
  * Personal (subfase 1.2): el dueño ve a su equipo y da de alta a un doctor o a alguien de recepción. El alta la
  * hace la función de Vercel (/api/personal), el único lugar con la llave secreta; la pantalla solo junta los
  * datos, los valida con las mismas reglas (@crm/dominio/accesos) y muestra UNA vez la contraseña temporal.
+ * Desde 1.5, también las llaves de la recepcionista de WhatsApp: el dueño las ve y las revoca (docs/decisiones/0009).
  */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { esquemaAlta, camposDe, type AltaHecha, type PuestoDeAlta } from "@crm/dominio/accesos";
@@ -10,7 +11,7 @@ import type { Opcion } from "../sesion/donde";
 import { marcarUso } from "../sesion/uso";
 import Pantalla from "../ui/PantallaCompleta";
 import { Campo } from "../sesion/Acceso";
-import { equipo, NOMBRE_DEL_PUESTO, type Ficha, type Persona } from "./datos";
+import { equipo, llavesDelAsistente, NOMBRE_DEL_PUESTO, revocarLlave, type Ficha, type LlaveDelAsistente, type Persona } from "./datos";
 
 interface Props {
   supabase: Cliente;
@@ -56,6 +57,7 @@ export default function Personal({ supabase, opcion, alCerrar }: Props) {
               </li>
             ))}
           </ul>
+          <LlavesDeWhatsapp supabase={supabase} opcion={opcion} personas={datos?.personas ?? []} nombreDe={nombreDe} alRevocar={cargar} />
         </section>
         {hecha ? (
           <Entregar hecha={hecha} alOtra={() => setHecha(null)} />
@@ -229,6 +231,108 @@ function Entregar({ hecha, alOtra }: { hecha: AltaHecha & { nombre: string }; al
           Dar de alta a alguien más
         </button>
       </div>
+    </section>
+  );
+}
+
+/** «8 oct 2026» en la zona de la sucursal */
+const fechaCorta = (iso: string, zona: string) =>
+  new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric", timeZone: zona }).replaceAll(".", "");
+
+/**
+ * Las llaves de la recepcionista de WhatsApp (1.5). Cada una conecta el bot de una sucursal con la agenda; aquí solo se
+ * reconocen por su prefijo, porque la llave la tiene el bot y la base guarda su hash. Revocar pide confirmarlo: desde
+ * ese instante el bot deja de agendar. La llave nueva la emite YaContesto (packages/db/semilla/llave.ts).
+ */
+function LlavesDeWhatsapp({ supabase, opcion, personas, nombreDe, alRevocar }: {
+  supabase: Cliente;
+  opcion: Opcion;
+  personas: Persona[];
+  nombreDe: (sucursal: string) => string;
+  alRevocar: () => void;
+}) {
+  const [llaves, setLlaves] = useState<LlaveDelAsistente[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [revocando, setRevocando] = useState(false);
+  const [hecho, setHecho] = useState<string | null>(null);
+  const zona = opcion.sucursales[0]?.zona_horaria ?? "America/Mexico_City";
+
+  const cargar = useCallback(() => {
+    llavesDelAsistente(supabase, opcion.empresa_id)
+      .then(setLlaves)
+      .catch((e: Error) => setError(e.message));
+  }, [supabase, opcion.empresa_id]);
+  useEffect(cargar, [cargar]);
+
+  async function revocar(l: LlaveDelAsistente) {
+    marcarUso();
+    setRevocando(true);
+    const problema = await revocarLlave(supabase, l.id);
+    setRevocando(false);
+    setConfirmando(null);
+    if (problema) return setError(problema);
+    setError(null);
+    setHecho(`Listo: la llave ${l.prefijo}… ya no agenda. Para conectar el bot otra vez, YaContesto emite una nueva.`);
+    cargar();
+    alRevocar();
+  }
+
+  const nombreDePersona = (id: string | null) => personas.find((p) => p.usuario_id === id)?.nombre ?? null;
+
+  return (
+    <section className="llaves" aria-labelledby="llaves-titulo">
+      <h2 className="alta-titulo" id="llaves-titulo">
+        Recepcionista de WhatsApp
+      </h2>
+      <p className="llaves-que">
+        Cada llave conecta el bot de WhatsApp de una sucursal con esta agenda. Si se filtra o cambian de bot, revócala: desde ese instante ya
+        no agenda.
+      </p>
+      {error && (
+        <p className="campo-error" role="alert">
+          {error}
+        </p>
+      )}
+      {hecho && (
+        <p className="llaves-hecho" role="status">
+          {hecho}
+        </p>
+      )}
+      <ul className="equipo llaves-lista" aria-busy={!llaves && !error}>
+        {llaves?.map((l) => {
+          const sucursales = personas.find((p) => p.usuario_id === l.usuario_id)?.sucursales.map(nombreDe).join(", ") || "Sin sucursal";
+          const quien = nombreDePersona(l.revocada_por);
+          return (
+            <li key={l.id} className="llave" data-baja={l.revocada_en ? true : undefined}>
+              <span className="llave-nombre">Llave {l.prefijo}…</span>
+              <span className="llave-sucursal">{sucursales}</span>
+              <span className="llave-detalle">
+                {l.revocada_en
+                  ? `Revocada el ${fechaCorta(l.revocada_en, zona)}${quien ? ` por ${quien}` : ""}`
+                  : `Vigente desde el ${fechaCorta(l.creada_en, zona)}`}
+              </span>
+              {!l.revocada_en &&
+                (confirmando === l.id ? (
+                  <div className="llave-confirmar" role="group" aria-label={`Revocar la llave ${l.prefijo}`}>
+                    <span>¿La revoco? El bot de {sucursales} deja de agendar en ese instante.</span>
+                    <button type="button" className="boton" onClick={() => setConfirmando(null)} disabled={revocando}>
+                      No
+                    </button>
+                    <button type="button" className="boton boton-principal" onClick={() => void revocar(l)} disabled={revocando}>
+                      {revocando ? "Revocando…" : "Sí, revocarla"}
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" className="boton llave-revocar" onClick={() => setConfirmando(l.id)} aria-label={`Revocar la llave ${l.prefijo}`}>
+                    Revocar
+                  </button>
+                ))}
+            </li>
+          );
+        })}
+      </ul>
+      {llaves?.length === 0 && <p className="llaves-que">Todavía no hay ninguna: la emite YaContesto al conectar el bot de una sucursal.</p>}
     </section>
   );
 }

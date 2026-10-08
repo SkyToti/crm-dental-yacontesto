@@ -148,7 +148,7 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeI
     if (enLista) return abrir(enLista);
     const { data } = await supabase
       .from("pacientes")
-      .select("id, nombre, telefono, correo, fecha_nacimiento, curp, activo, creado_en")
+      .select("id, nombre, telefono, correo, fecha_nacimiento, curp, activo, creado_en, pre_registro")
       .eq("id", id)
       .maybeSingle();
     if (data) abrir(data);
@@ -290,7 +290,11 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeI
               >
                 <span className="pac-fila-nombre">{p.nombre}</span>
                 <span className="pac-fila-meta">
-                  {[p.telefono ? telefonoLegible(p.telefono) : "Sin teléfono", p.fecha_nacimiento && `${edad(p.fecha_nacimiento, hoy)} años`]
+                  {[
+                    p.telefono ? telefonoLegible(p.telefono) : "Sin teléfono",
+                    p.fecha_nacimiento && `${edad(p.fecha_nacimiento, hoy)} años`,
+                    p.pre_registro && "pre-registro de WhatsApp",
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>

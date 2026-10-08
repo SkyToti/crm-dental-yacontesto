@@ -151,6 +151,15 @@
   font-size: 15px;
   color: var(--tinta-2);
 }
+/* El pre-registro de WhatsApp (1.5): solo trae nombre y teléfono, y recepción lo completa */
+.pac-pre {
+  justify-self: start;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--r-pastilla);
+  background: var(--pastilla);
+  font-size: 14px;
+}
 .pac-resumen {
   display: flex;
   flex-wrap: wrap;
