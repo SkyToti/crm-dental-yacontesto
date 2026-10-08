@@ -9,8 +9,8 @@
 | 1.0 | Cimientos | **Hecha el 7-oct-2026** | `pnpm check` verde: tipos en 3 paquetes, 19 pruebas de `dominio`, 4 de la app y 3 archivos pgTAP con 23 aserciones de la base, más el build. La app abre en 390 y 1194 px con los tokens del prototipo (fondo `#f6f6f6`, Urbanist cargada, letra mínima 12.5 px, sin desborde horizontal). El ensayo de PGlite pasó entero. La prueba 001 encontró que sin sesión se podía ejecutar una función de `public`: arreglado y vigilado por la 002 (ver «Lo que encontró 1.0») |
 | 1.1 | Datos multiempresa y seguridad | **Hecha el 7-oct-2026** | `pnpm check` verde: tipos en 3 paquetes, 19 pruebas de `dominio`, 4 de la app y 11 de la base (9 archivos pgTAP con 233 aserciones en PGlite, más 2 de la semilla), y el build. La matriz de permisos aprobada (`docs/decisiones/0005`) está escrita como pruebas, por puesto, empresa y sucursal. Se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja su prueba. Las 3 migraciones nuevas están en la nube, idénticas a sus archivos (md5), con el Asesor de Seguridad en 0 avisos y las guardas de 002 vacías también allá. La semilla carga 2 sucursales, 4 doctores (uno rota), 5 sillones, 200 pacientes y 303 citas de dos semanas |
 | 1.2 | Accesos con doble factor | **Hecha el 7-oct-2026** | `corepack pnpm check` verde: tipos en 3 paquetes (la app y su servidor aparte), 29 pruebas de `dominio`, 32 de la app y 16 de la base (11 archivos pgTAP en PGlite, 4 de la semilla y la de los tipos), y el build. La sesión completa (aal2 y sin contraseña temporal) se rompió de 10 maneras y las funciones de Vercel de 8: cada vez se puso roja su prueba. En la nube: la migración `sesion_completa` (`20261008024950`) idéntica a su archivo (md5), el Asesor en 0 y las 13 guardas de 002 vacías; la semilla y 5 usuarios ficticios, uno de cada puesto. La prueba de punta a punta (`corepack pnpm --filter @crm/web e2e`) salió 38 de 38: con aal1, 0 filas en las 12 tablas para los 5 puestos; Playwright entra, inscribe el factor y ve solo lo de su puesto; el alta con contraseña temporal, el cierre a los 5 minutos y el build sin la llave secreta |
-| 1.3 | Pacientes | **Siguiente** | |
-| 1.4 | La agenda de verdad | Pendiente | |
+| 1.3 | Pacientes | **Hecha el 7-oct-2026** | `corepack pnpm check` verde: tipos en 3 paquetes, 65 pruebas de `dominio`, 39 de la app y 21 de la base (12 archivos pgTAP en PGlite; 4 de la semilla; la de los tipos; 3 que comparan la CURP, el nombre y el teléfono contra la base; y la importación completa), y el build. La búsqueda y los duplicados (`011`, 37 aserciones) se rompieron de 12 maneras y la importación de 2: cada vez se puso roja su prueba. En la nube: la migración `pacientes_busqueda` (`20261008045315`) idéntica a su archivo (md5), el Asesor sin avisos del esquema (da uno de Auth, las contraseñas filtradas, que es del plan Pro) y las 13 guardas de 002 vacías; tipos regenerados. La prueba de punta a punta de 1.3 (`e2e:pacientes`) salió 48 de 48: recepción busca con errores («Gonzales» trae a los 14 González), da de alta pasando por el aviso de duplicado, edita y deshace; el asistente no ve la lista; la dueña importa 562 renglones ficticios (500 nuevos, 20 que ya existían, 30 repetidos y 10 sin nombre), cuadra, entran los 500 (201 + 500 = 701) y al repetir el archivo solo saldrían los 2 sin llave. La de 1.2 sigue 38 de 38 |
+| 1.4 | La agenda de verdad | **Siguiente** | |
 | 1.5 | La recepcionista agenda en el CRM | Pendiente | |
 | 1.6 | El expediente | Pendiente | |
 | 1.7 | iPad, en línea y el día completo | Pendiente | |
@@ -64,6 +64,31 @@
   - **Restablecer una contraseña olvidada o un factor perdido, y dar de baja desde la app.**
   - **El asistente de WhatsApp también necesita aal2:** en 1.5 su función entra con contraseña y TOTP guardados en Vercel.
   - **El JS principal pasó de 254 KB a 580 KB** (167 KB comprimido) con supabase-js y zod, y Vite avisa que pasa de 500 KB. Revisarlo en 1.7: zod/mini, partir el bundle o cargar después lo de adentro.
+
+### Lo que encontró 1.3
+
+- **La nube no deja fijar el umbral de parecido dentro de una función.**
+  - `set pg_trgm.word_similarity_threshold = 0.5` en un `create function` da 42501 («permission denied to set parameter»), aunque en PGlite pasa.
+  - Se usa el de fábrica (0.6) con su índice: 8 a 26 ms por búsqueda, contra 100 a 210 ms sin él (PGlite, 20,000 nombres).
+  - «Jimena» no encuentra a «Ximena» (0.57), y la prueba lo deja escrito (`docs/decisiones/0007`).
+- **PGlite corre PostgreSQL 18.3 y la nube 17.11.**
+  - Las clases como `[[:alpha:]]` reconocen la ñ y los acentos en los dos: ICU en la nube, C.UTF-8 en PGlite.
+  - Lo que toca parámetros o privilegios se ensaya también en la nube, dentro de un `begin … rollback`.
+- **El parecido de pg_trgm cruza palabras.** «ruis» da 1.0 contra «luis ruiz», y «Gonzales» pone primero a «Gerardo Flores González» (por el «es» de Flores). No estorba: salen todos.
+- **Lo que encontró la prueba de punta a punta, y quedó arreglado:**
+  - **La cuenta de la lista mentía mientras la búsqueda viajaba:** decía «50 coinciden con «Gonzales»» con la lista vieja. Ahora la lista sabe para qué búsqueda se cargó.
+  - **Con una pantalla abierta, al cambiar el ancho (girar la tableta), el botón de la barra se queda proyectado a escala vieja** y estiraba la página: 813 px en 390. Pasaba también con «Personal» desde 1.2, pero esa prueba no medía Hoy en 390. Se arregló con `overflow-x: clip` en la página de adentro.
+  - **Un `<select>` dentro de su `<label>` mete la opción elegida en su nombre accesible:** los de «Importar» usan `Campo`, con `htmlFor`.
+  - **La prueba de 1.2 suponía un equipo de 5**, y Diego ya tiene su cuenta de dueño en la empresa de ejemplo (7-oct, 22:12): ahora el equipo se cuenta con la llave secreta.
+- **Quien no trae teléfono ni CURP no se puede deduplicar:** si se importa otra vez, entra otra vez. El ensayo los cuenta y lo dice.
+- **En esta PC no hay Excel ni LibreOffice:** los `.xlsx` de las pruebas los escribe el código (`escribirXlsx`). Falta probar con uno guardado por Excel de verdad.
+- **El JS principal pasó de 594 a 631 KB** con Pacientes e «Importar». El lector de hojas baja aparte (4.6 KB). Sigue para 1.7.
+- **Lo que queda abierto:**
+  - archivar pacientes y fusionar duplicados;
+  - una llave por nombre y fecha de nacimiento para quien no trae teléfono ni CURP (decisión aparte);
+  - la búsqueda fonética que junte «Ximena» y «Jimena»;
+  - el teléfono de otro país;
+  - recepción ve en la ficha solo las citas de sus sucursales: que vea todas sería cambio de permiso.
 
 ## Contexto
 

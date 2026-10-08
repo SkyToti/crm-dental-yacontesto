@@ -18,13 +18,17 @@ Es el del prototipo de Prospecto B (`../clientes/prospecto-b/crm-clinico/DISENO.
 | **Medidas** | `apps/web/src/ui/medida.ts`, `ui/pantalla.ts` | `useMedida` y el grano (`granoURL`); `useTelefono`: menos de 641 px = teléfono |
 | **Hoy** (1.2) | `apps/web/src/clinica/Hoy.tsx`, `estilos/inicio.css` y `estilos/clinica.css` | La cabeza, la fecha y la hora en la zona de la sucursal, con el punto lima de «ahora», la cifra de citas y las citas del día en renglones (la cancelada, tachada; la que está en el sillón, con su punto lima). Solo lectura: la agenda la reemplaza en 1.4 |
 | **Entrar** (1.2) | `apps/web/src/sesion/Acceso.tsx`, `estilos/acceso.css` | Una columna al centro de 440 px, igual en la PC, la tableta y el teléfono. Los campos en `--campo` con el error en texto y contorno; el botón de la acción del momento en lima con su anillo; la lista de quién ya entró en renglones; el QR en su tarjeta |
+| **Pacientes** (1.3) | `apps/web/src/pacientes/`, `estilos/pacientes.css` | La lista en renglones a la izquierda (de 50 en 50, de la A a la Z sin acentos; la que está abierta, en tinta) y la ficha a la derecha, en `--papel-tarjeta`; en el teléfono, una columna y «‹ Todos». La búsqueda es la de `Buscar.tsx`: un combobox con flechas, Enter y Esc, y «/» la abre desde Hoy. El alta y la edición van en la tarjeta, como en «Personal». El aviso de duplicado va en blanco con su anillo, no en ámbar: el ámbar es del choque de citas. Las acciones de una ficha (`.agenda-ficha-acciones`, `.agenda-accion`) quedaron en `pantalla.css`, para la agenda de 1.4 |
+| **Importar** (1.3) | `pacientes/Importar.tsx` | Un paso a la vez, en la tarjeta: el archivo (se elige o se suelta), las columnas en dos columnas con un ejemplo de cada una, las cifras del ensayo en `.agenda-cifra` y el detalle por renglón en `<details>` |
+| **La página de adentro recorta lo que se sale a lo ancho** (1.3) | `estilos/inicio.css` (`overflow-x: clip`) | Los botones de la barra que crecen a pantalla completa (Pacientes, Personal) se quedan, invisibles, proyectados al tamaño de su pantalla. Al girar la tableta con ella abierta, esa proyección vieja estiraba la página: 813 px en 390, medido el 7-oct |
 | **La barra de adentro, elegir dónde y Personal** (1.2) | `apps/web/src/clinica/Clinica.tsx`, `Personal.tsx`, `estilos/clinica.css` | La clínica y la sucursal en una pastilla que se toca si hay varias; «Personal» crece desde su botón (`PantallaCompleta`): el equipo en renglones y el alta en `--papel-tarjeta`. El aviso de que la sesión se va a cerrar: tinta con anillo ámbar |
 
 ## 2. Lo que falta portar, y cuándo
 
 | Pieza del prototipo | Subfase |
 |---|---|
-| La lista de pacientes en renglones, la búsqueda (`pacientes/Pacientes.tsx`, `buscar/Buscar.tsx`) y el estilo único de filtro (`.agenda-doctor`) | 1.3 |
+| La lista de pacientes en renglones y la búsqueda (`pacientes/Pacientes.tsx`, `buscar/Buscar.tsx`) | **Hecha en 1.3** |
+| El estilo único de filtro (`.agenda-doctor`) | 1.4: Pacientes no necesitó filtros; la agenda sí (por doctor) |
 | La agenda Día/Semana/Mes, con arrastrar, la sombra, el choque en ámbar y Deshacer (`agenda/*`) | 1.4 |
 | El odontograma FDI y los colores clínicos (`expedientes/Odontograma.tsx`, `expedientes/clinica.ts`) | 1.6 |
 | Los scripts de verificación: recorrido, contraste, letra mínima y fluidez | 1.7 |

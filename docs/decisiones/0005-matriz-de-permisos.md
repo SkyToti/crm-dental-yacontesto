@@ -60,6 +60,9 @@
 **Reglas que van con la matriz:**
 - **Todo pide la sesión completa** (subfase 1.2, `docs/decisiones/0006`): el segundo factor (`aal2`) y sin la contraseña temporal. Sin ella, cada puesto ve 0 filas en cada tabla y no abre el expediente.
 - **El alta de personal** es `public.alta_de_personal`, que corre con los permisos del dueño: su renglón en `miembros` (con su nombre), sus sucursales y, si es doctor, su ficha. A otro dueño y al asistente de WhatsApp los da de alta YaContesto con la llave secreta.
+- **Buscar pacientes y avisar de duplicados** (subfase 1.3, `docs/decisiones/0007`): `public.buscar_pacientes` y `public.posibles_duplicados` corren con los permisos de quien llama, así que no cambian la matriz. El asistente no encuentra a nadie, ni buscando por teléfono.
+  - **La ficha de un paciente muestra las citas de las sucursales que ve quien la abre**: las citas son de cada sucursal. La dueña ve todas.
+  - **«Importar» solo lo ve el dueño en la app.** La base deja dar de alta pacientes también a doctor y recepción, como dice la matriz.
 - **Nadie borra** pacientes, citas, doctores, sillones ni servicios: la cita se cancela y lo demás se archiva con `activo`.
 - **La base pone el origen de la cita** según el puesto de quien la crea (`privado.sellar_cita`). Nadie lo elige: ni siquiera tiene permiso sobre esa columna.
 - **Las llaves foráneas llevan la empresa o la sucursal.** Una cita no puede apuntar a un paciente, doctor o sillón de otra empresa.
@@ -72,7 +75,7 @@
 
 ## Consecuencias
 
-- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente`, `007_bitacora_y_consultas` y, desde 1.2, `009_doble_factor` y `010_alta_de_personal`.
+- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente`, `007_bitacora_y_consultas`; desde 1.2, `009_doble_factor` y `010_alta_de_personal`; y desde 1.3, `011_busqueda_y_duplicados`.
   - Cambiar un permiso es cambiar su prueba primero.
   - El 7-oct se comprobó que las pruebas vigilan de verdad: se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja la prueba que le tocaba.
 - **Un intento de lectura negado no queda en `consultas`:** PostgreSQL deshace todo lo que hizo una función que truena. Anotar los intentos y avisar de las lecturas masivas es el control P1-9 de REVISION-STACK, para después.

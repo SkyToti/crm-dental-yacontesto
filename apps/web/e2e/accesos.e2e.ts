@@ -123,7 +123,9 @@ async function main() {
     await pagina.getByRole("button", { name: "Personal" }).click();
     await pagina.getByRole("dialog", { name: "Personal" }).waitFor();
     await pagina.locator(".equipo[aria-busy='false']").waitFor();
-    exigir((await pagina.locator(".persona").count()) === 5, "en «Personal» ve a su equipo de 5");
+    // Todo su equipo, contado con la llave secreta: no siempre son los 5 de ejemplo (Diego ya tiene su cuenta de dueño)
+    const equipo = await n.contar("miembros", `empresa_id=eq.${EMPRESA_EJEMPLO}`);
+    exigir((await pagina.locator(".persona").count()) === equipo, `en «Personal» ve a todo su equipo (${equipo})`);
     await medidas(pagina, "Personal en 1280");
     await captura(pagina, "duena-4-personal.png");
     const alta = { correo: `recepcion.nueva.${Date.now()}@ejemplo.test`, nombre: "Recepción Nueva (ficticia)" };
@@ -135,7 +137,7 @@ async function main() {
     const temporal = (await pagina.locator(".entregar-temporal").getAttribute("data-temporal")) ?? "";
     exigir(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/.test(temporal), "el alta muestra una vez la contraseña temporal");
     await pagina.locator(".equipo[aria-busy='false']").waitFor();
-    await pagina.waitForFunction(() => document.querySelectorAll(".persona").length === 6);
+    await pagina.waitForFunction((n) => document.querySelectorAll(".persona").length === n, equipo + 1);
     bien("y la recepcionista nueva ya aparece en su equipo");
     await pagina.getByRole("button", { name: "Regresar (Esc)" }).click();
 
