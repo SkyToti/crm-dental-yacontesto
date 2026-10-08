@@ -37,7 +37,7 @@ describe("POST /api/personal (el alta)", () => {
 
     // La cuenta, con la llave secreta: confirmada (sin correo), con la temporal y su marca
     const [cuenta] = s.llamadasA("POST", "/auth/v1/admin/users");
-    expect(cuenta?.apikey).toBe("sb_secret_prueba");
+    expect(cuenta?.apikey).toBe("llave-secreta-falsa");
     expect(cuenta?.cuerpo).toMatchObject({
       email: "nueva@ejemplo.test",
       password: cuerpo.contrasena_temporal,
@@ -46,7 +46,7 @@ describe("POST /api/personal (el alta)", () => {
     });
     // El alta en la empresa, con la llave publicable y el token de la dueña: la base aplica sus reglas
     const [rpc] = s.llamadasA("POST", "/rest/v1/rpc/alta_de_personal");
-    expect(rpc?.apikey).toBe("sb_publishable_prueba");
+    expect(rpc?.apikey).toBe("llave-publicable-falsa");
     expect(rpc?.autorizacion).toBe(`Bearer ${tokenDuena}`);
     expect(rpc?.cuerpo).toEqual({
       p_empresa: EMPRESA,
@@ -56,7 +56,7 @@ describe("POST /api/personal (el alta)", () => {
       p_sucursales: [NORTE],
     });
     // Y nadie leyó datos con la llave secreta
-    expect(s.estado.llamadas.filter((l) => l.ruta.startsWith("/rest/") && l.apikey === "sb_secret_prueba")).toEqual([]);
+    expect(s.estado.llamadas.filter((l) => l.ruta.startsWith("/rest/") && l.apikey === "llave-secreta-falsa")).toEqual([]);
   });
 
   it("sin token, 401; con un token firmado por otra llave o vencido, también", async () => {
@@ -103,7 +103,7 @@ describe("POST /api/personal (el alta)", () => {
     const r = await alta(ALTA, await s.token(DUENA));
     expect(r.status).toBe(403);
     const [borrada] = s.llamadasA("DELETE", `/auth/v1/admin/users/${CUENTA_NUEVA}`);
-    expect(borrada?.apikey).toBe("sb_secret_prueba");
+    expect(borrada?.apikey).toBe("llave-secreta-falsa");
 
     s.estado.correos.clear();
     s.estado.falloDeLaBase = { status: 400, code: "22023", message: "esa ficha de doctor no existe o ya tiene usuario" };
@@ -126,7 +126,7 @@ describe("POST /api/contrasena (cambiar la temporal)", () => {
     const r = await cambiar({ nueva: "una-contraseña-larga" }, await s.token(RECEPCION, temporal));
     expect(r.status).toBe(204);
     const [cambio] = s.llamadasA("PUT", `/auth/v1/admin/users/${RECEPCION}`);
-    expect(cambio?.apikey).toBe("sb_secret_prueba");
+    expect(cambio?.apikey).toBe("llave-secreta-falsa");
     expect(cambio?.cuerpo).toEqual({ password: "una-contraseña-larga", app_metadata: { contrasena_temporal: false } });
   });
 

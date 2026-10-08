@@ -115,7 +115,7 @@ export async function supabaseFalso() {
     return `${datos}.${base64url(sello)}`;
   }
 
-  const entorno: Entorno = { url: URL_FALSA, publicable: "sb_publishable_prueba", secreta: "sb_secret_prueba", fetch: fetchFalso };
+  const entorno: Entorno = { url: URL_FALSA, publicable: "llave-publicable-falsa", secreta: "llave-secreta-falsa", fetch: fetchFalso };
   const llamadasA = (metodo: string, ruta: string) => estado.llamadas.filter((l) => l.metodo === metodo && l.ruta === ruta);
   return { entorno, estado, token, llamadasA };
 }
