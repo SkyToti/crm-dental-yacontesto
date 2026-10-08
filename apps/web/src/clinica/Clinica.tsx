@@ -161,7 +161,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
       />
 
       <footer className="agenda-nota">
-        Clínica ficticia y datos de ejemplo · La agenda, los pacientes y los accesos con doble factor (subfases 1.2 a 1.4) · Cada cambio queda en la bitácora con tu nombre
+        Clínica ficticia y datos de ejemplo · La agenda, los pacientes, los accesos con doble factor y la recepcionista de WhatsApp (subfases 1.2 a 1.5) · Cada cambio queda en la bitácora con tu nombre
       </footer>
 
       <AnimatePresence>
