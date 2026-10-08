@@ -1,0 +1,190 @@
+/**
+ * Adentro (subfase 1.2): la sesión ya está completa. Se lee dónde trabaja quien entró, se elige la empresa y
+ * la sucursal activas (sola, si solo hay una) y se muestra Hoy. El dueño abre además «Personal». Todo lo de
+ * aquí se desmonta al cambiar de usuario (App lo monta con la clave del usuario): nada de una persona queda
+ * en la pantalla de la siguiente.
+ */
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { AnimatePresence, m as motion } from "motion/react";
+import type { Session } from "@supabase/supabase-js";
+import type { Cliente } from "../supabase";
+import { elegirDonde, opcionesDe, type Donde, type Opcion } from "../sesion/donde";
+import { almacenLocal, guardarRecientes, leerRecientes, recordar } from "../sesion/recientes";
+import { Arcada, IconoEquipo } from "../ui/iconos";
+import Pantalla from "../ui/PantallaCompleta";
+import { dondeTrabajo, NOMBRE_DEL_PUESTO } from "./datos";
+import Hoy from "./Hoy";
+import Personal from "./Personal";
+
+const claveDonde = (usuario: string) => `crm.donde.${usuario}`;
+
+function leerDonde(usuario: string): { empresa: string; sucursal: string } | null {
+  try {
+    const d: unknown = JSON.parse(almacenLocal()?.getItem(claveDonde(usuario)) ?? "null");
+    return d && typeof d === "object" && "empresa" in d && "sucursal" in d ? (d as { empresa: string; sucursal: string }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarDonde(usuario: string, d: Donde) {
+  try {
+    almacenLocal()?.setItem(claveDonde(usuario), JSON.stringify({ empresa: d.opcion.empresa_id, sucursal: d.sucursal.id }));
+  } catch {
+    // se vuelve a preguntar la próxima vez
+  }
+}
+
+export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supabase: Cliente; sesion: Session; alCambiarUsuario: () => void }) {
+  const usuario = sesion.user.id;
+  const [opciones, setOpciones] = useState<Opcion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [donde, setDonde] = useState<Donde | null>(null);
+  const [eligiendo, setEligiendo] = useState(false);
+  const [personal, setPersonal] = useState(false);
+
+  useEffect(() => {
+    dondeTrabajo(supabase, usuario)
+      .then(({ membresias, sucursales, misSucursales }) => {
+        const o = opcionesDe(membresias, sucursales, misSucursales);
+        setOpciones(o);
+        setDonde(elegirDonde(o, leerDonde(usuario)));
+        // Para «cambiar de usuario» la próxima vez: su nombre y su correo, nada más
+        const nombre = membresias.find((m) => m.nombre)?.nombre ?? sesion.user.email ?? "Sin nombre";
+        if (sesion.user.email) {
+          const almacen = almacenLocal();
+          guardarRecientes(almacen, recordar(leerRecientes(almacen), { correo: sesion.user.email, nombre }));
+        }
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [supabase, usuario, sesion.user.email]);
+
+  const elegir = (d: Donde) => {
+    setDonde(d);
+    guardarDonde(usuario, d);
+    setEligiendo(false);
+  };
+
+  const varias = useMemo(() => (opciones ?? []).reduce((n, o) => n + o.sucursales.length, 0) > 1, [opciones]);
+  const yo = donde?.opcion;
+
+  if (error) {
+    return (
+      <main className="inicio">
+        <Barra alCambiarUsuario={alCambiarUsuario} />
+        <p className="campo-error" role="alert">
+          {error}
+        </p>
+      </main>
+    );
+  }
+  if (!opciones) return <main className="inicio" aria-busy="true" />;
+  if (opciones.length === 0) {
+    return (
+      <main className="inicio">
+        <Barra alCambiarUsuario={alCambiarUsuario} />
+        <div className="inicio-vacio">
+          <p className="inicio-vacio-titulo">Todavía no tienes sucursal asignada.</p>
+          <p className="inicio-vacio-texto">Pídele al dueño de la clínica que te asigne una en «Personal».</p>
+        </div>
+      </main>
+    );
+  }
+  if (!donde) {
+    return (
+      <main className="inicio">
+        <Barra alCambiarUsuario={alCambiarUsuario} />
+        <ElegirDonde opciones={opciones} alElegir={elegir} />
+      </main>
+    );
+  }
+
+  return (
+    <main className="inicio">
+      <Barra alCambiarUsuario={alCambiarUsuario} quien={yo ? `${yo.nombre ?? sesion.user.email} · ${NOMBRE_DEL_PUESTO[yo.puesto]}` : undefined}>
+        <motion.button
+          layoutId="donde"
+          type="button"
+          className="inicio-clinica"
+          onClick={() => varias && setEligiendo(true)}
+          aria-disabled={!varias || undefined}
+          aria-label={varias ? `${donde.opcion.empresa}, ${donde.sucursal.nombre}. Cambiar de sucursal` : undefined}
+        >
+          {donde.opcion.empresa} · {donde.sucursal.nombre}
+        </motion.button>
+        {yo?.puesto === "dueno" && (
+          <motion.button layoutId="personal" type="button" className="boton barra-boton" onClick={() => setPersonal(true)}>
+            <IconoEquipo tam={20} />
+            Personal
+          </motion.button>
+        )}
+      </Barra>
+
+      <Hoy supabase={supabase} donde={donde} />
+
+      <footer className="agenda-nota">Clínica ficticia y datos de ejemplo · Accesos con doble factor (subfase 1.2) · La agenda llega en 1.4</footer>
+
+      <AnimatePresence>
+        {eligiendo && (
+          <Pantalla layoutId="donde" titulo="¿Dónde trabajas hoy?" sub="Lo que ves en Hoy es de la sucursal que elijas." alCerrar={() => setEligiendo(false)}>
+            <ElegirDonde opciones={opciones} alElegir={elegir} actual={donde} />
+          </Pantalla>
+        )}
+        {personal && yo && <Personal supabase={supabase} opcion={yo} alCerrar={() => setPersonal(false)} />}
+      </AnimatePresence>
+    </main>
+  );
+}
+
+function Barra({ alCambiarUsuario, quien, children }: { alCambiarUsuario: () => void; quien?: string | undefined; children?: ReactNode }) {
+  return (
+    <header className="inicio-barra">
+      <span className="inicio-marca">
+        <Arcada tam={24} />
+        CRM YaContesto
+      </span>
+      <div className="barra-lado">
+        {children}
+        {quien && <span className="barra-quien">{quien}</span>}
+        <button type="button" className="boton barra-boton" onClick={alCambiarUsuario}>
+          Cambiar de usuario
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function ElegirDonde({ opciones, alElegir, actual }: { opciones: Opcion[]; alElegir: (d: Donde) => void; actual?: Donde }) {
+  return (
+    <section className="donde" aria-label="Elige empresa y sucursal">
+      {!actual && (
+        <div>
+          <h1 className="agenda-titulo">¿Dónde trabajas hoy?</h1>
+          <p className="agenda-que">Elige la sucursal. La próxima vez entrarás directo a ella.</p>
+        </div>
+      )}
+      {opciones.map((o) => (
+        <div key={o.empresa_id} className="donde-empresa">
+          <h2 className="donde-empresa-nombre">
+            {o.empresa} <span className="donde-puesto">· {NOMBRE_DEL_PUESTO[o.puesto]}</span>
+          </h2>
+          <ul className="recientes">
+            {o.sucursales.map((s) => (
+              <li key={s.id} className="reciente">
+                <button
+                  type="button"
+                  className="reciente-elegir"
+                  aria-current={actual?.sucursal.id === s.id || undefined}
+                  onClick={() => alElegir({ opcion: o, sucursal: s })}
+                >
+                  <span className="reciente-nombre">{s.nombre}</span>
+                  {actual?.sucursal.id === s.id && <span className="reciente-correo">Donde estás ahora</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}

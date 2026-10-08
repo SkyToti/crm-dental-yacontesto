@@ -1,0 +1,212 @@
+/* Adentro (subfase 1.2): la barra con la clínica, la sucursal y quién está; Hoy; elegir dónde y Personal.
+   Pensado primero para la PC de la clínica (Diego, 7-oct-2026) y sin romperse en la tableta ni en el teléfono. */
+
+.barra-lado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+.barra-quien {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.barra-boton {
+  min-height: 44px;
+  font-size: 15px;
+}
+/* La clínica y la sucursal: una pastilla; si hay varias sucursales, se toca para cambiar */
+button.inicio-clinica {
+  min-height: 44px;
+  font: inherit;
+  font-size: 14px;
+  transition: background-color 0.2s;
+}
+button.inicio-clinica:not([aria-disabled]):hover {
+  background: var(--control-hundido);
+  color: var(--tinta);
+}
+button.inicio-clinica[aria-disabled] {
+  cursor: default;
+}
+
+/* ── Hoy: las citas del día en renglones sobre línea fina ──────────────────────────────────────────── */
+.hoy {
+  min-height: 0;
+  overflow-y: auto;
+}
+.citas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.cita {
+  display: grid;
+  grid-template-columns: minmax(9.5em, max-content) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 20px;
+  padding: 12px 2px;
+  border-bottom: var(--trazo) solid var(--linea);
+}
+.cita-hora {
+  font-size: 16px;
+}
+.cita-quien {
+  font-size: 16px;
+}
+.cita-estado {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.cita-detalle {
+  grid-column: 2 / -1;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.cita[data-estado="cancelada"] .cita-quien,
+.cita[data-estado="cancelada"] .cita-hora {
+  color: var(--tinta-2);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.cita[data-estado="en_sillon"] .cita-estado::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--lima);
+  box-shadow: 0 0 0 1px #a8ba0e;
+  vertical-align: 1px;
+}
+
+/* ── Elegir dónde trabaja hoy ──────────────────────────────────────────────────────────────────────── */
+.donde {
+  display: grid;
+  align-content: start;
+  gap: var(--e5);
+  width: min(560px, 100%);
+  overflow-y: auto;
+}
+.donde-empresa {
+  display: grid;
+  gap: var(--e2);
+}
+.donde-empresa-nombre {
+  margin: 0;
+  font-size: var(--t-estado);
+  font-weight: 400;
+}
+.donde-puesto {
+  color: var(--tinta-2);
+}
+
+/* ── Personal: el equipo a la izquierda y el alta a la derecha; en el teléfono, uno abajo del otro ─── */
+.personal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 440px);
+  align-items: start;
+  gap: var(--e6);
+  min-height: 0;
+  overflow-y: auto;
+}
+.agenda[data-telefono] .personal {
+  grid-template-columns: minmax(0, 1fr);
+  overflow: visible;
+}
+.equipo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.persona {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  padding: 12px 2px;
+  border-bottom: var(--trazo) solid var(--linea);
+}
+.persona[data-baja] {
+  color: var(--tinta-2);
+}
+.persona-nombre {
+  font-size: 16px;
+}
+.persona-puesto {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.persona-detalle {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+
+.alta,
+.entregar {
+  display: grid;
+  gap: var(--e4);
+  padding: var(--e5);
+  border-radius: var(--r-tarjeta);
+  background: var(--papel-tarjeta);
+  box-shadow: 0 0 0 var(--trazo) var(--linea);
+}
+.alta-titulo {
+  margin: 0;
+  font-size: var(--t-estado);
+  font-weight: 400;
+}
+.opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.opciones > legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.opciones .campo-error {
+  flex-basis: 100%;
+}
+.opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 16px;
+  cursor: pointer;
+}
+.opcion input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--tinta);
+}
+
+.entregar-datos {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.entregar-datos dt {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.entregar-datos dd {
+  margin: 0 0 10px;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.entregar-temporal {
+  font-size: 26px !important;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  user-select: all;
+}
