@@ -25,14 +25,15 @@ Las reglas e invariantes de este repo. Se carga sola en las sesiones que trabaja
 | `apps/web/` | La app: Vite + React 19 de una sola página, sin React en el servidor. Pensada primero para la PC de la clínica |
 | `apps/web/api/` | Las funciones de Vercel (firma web estándar): `personal.ts` (el alta) y `contrasena.ts` (cambiar la temporal). En la PC corren dentro de `vite dev` con el plugin de `vite.config.ts` |
 | `apps/web/servidor/` | El código de esas funciones y sus pruebas, con un Supabase falso que firma ES256 como el real |
-| `apps/web/src/pacientes/` | Pacientes (1.3): la lista, la búsqueda, la ficha, el alta y la edición, e «Importar» (solo el dueño). `logica.ts` es lo que se prueba sin React |
-| `apps/web/e2e/` | Las pruebas de punta a punta contra la nube: `accesos.e2e.ts` (1.2) y `pacientes.e2e.ts` (1.3). Lo que comparten está en `comun.ts`; el TOTP de las pruebas, en `totp.ts` (RFC 6238) |
+| `apps/web/src/agenda/` | La agenda (1.4), lo primero que se ve al entrar: Día, Semana y Mes, la ficha de una cita, la cita nueva, `datos.ts` (lo que pide a la base y el canal en vivo), `useAgenda.ts` y `logica.ts` (lo que se prueba sin React) |
+| `apps/web/src/pacientes/` | Pacientes (1.3): la lista, la búsqueda, la ficha (con «Agendar cita» desde 1.4), el alta y la edición, e «Importar» (solo el dueño). `logica.ts` es lo que se prueba sin React |
+| `apps/web/e2e/` | Las pruebas de punta a punta contra la nube: `accesos.e2e.ts` (1.2), `pacientes.e2e.ts` (1.3) y `agenda.e2e.ts` (1.4: concurrencia, la pantalla, el tiempo real medido y las medidas). Lo que comparten está en `comun.ts`; el TOTP de las pruebas, en `totp.ts` (RFC 6238) |
 | `packages/db/supabase/migrations/` | El esquema, en SQL con fecha (el formato de la CLI de Supabase) |
 | `packages/db/supabase/tests/` | Las pruebas de la base, en pgTAP (`NNN_tema.test.sql`) |
 | `packages/db/pruebas/` | El arnés: PGlite + `supabase.sql`, que emula lo que Supabase trae de fábrica, y `escenario.sql`: dos empresas ficticias con un usuario de cada puesto, para las pruebas de permisos (`select pruebas.escenario();`, ids por nombre con `pruebas.id('…')`) |
 | `packages/db/tipos.ts` | Los tipos de TypeScript de `public`, generados con el MCP (`generate_typescript_types`). La app los importa como `@crm/db/tipos` |
 | `packages/db/semilla/` | La semilla «Clínica Dental Ejemplo» (`semilla.ts`: el SQL para PGlite y las filas para la nube), `cargar.ts` (la sube a la nube), `usuarios.ts` (uno de cada puesto, o `--dueno` para una persona real), `nube.ts` (la API con la llave secreta) e `importacion.ts` (el archivo de ejemplo de la importación: 562 renglones ficticios, 500 nuevos, en CSV o `.xlsx`) |
-| `packages/dominio/` | Las reglas compartidas: la zona horaria (`tiempo`), los accesos, los pacientes (CURP, teléfono, el alta con Zod), la lectura de CSV y `.xlsx` sin dependencias (`hojas`) y la importación (`importar`). Se importa como `@crm/dominio/<módulo>` |
+| `packages/dominio/` | Las reglas compartidas: la zona horaria (`tiempo`), los accesos, los pacientes (CURP, teléfono, el alta con Zod), la lectura de CSV y `.xlsx` sin dependencias (`hojas`), la importación (`importar`) y la agenda (`agenda`: empalmes, choques, lo abierto de cada doctor, el calendario local). Se importa como `@crm/dominio/<módulo>` |
 | `docs/` | `PLAN-FASE-1.md`, `DISENO.md` y `decisiones/` (registros cortos de cada decisión de arquitectura) |
 | `scripts/pnpm.mjs` | Deja que los scripts llamen a pnpm sin que pnpm esté en el PATH |
 | `.env.local` | Lo pega Diego y git lo ignora: `SUPABASE_URL` y `SUPABASE_SECRET_KEY` (para las funciones y los scripts), y `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (las públicas, para la app). Los nombres están en `.env.example` |
@@ -47,8 +48,8 @@ corepack pnpm dev          # la app en http://localhost:5193
 node packages/db/semilla/semilla.ts --lunes 2026-10-12 > semilla.sql   # la semilla (sin --lunes: la semana actual)
 node packages/db/semilla/cargar.ts          # la semilla, a la nube (borra la empresa de ejemplo y sus miembros)
 node packages/db/semilla/usuarios.ts        # después de cargar: uno de cada puesto, sin factor, contraseñas en .pruebas/
-corepack pnpm --filter @crm/web e2e         # las pruebas de punta a punta contra la nube (fuera de check): accesos y pacientes
-corepack pnpm --filter @crm/web e2e:pacientes   # solo la de 1.3 (e2e:accesos, solo la de 1.2)
+corepack pnpm --filter @crm/web e2e         # las pruebas de punta a punta contra la nube (fuera de check): accesos, pacientes y agenda
+corepack pnpm --filter @crm/web e2e:agenda      # solo la de 1.4 (e2e:pacientes, la de 1.3; e2e:accesos, la de 1.2)
 ```
 
 - **`corepack pnpm check` verde antes de cada commit, con la salida pegada.** Sin evidencia no está hecho.
@@ -78,7 +79,8 @@ corepack pnpm --filter @crm/web e2e:pacientes   # solo la de 1.3 (e2e:accesos, s
 3. **Las reglas que no pueden fallar viven en la base:** los permisos, los choques de citas (restricción de exclusión) y la bitácora. La pantalla avisa antes, pero decide la base.
    - **La bitácora la escribe un disparador en cada tabla** (`privado.anotar_en_bitacora`), con quién lo hizo. Nadie la cambia ni la borra, ni la llave maestra: también lo impide un disparador.
    - **Lo del expediente se anota sin su contenido:** solo qué fila y qué campos cambiaron. Si no, el dueño leería notas por la bitácora sin dejar su consulta.
-   - **El origen de una cita lo pone la base** según el puesto de quien la crea (`privado.sellar_cita`).
+   - **El origen de una cita lo pone la base** según el puesto de quien la crea (`privado.sellar_cita`), y también su versión.
+   - **Dos citas vivas no se empalman por doctor, por sillón ni por paciente** (tres restricciones de exclusión; la del paciente es de 1.4, decisión de Diego).
 4. **El expediente se lee solo por funciones.**
    - Son funciones `SECURITY DEFINER` de `privado`, con `search_path` vacío, que revisan el puesto y anotan cada lectura en `public.consultas`.
    - Las tablas clínicas viven en el esquema `clinico`, que la API no expone y al que ningún rol de la API entra, ni la llave de servicio. Sus reglas por fila niegan todo: son la segunda capa.
@@ -92,6 +94,11 @@ corepack pnpm --filter @crm/web e2e:pacientes   # solo la de 1.3 (e2e:accesos, s
    - **Es el mismo paciente** si tiene la misma CURP, o el mismo teléfono y el mismo nombre. El teléfono solo no basta: las familias lo comparten.
    - **El dueño da de alta doctores y recepción** (`public.alta_de_personal`, con sus permisos). Otro dueño y el asistente los da de alta YaContesto con la llave secreta.
    - La sesión se cierra sola a los `MINUTOS_SIN_USO` (5) de `@crm/dominio/accesos`, y «Cambiar de usuario» cierra solo la de esa pantalla.
+4e. **La agenda la decide la base** (subfase 1.4; `docs/decisiones/0008`).
+   - Crear, mover y cambiar de estado son `public.agendar_cita`, `mover_cita` y `cambiar_estado_cita`, con los permisos de quien llama. Si chocan no truenan: contestan con qué chocó y la cita, si se ve. Con una versión vieja contestan «cambio» y no pisan a otra pantalla.
+   - **Lo abierto de cada doctor es `privado.en_horario`**, en la hora de la sucursal. El asistente de WhatsApp no agenda ni mueve fuera de horario (su regla por fila); el personal sí, marcándolo. `@crm/dominio/agenda` tiene la misma regla y `pruebas/agenda.test.ts` las compara.
+   - **Las citas se piden por `inicio`, nunca con `&&` sobre `rango`:** con las reglas por fila, `&&` no es leakproof y no entra al índice (la consulta recorría la tabla entera). Ninguna cita dura más de 12 h: las de un día empiezan desde 12 h antes de su medianoche.
+   - **Solo las citas viajan en vivo** (la publicación `supabase_realtime`; `002_guardas` revisa la lista exacta). **El token de Realtime se fija antes de suscribirse:** supabase-js no se lo da al pasar el segundo factor, y Realtime se queda con las credenciales con que se suscribió el canal (con el token aal1, 0 cambios aunque después se le dé el aal2). Lo hacen `useSesion` y `escucharCitas`.
 4c. **La llave secreta vive solo en el servidor**: las funciones de Vercel y, en la PC, `.env.local` para los scripts.
    - Solo se usa para Supabase Auth (crear cuentas y cambiar contraseñas) y para la semilla y los usuarios de ejemplo. Los datos se tocan con el token de quien llama: deciden las reglas por fila y la bitácora anota a la persona.
    - **Nunca lleva el prefijo `VITE_`**: Vite le pasa a la app todo lo que lo lleva. La prueba de punta a punta busca su valor en el build.

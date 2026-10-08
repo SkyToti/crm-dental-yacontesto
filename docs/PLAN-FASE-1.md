@@ -10,8 +10,8 @@
 | 1.1 | Datos multiempresa y seguridad | **Hecha el 7-oct-2026** | `pnpm check` verde: tipos en 3 paquetes, 19 pruebas de `dominio`, 4 de la app y 11 de la base (9 archivos pgTAP con 233 aserciones en PGlite, más 2 de la semilla), y el build. La matriz de permisos aprobada (`docs/decisiones/0005`) está escrita como pruebas, por puesto, empresa y sucursal. Se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja su prueba. Las 3 migraciones nuevas están en la nube, idénticas a sus archivos (md5), con el Asesor de Seguridad en 0 avisos y las guardas de 002 vacías también allá. La semilla carga 2 sucursales, 4 doctores (uno rota), 5 sillones, 200 pacientes y 303 citas de dos semanas |
 | 1.2 | Accesos con doble factor | **Hecha el 7-oct-2026** | `corepack pnpm check` verde: tipos en 3 paquetes (la app y su servidor aparte), 29 pruebas de `dominio`, 32 de la app y 16 de la base (11 archivos pgTAP en PGlite, 4 de la semilla y la de los tipos), y el build. La sesión completa (aal2 y sin contraseña temporal) se rompió de 10 maneras y las funciones de Vercel de 8: cada vez se puso roja su prueba. En la nube: la migración `sesion_completa` (`20261008024950`) idéntica a su archivo (md5), el Asesor en 0 y las 13 guardas de 002 vacías; la semilla y 5 usuarios ficticios, uno de cada puesto. La prueba de punta a punta (`corepack pnpm --filter @crm/web e2e`) salió 38 de 38: con aal1, 0 filas en las 12 tablas para los 5 puestos; Playwright entra, inscribe el factor y ve solo lo de su puesto; el alta con contraseña temporal, el cierre a los 5 minutos y el build sin la llave secreta |
 | 1.3 | Pacientes | **Hecha el 7-oct-2026** (y el 8-oct, las fechas a la gringa) | `corepack pnpm check` verde: tipos en 3 paquetes, 71 pruebas de `dominio`, 39 de la app y 21 de la base (12 archivos pgTAP en PGlite; 4 de la semilla; la de los tipos; 3 que comparan la CURP, el nombre y el teléfono contra la base; y la importación completa), y el build. La búsqueda y los duplicados (`011`, 37 aserciones) se rompieron de 12 maneras y la importación de 2: cada vez se puso roja su prueba. En la nube: la migración `pacientes_busqueda` (`20261008045315`) idéntica a su archivo (md5), el Asesor sin avisos del esquema (da uno de Auth, las contraseñas filtradas, que es del plan Pro) y las 13 guardas de 002 vacías; tipos regenerados. La prueba de punta a punta de 1.3 (`e2e:pacientes`) salió 54 de 54: recepción busca con errores («Gonzales» trae a los 14 González), da de alta pasando por el aviso de duplicado, edita y deshace; el asistente no ve la lista; la dueña importa 562 renglones ficticios (500 nuevos, 20 que ya existían, 30 repetidos y 10 sin nombre), cuadra, entran los 500 (201 + 500 = 701) y al repetir el archivo solo saldrían los 2 sin llave; con un archivo de fechas a la gringa que no dicen su orden, pregunta, y con «mes/día» lee 03/05/1985 como 5 de marzo. La de 1.2 sigue 38 de 38 |
-| 1.4 | La agenda de verdad | **Siguiente** | |
-| 1.5 | La recepcionista agenda en el CRM | Pendiente | |
+| 1.4 | La agenda de verdad | **Hecha el 8-oct-2026** | `corepack pnpm check` verde: tipos en 3 paquetes, 88 pruebas de `dominio`, 50 de la app y 23 de la base (13 archivos pgTAP en PGlite, con `012_agenda` y sus 50 aserciones; la que compara lo abierto de cada doctor contra `privado.en_horario` en 17,280 casos, con el cambio de hora de Tijuana; y la semilla sin citas empalmadas), y el build. La migración se rompió a propósito de 18 maneras, el dominio de 13 y la pantalla de 9: cada vez se puso roja alguna prueba, y los 4 huecos que salieron se taparon. En la nube: la migración `agenda` (`20261008065933`) idéntica a su archivo (md5), el Asesor sin avisos del esquema (solo el de Auth, que es del plan Pro), las 14 guardas de 002 vacías y los tipos regenerados; la única cita empalmada de la semilla se corrigió sin recargarla. La prueba de punta a punta de 1.4 (`e2e:agenda`) salió 52 de 52: en 20 de 20 rondas las dos peticiones estuvieron en vuelo a la vez, ganó una y la otra recibió el choque con la cita de la ganadora (y 3 de 3 al mover); Playwright crea, mueve arrastrando y con el teclado, choca en ámbar antes de soltar, cancela, cambia de estado y deshace; agenda desde la ficha y da de alta desde la cita nueva; la otra pantalla ve cada cambio en 177 a 782 ms y, con solo la contraseña (aal1), no recibe nada; las medidas en verde en 1280, 1194 y 390; 315 citas vivas y 0 empalmadas. Las de 1.2 y 1.3 siguen 38 de 38 y 54 de 54 |
+| 1.5 | La recepcionista agenda en el CRM | **Siguiente** | |
 | 1.6 | El expediente | Pendiente | |
 | 1.7 | iPad, en línea y el día completo | Pendiente | |
 
@@ -43,7 +43,7 @@
 - **Lo que queda abierto:**
   - **Un intento de lectura negado no queda en `consultas`.** PostgreSQL deshace todo lo de una función que truena. Es el control P1-9 de REVISION-STACK, para después.
   - **El reinicio de la demo (1.7) chocará con «una nota cerrada no se borra».**
-  - **El asesor de rendimiento da 20 avisos informativos de llaves foráneas compuestas sin índice propio**, y 19 de índices sin usar (la base está vacía). Se revisan en 1.4, con las consultas reales de la agenda.
+  - **El asesor de rendimiento da 20 avisos informativos de llaves foráneas compuestas sin índice propio**, y 19 de índices sin usar (la base está vacía). Se revisan en 1.4, con las consultas reales de la agenda. **Revisados en 1.4:** ver «Lo que encontró 1.4».
 
 ### Lo que encontró 1.2
 
@@ -58,7 +58,7 @@
 - **El build trae el texto `sb_secret_`, y no es una fuga:** es supabase-js, que así reconoce el tipo de llave. La prueba de punta a punta busca el valor de la llave secreta en el build: no está.
 - **Diego (7-oct): el CRM se usará sobre todo en las PC de las clínicas.** Las pantallas se prueban primero en 1280 px, y también en la tableta (1194) y el teléfono (390).
 - **Lo que queda abierto:**
-  - **La semilla pone a veces al mismo paciente en dos citas a la misma hora**, con dos doctores (hoy, 12:30 en Centro). La base no lo impide: decidir en 1.4 si un paciente puede tener dos citas empalmadas.
+  - **La semilla pone a veces al mismo paciente en dos citas a la misma hora**, con dos doctores (hoy, 12:30 en Centro). La base no lo impide: decidir en 1.4 si un paciente puede tener dos citas empalmadas. **Decidido en 1.4:** no puede (la base lo impide).
   - **Sin el plan Pro:** la sesión no caduca sola en el servidor (un token robado sirve hasta que vence, 1 h) y no hay bloqueo de contraseñas filtradas.
   - **Sumar a una empresa a quien ya tiene cuenta en otra:** hoy el alta responde 409.
   - **Restablecer una contraseña olvidada o un factor perdido, y dar de baja desde la app.**
@@ -92,6 +92,39 @@
   - la búsqueda fonética que junte «Ximena» y «Jimena»;
   - el teléfono de otro país;
   - recepción ve en la ficha solo las citas de sus sucursales: que vea todas sería cambio de permiso.
+
+### Lo que encontró 1.4
+
+- **Un paciente estaba en dos citas a la vez** en la semilla: 1 caso de 282 citas vivas en la nube (el 7-oct, 12:30 a 13:00 en Centro, con dos doctores). Era azar del generador.
+  - Diego decidió que la base no lo deje: es la tercera restricción de exclusión.
+  - El generador ahora toma al siguiente paciente libre, sin otra llamada al azar: el SQL de la semilla cambió en un solo renglón. En la nube se corrigió esa misma fila, sin recargar la semilla (así no se perdieron la cuenta de dueño de Diego ni los 501 pacientes de 1.3).
+- **Los 20 avisos de llaves foráneas sin índice, revisados con las consultas reales** (un año de citas, 14,551, metidas y deshechas en una transacción en la nube):
+  - **ninguna consulta de la agenda pasa por esas llaves.** PostgreSQL solo las revisa al borrar un doctor, un sillón, un servicio o una sucursal, y aquí eso pasa solo al borrar una empresa entera: unos 3 ms por fila borrada;
+  - la de `horarios_doctor` ya la cubre el índice de su restricción de exclusión;
+  - **no se agregaron:** cada una sería una escritura más en cada cita que se crea o se mueve. Los 15 del expediente se revisan en 1.6.
+- **Lo que sí estaba lento, y no salía en los avisos:** con las reglas por fila, la consulta del día recorría la tabla entera (12.7 ms con 14.5 mil citas, y crece con la historia).
+  - La causa: `&&` (`range_overlaps`) no es *leakproof*, y PostgreSQL no deja que un filtro así entre al índice antes de la regla por fila (verificado en `pg_proc`).
+  - El arreglo, medido en la nube: la columna `inicio` con su índice. El recorrido pasa de unos 6 ms a menos de 1 ms y ya no crece. El índice de rangos se quitó: ya no lo usaba nadie con sesión.
+- **Realtime y el segundo factor (reproducido contra la nube):** supabase-js le da el token a Realtime al entrar y al renovarlo, pero no al pasar el segundo factor.
+  - Un canal suscrito con el token aal1 recibe 0 cambios, porque las reglas por fila exigen la sesión completa. Aun así, Realtime confirma «Subscribed to PostgreSQL».
+  - **Darle después el token aal2 con `setAuth` no lo arregla:** Realtime se queda con las credenciales con que se suscribió el canal.
+  - Por eso el token se fija antes de suscribirse (`useSesion` y `escucharCitas`), y «En vivo» se dice cuando Postgres confirma.
+- **El tiempo real, medido** (dos navegadores, la dueña con la computadora en UTC): los cambios llegan en 177 a 782 ms. Salen en dos grupos, de ~280 y de ~780 ms: es el ritmo con que Realtime lee los cambios.
+- **La concurrencia contra la nube:** en 20 de 20 rondas las dos peticiones estuvieron en vuelo a la vez. En cada una ganó una sola, y la otra recibió el choque con la cita de la ganadora.
+- **Romper a propósito encontró 4 huecos de las pruebas, y se taparon:**
+  - una prueba del horario la corría alguien que no veía los horarios de la otra sucursal: las reglas por fila tapaban el error;
+  - otra no distinguía una versión vieja de un lugar fuera de horario;
+  - en el dominio, faltaba el empalme simétrico (la que termina justo cuando empieza la otra);
+  - y una rotura del script estaba mal escrita.
+- **Las pruebas de punta a punta se cruzaron por primera vez:** la de 1.3 borraba los pacientes que da de alta recepción, y la de 1.4 le agenda una cita a uno de ellos. Ahora la de 1.3 borra primero las citas de los usuarios de ejemplo.
+- **El JS principal pasó de 634 a 685 kB** con la agenda. Sigue para 1.7.
+- **Lo que queda abierto:**
+  - mover una cita a otra sucursal, cambiarle el doctor desde la ficha y mover en el teléfono;
+  - abrir horario por fecha (el sábado de una campaña) sin cambiar el de la semana;
+  - el motivo de una cancelación;
+  - las rutas dibujadas de la Semana (el doctor que rota);
+  - con muchas clínicas en la misma base, Broadcast en vez de Postgres Changes, y revisar otra vez los índices de las llaves foráneas;
+  - una cita de menos de 30 minutos es tan angosta en 1280 que la hora se parte en dos renglones («16» y «:00»). La semilla no tiene servicios así, pero la prueba sí (15 minutos) y una clínica puede tenerlos: decidir en 1.7 qué enseña un bloque angosto.
 
 ## Contexto
 

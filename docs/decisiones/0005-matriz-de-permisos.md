@@ -33,7 +33,7 @@
 | horarios_doctor | L A C, quita (S) | L (S) | L (S) | L (S) |
 | servicios | L A C (E) | L (E) | L (E) | L (E) |
 | pacientes | L A C (E) | L A C (E) | L A C (E) | — |
-| citas | L A C (S) | L A C (S) | L A C (S) | L A C (S): agenda, mueve y cancela; no puede marcar «en sillón», «atendida» ni «no llegó» |
+| citas | L A C (S) | L A C (S) | L A C (S) | L A C (S): agenda, mueve y cancela, solo dentro del horario del doctor (desde 1.4); no puede marcar «en sillón», «atendida» ni «no llegó» |
 | bitácora | L (E) | — | — | — |
 | consultas | L (E) | — | — | — |
 
@@ -66,7 +66,8 @@
 - **Nadie borra** pacientes, citas, doctores, sillones ni servicios: la cita se cancela y lo demás se archiva con `activo`.
 - **La base pone el origen de la cita** según el puesto de quien la crea (`privado.sellar_cita`). Nadie lo elige: ni siquiera tiene permiso sobre esa columna.
 - **Las llaves foráneas llevan la empresa o la sucursal.** Una cita no puede apuntar a un paciente, doctor o sillón de otra empresa.
-- **Choques:** cuentan las citas vivas (agendada, en sillón y atendida). Una cancelada o una de «no llegó» libera el hueco.
+- **Choques:** cuentan las citas vivas (agendada, en sillón y atendida). Una cancelada o una de «no llegó» libera el hueco. Desde 1.4 no se empalman por doctor, por sillón ni por paciente (`docs/decisiones/0008`).
+- **La agenda (subfase 1.4; `docs/decisiones/0008`):** `public.agendar_cita`, `mover_cita` y `cambiar_estado_cita` corren con los permisos de quien llama, así que no cambian la matriz. Lo único nuevo: **el asistente agenda y mueve solo dentro del horario del doctor** (`privado.en_horario`, en su regla por fila), ni marcándolo; el personal puede agendar fuera de horario si lo marca.
 - **La llave de servicio:**
   - no entra al expediente;
   - no puede cambiar, borrar ni vaciar la bitácora ni las consultas;
@@ -75,7 +76,7 @@
 
 ## Consecuencias
 
-- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente`, `007_bitacora_y_consultas`; desde 1.2, `009_doble_factor` y `010_alta_de_personal`; y desde 1.3, `011_busqueda_y_duplicados`.
+- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente`, `007_bitacora_y_consultas`; desde 1.2, `009_doble_factor` y `010_alta_de_personal`; desde 1.3, `011_busqueda_y_duplicados`; y desde 1.4, `012_agenda`.
   - Cambiar un permiso es cambiar su prueba primero.
   - El 7-oct se comprobó que las pruebas vigilan de verdad: se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja la prueba que le tocaba.
 - **Un intento de lectura negado no queda en `consultas`:** PostgreSQL deshace todo lo que hizo una función que truena. Anotar los intentos y avisar de las lecturas masivas es el control P1-9 de REVISION-STACK, para después.
