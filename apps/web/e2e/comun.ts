@@ -86,6 +86,12 @@ export async function inscribir(pagina: Page, quien: string, captura: Captura): 
   return clave;
 }
 
+/** La agenda (1.4) es lo primero que se ve adentro: su título, y lo que pidió a la base ya cargado */
+export async function esperarAgenda(pagina: Page) {
+  await pagina.getByRole("heading", { name: "Agenda", exact: true }).waitFor();
+  await pagina.locator(".agenda-pagina [aria-busy='true']").waitFor({ state: "detached" });
+}
+
 /** Sin desborde a lo ancho y nada escrito bajo 11 px (DISENO.md §3, regla 10). Si algo se sale, dice qué. */
 export async function medidas(pagina: Page, donde: string) {
   const m = await pagina.evaluate(() => {

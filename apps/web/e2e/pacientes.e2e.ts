@@ -26,7 +26,7 @@ import { archivoDeImportacion, comoCsv, comoXlsx } from "@crm/db/semilla/importa
 import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { guardarCredenciales, prepararUsuariosDeEjemplo } from "@crm/db/semilla/usuarios";
-import { bien, capturas, clienteDeLaApi, codigoDe, entrar, exigir, fallas, inscribir as inscribirCon, medidas } from "./comun.ts";
+import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, medidas } from "./comun.ts";
 
 const CAPTURAS = new URL("../../../capturas/1.3/", import.meta.url);
 const { captura, seguir, dejarConstancia } = capturas(CAPTURAS);
@@ -64,6 +64,8 @@ async function main() {
   console.log("0. Preparando los usuarios de ejemplo y quitando lo que dejó la corrida anterior…");
   const credenciales = await prepararUsuariosDeEjemplo(n);
   const de = (clave: string) => credenciales.find((c) => c.clave === clave)!;
+  // Primero las citas de los usuarios de ejemplo: la prueba de la agenda (1.4) agenda a un paciente que da de alta recepción
+  await n.borrar("citas", `${EMPRESA}&creada_por=in.(${credenciales.map((c) => c.usuario_id).join(",")})`);
   await n.borrar("pacientes", `${EMPRESA}&creado_por=in.(${de("norte").usuario_id},${de("duena").usuario_id})`);
   const claves: Record<string, string> = {};
 
@@ -113,7 +115,7 @@ async function main() {
     await pagina.goto(base);
     await entrar(pagina, de("norte").correo, de("norte").contrasena);
     claves.norte = await inscribir(pagina, "norte");
-    await pagina.getByRole("heading", { name: "Hoy" }).waitFor();
+    await esperarAgenda(pagina);
 
     await pagina.getByRole("button", { name: "Pacientes" }).click();
     const dialogo = pagina.getByRole("dialog", { name: "Pacientes" });
@@ -256,8 +258,7 @@ async function main() {
     await pAsistente.goto(base);
     await entrar(pAsistente, de("asistente").correo, de("asistente").contrasena);
     claves.asistente = await inscribir(pAsistente, "asistente");
-    await pAsistente.getByRole("heading", { name: "Hoy" }).waitFor();
-    await pAsistente.locator(".hoy[aria-busy='false']").waitFor();
+    await esperarAgenda(pAsistente);
     exigir(!(await pAsistente.getByRole("button", { name: "Pacientes" }).isVisible()), "en pantalla no ve «Pacientes»");
     await pAsistente.keyboard.press("/");
     await pAsistente.waitForTimeout(800);
@@ -299,7 +300,7 @@ async function main() {
     claves.duena = await inscribir(pDuena, "duena");
     await pDuena.getByRole("heading", { name: "¿Dónde trabajas hoy?" }).waitFor();
     await pDuena.getByRole("button", { name: /^Centro/ }).click();
-    await pDuena.getByRole("heading", { name: "Hoy" }).waitFor();
+    await esperarAgenda(pDuena);
     await pDuena.getByRole("button", { name: "Pacientes" }).click();
     await pDuena.getByRole("dialog", { name: "Pacientes" }).waitFor();
     exigir(await pDuena.getByRole("button", { name: "Importar" }).isVisible(), "la dueña sí ve «Importar»");

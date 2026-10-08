@@ -23,7 +23,7 @@ import { build, createServer } from "vite";
 import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { guardarCredenciales, prepararUsuariosDeEjemplo, type Credencial } from "@crm/db/semilla/usuarios";
-import { bien, capturas, clienteDeLaApi, codigoDe, entrar, exigir, fallas, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
+import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
 
 const TABLAS = [
   "empresas", "sucursales", "miembros", "miembro_sucursales", "doctores", "servicios",
@@ -113,11 +113,10 @@ async function main() {
     const opciones = await pagina.locator(".donde .reciente-nombre").allTextContents();
     exigir(opciones.join(",") === "Centro,Norte", "la dueña elige entre sus dos sucursales", opciones.join(","));
     await pagina.getByRole("button", { name: /^Centro/ }).click();
-    await pagina.getByRole("heading", { name: "Hoy" }).waitFor();
-    await pagina.locator(".hoy[aria-busy='false']").waitFor();
+    await esperarAgenda(pagina);
     exigir(await pagina.getByRole("button", { name: "Personal" }).isVisible(), "la dueña ve «Personal»");
-    await medidas(pagina, "Hoy de la dueña en 1280");
-    await captura(pagina, "duena-3-hoy.png");
+    await medidas(pagina, "La agenda de la dueña en 1280");
+    await captura(pagina, "duena-3-agenda.png");
 
     // El alta de una recepcionista para Centro
     await pagina.getByRole("button", { name: "Personal" }).click();
@@ -161,11 +160,10 @@ async function main() {
     exigir(/una vez más/.test(unaVezMas), "con su contraseña nueva ya puesta, solo le pide el código una vez más", unaVezMas);
     await pagina.getByLabel("El número de 6 dígitos de tu app").fill(await codigoDe(claves.nueva, "nueva"));
     await pagina.getByRole("button", { name: "Entrar", exact: true }).click();
-    await pagina.getByRole("heading", { name: "Hoy" }).waitFor();
-    await pagina.locator(".hoy[aria-busy='false']").waitFor();
+    await esperarAgenda(pagina);
     exigir((await pagina.locator(".inicio-clinica").textContent())?.includes("Centro") === true, "la recepcionista nueva entra directo a Centro, su única sucursal");
     exigir(!(await pagina.getByRole("button", { name: "Personal" }).isVisible()), "y no ve «Personal»");
-    await captura(pagina, "nueva-3-hoy.png");
+    await captura(pagina, "nueva-3-agenda.png");
     const cuentaNueva = (await n.auth.usuarios()).find((u) => u.email === alta.correo);
     exigir(cuentaNueva?.app_metadata?.contrasena_temporal === false, "Supabase ya no la tiene marcada con contraseña temporal");
     if (cuentaNueva) {
@@ -181,12 +179,11 @@ async function main() {
     await pNorte.goto(base);
     await entrar(pNorte, de("norte").correo, de("norte").contrasena);
     claves.norte = await inscribir(pNorte, "norte");
-    await pNorte.getByRole("heading", { name: "Hoy" }).waitFor();
-    await pNorte.locator(".hoy[aria-busy='false']").waitFor();
+    await esperarAgenda(pNorte);
     exigir((await pNorte.locator(".inicio-clinica").textContent())?.includes("Norte") === true, "recepción de Norte entra directo a Norte");
     exigir(!(await pNorte.getByRole("button", { name: "Personal" }).isVisible()), "y no ve «Personal»");
-    await medidas(pNorte, "Hoy de recepción en 1194");
-    await captura(pNorte, "norte-hoy-tableta.png");
+    await medidas(pNorte, "La agenda de recepción en 1194");
+    await captura(pNorte, "norte-agenda-tableta.png");
     await pNorte.clock.fastForward("04:35");
     exigir(await pNorte.locator(".aviso-sin-uso").isVisible(), "a los 4:35 sin uso avisa que se va a cerrar");
     await pNorte.clock.fastForward("00:30");

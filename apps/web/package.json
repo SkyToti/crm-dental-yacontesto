@@ -10,9 +10,10 @@
     "test": "vitest run",
     "build": "vite build",
     "preview": "vite preview --port 5194",
-    "e2e": "node e2e/accesos.e2e.ts && node e2e/pacientes.e2e.ts",
+    "e2e": "node e2e/accesos.e2e.ts && node e2e/pacientes.e2e.ts && node e2e/agenda.e2e.ts",
     "e2e:accesos": "node e2e/accesos.e2e.ts",
-    "e2e:pacientes": "node e2e/pacientes.e2e.ts"
+    "e2e:pacientes": "node e2e/pacientes.e2e.ts",
+    "e2e:agenda": "node e2e/agenda.e2e.ts"
   },
   "dependencies": {
     "@crm/db": "workspace:*",
