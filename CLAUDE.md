@@ -100,7 +100,8 @@ node packages/db/semilla/semilla.ts --lunes 2026-10-12 > semilla.sql   # la semi
 11. **Las fechas se guardan con zona** (`timestamptz`) y se muestran en la zona de la sucursal, con `@crm/dominio/tiempo`. Nunca `new Date("…")` sin zona.
 12. **Push y publicación.**
     - Commit local, siempre. El push a `github.com/SkyToti/CRM-DENTAL` lo decide Diego.
-    - **El repo debe ser privado.** El 7-oct estaba público: hay que cambiarlo antes del primer push.
+    - **El repo es privado y debe seguir así.** Diego lo cambió el 7-oct: sin sesión, GitHub da 404 (antes, 200). Ese mismo día salió el primer push, con su OK.
+    - Con el remoto, ya corre la revisión automática de cada push a `main`: `pnpm check` y gitleaks (`.github/workflows/check.yml`).
     - Vercel solo para vistas previas, desde la PC, con el OK de Diego.
 
 ## De dónde sale

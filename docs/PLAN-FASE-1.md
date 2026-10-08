@@ -22,7 +22,7 @@
   - Arreglado en la migración de cimientos.
   - Las guardas de `002_guardas.test.sql` lo vigilan: se comprobó que sin el arreglo fallan.
 - **pnpm 12 llega por corepack.** Dentro de los scripts no hay `pnpm` en el PATH, así que `scripts/pnpm.mjs` usa `npm_execpath`.
-- **El repo `SkyToti/CRM-DENTAL` estaba público el 7-oct** (sin sesión, HTTP 200). Diego lo cambia a privado antes del primer push.
+- **El repo `SkyToti/CRM-DENTAL` estaba público el 7-oct** (sin sesión, HTTP 200). Diego lo cambió a privado ese mismo día (sin sesión, 404), y después salió el primer push.
 
 ### Lo que encontró la nube (7-oct, al conectar el proyecto real)
 
@@ -98,9 +98,9 @@
    - el aviso de privacidad;
    - el contrato de encargado.
 7. **Una subfase por sesión.** Cada una lleva su encargo listo para pegar. Al cerrarla se actualizan `ESTADO.md`, el estado en `docs/PLAN-FASE-1.md` y la memoria.
-8. **Todo local por ahora (tu decisión del 7-oct).**
-   - Solo hay commits locales. El repo privado del CRM lo creas tú y me avisas.
-   - El push sigue siendo con tu orden, igual que en el bot y la landing.
+8. **El push es con tu orden (tu decisión del 7-oct).**
+   - Commit local, siempre. El repo ya es privado (lo cambiaste el 7-oct) y ese día diste el primer push.
+   - Cada push sigue siendo con tu orden, igual que en el bot y la landing.
 9. **Dónde vive el CRM: en Vercel, y Railway entra en la fase 2.**
    - El CRM no es un servidor encendido. Es una app que se compila a archivos (HTML, JS y CSS) que corren en el iPad, y su «servidor» es Supabase: la base, los accesos y el tiempo real.
    - Vercel sirve esos archivos desde su red, con HTTPS y una vista previa por rama. También corre las funciones cortas que necesitan llave secreta: dar de alta al personal y la puerta de la recepcionista.
@@ -308,7 +308,8 @@ La base es la velocidad medida en el git del bot: unas 1,600 líneas con pruebas
 
 ## Lo que necesito de ti
 
-- **Antes del primer push:** cambiar `SkyToti/CRM-DENTAL` a privado (Settings → General → Danger Zone → Change visibility). El 7-oct estaba público. Mientras, todo es commit local; nada se bloquea.
+- **Hecho el 7-oct:** `SkyToti/CRM-DENTAL` ya es privado (sin sesión, GitHub da 404), y ese día salió el primer push. Los siguientes también los decides tú.
+- **Para 1.2:** la llave de servicio del proyecto en un `.env.local` del repo (la pegas tú, nunca en el chat) y el registro abierto apagado en Supabase (Authentication → «Allow new users to sign up»).
 - **Hecho el 7-oct:** el proyecto gratis de Supabase (`CRM-DENTAL`, `<id-del-proyecto-de-desarrollo>`), creado por Diego.
   - Hoy hay dos proyectos activos en el plan gratis: este y el demo. Si hiciera falta un tercero, el plan gratis no alcanza.
 - **Días 8–9:** el push del bot, que despliega el demo. Y, cuando quieras que el demo agende en el CRM, sus variables en Railway.
