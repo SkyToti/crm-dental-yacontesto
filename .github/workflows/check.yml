@@ -1,12 +1,14 @@
 # La misma puerta que en la PC (pnpm check), en cada push a main y en cada solicitud de cambio, más la
 # búsqueda de llaves filtradas. Las acciones van fijadas a un commit exacto, no a una etiqueta que se
 # pueda mover (REVISION-STACK §5, control 5).
+# Corrido a mano (gh workflow run check.yml), gitleaks revisa todo el historial, no solo lo nuevo.
 name: check
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,6 +29,11 @@ jobs:
 
   llaves:
     runs-on: ubuntu-latest
+    # En una solicitud de cambio, gitleaks le pide a la API la lista de sus commits: sin este permiso,
+    # GitHub contesta 403 (lo vimos el 7-oct en las 4 solicitudes de Dependabot)
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
