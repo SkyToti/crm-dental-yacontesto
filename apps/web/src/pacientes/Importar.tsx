@@ -5,9 +5,24 @@
  * contra la base. El ensayo es @crm/dominio/importar; el lector de CSV y .xlsx (@crm/dominio/hojas) baja aparte, al
  * elegir el archivo.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Hoja } from "@crm/dominio/hojas";
-import { adivinarMapeo, bloques, CAMPOS, cuadra, ensayar, faltaEnMapeo, fechaDeCelda, type Campo, type Mapeo, type Plan } from "@crm/dominio/importar";
+import {
+  adivinarMapeo,
+  bloques,
+  CAMPOS,
+  cuadra,
+  ensayar,
+  faltaEnMapeo,
+  fechaDeCelda,
+  NOMBRE_DEL_ORDEN,
+  ordenDeLasFechas,
+  type Campo,
+  type LecturaDeFechas,
+  type Mapeo,
+  type OrdenDeFechas,
+  type Plan,
+} from "@crm/dominio/importar";
 import { fechaLocalYMD } from "@crm/dominio/tiempo";
 import type { Cliente } from "../supabase";
 import type { Opcion, Sucursal } from "../sesion/donde";
@@ -22,8 +37,8 @@ const columnaDe = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `${Stri
 
 type Paso =
   | { tipo: "archivo"; error?: string }
-  | { tipo: "columnas"; nombre: string; hoja: Hoja; mapeo: Mapeo; error?: string }
-  | { tipo: "ensayo"; nombre: string; hoja: Hoja; mapeo: Mapeo; plan: Plan }
+  | { tipo: "columnas"; nombre: string; hoja: Hoja; mapeo: Mapeo; orden: OrdenDeFechas | null; error?: string | undefined }
+  | { tipo: "ensayo"; nombre: string; hoja: Hoja; mapeo: Mapeo; orden: OrdenDeFechas | null; plan: Plan; fechasEscritas: number }
   | { tipo: "guardando"; hechos: number; de: number }
   | { tipo: "reporte"; plan: Plan; antes: number; despues: number; importados: number; error: string | null };
 
@@ -49,7 +64,9 @@ export default function Importar({ supabase, opcion, sucursal, alCerrar, alImpor
       const { leerHoja } = await import("@crm/dominio/hojas");
       const hoja = await leerHoja(new Uint8Array(await archivo.arrayBuffer()), archivo.name);
       if (hoja.filas.length === 0) throw new Error("El archivo no trae renglones debajo de los encabezados.");
-      setPaso({ tipo: "columnas", nombre: archivo.name, hoja, mapeo: adivinarMapeo(hoja.encabezados) });
+      const mapeo = adivinarMapeo(hoja.encabezados);
+      // El orden de las fechas, si el archivo lo dice; si no, null: se pregunta en el paso de columnas
+      setPaso({ tipo: "columnas", nombre: archivo.name, hoja, mapeo, orden: ordenDeLasFechas(hoja, mapeo.fecha_nacimiento).orden });
     } catch (e) {
       setPaso({ tipo: "archivo", error: (e as Error).message });
     } finally {
@@ -60,11 +77,18 @@ export default function Importar({ supabase, opcion, sucursal, alCerrar, alImpor
   async function hacerEnsayo(p: Extract<Paso, { tipo: "columnas" }>) {
     const falta = faltaEnMapeo(p.mapeo);
     if (falta) return setPaso({ ...p, error: falta });
+    const lectura = ordenDeLasFechas(p.hoja, p.mapeo.fecha_nacimiento);
+    if (p.orden === null && lectura.ambiguas > 0) {
+      return setPaso({ ...p, error: "Elige cómo vienen las fechas de nacimiento: día/mes/año o mes/día/año." });
+    }
     marcarUso();
     setOcupado(true);
     try {
-      const plan = await ensayar(p.hoja, p.mapeo, fechaLocalYMD(new Date(), sucursal.zona_horaria), duplicadosDe(supabase, empresa), TAMANO_DE_BLOQUE);
-      setPaso({ tipo: "ensayo", nombre: p.nombre, hoja: p.hoja, mapeo: p.mapeo, plan });
+      const plan = await ensayar(p.hoja, p.mapeo, fechaLocalYMD(new Date(), sucursal.zona_horaria), duplicadosDe(supabase, empresa), {
+        tamano: TAMANO_DE_BLOQUE,
+        ordenFechas: p.orden ?? "dia-mes",
+      });
+      setPaso({ tipo: "ensayo", nombre: p.nombre, hoja: p.hoja, mapeo: p.mapeo, orden: p.orden, plan, fechasEscritas: lectura.escritas });
     } catch (e) {
       setPaso({ ...p, error: (e as Error).message });
     } finally {
@@ -109,7 +133,16 @@ export default function Importar({ supabase, opcion, sucursal, alCerrar, alImpor
           <Columnas
             paso={paso}
             ocupado={ocupado}
-            alCambiar={(mapeo) => setPaso({ ...paso, mapeo, error: undefined })}
+            alCambiar={(mapeo) =>
+              setPaso({
+                ...paso,
+                mapeo,
+                // otra columna de fechas: su orden se vuelve a leer
+                orden: mapeo.fecha_nacimiento === paso.mapeo.fecha_nacimiento ? paso.orden : ordenDeLasFechas(paso.hoja, mapeo.fecha_nacimiento).orden,
+                error: undefined,
+              })
+            }
+            alOrden={(orden) => setPaso({ ...paso, orden, error: undefined })}
             alEnsayar={() => void hacerEnsayo(paso)}
             alOtroArchivo={() => setPaso({ tipo: "archivo" })}
           />
@@ -118,8 +151,9 @@ export default function Importar({ supabase, opcion, sucursal, alCerrar, alImpor
           <Ensayo
             nombre={paso.nombre}
             plan={paso.plan}
+            fechas={paso.fechasEscritas > 0 ? (paso.orden ?? "dia-mes") : null}
             alImportar={() => void importar(paso.plan)}
-            alColumnas={() => setPaso({ tipo: "columnas", nombre: paso.nombre, hoja: paso.hoja, mapeo: paso.mapeo })}
+            alColumnas={() => setPaso({ tipo: "columnas", nombre: paso.nombre, hoja: paso.hoja, mapeo: paso.mapeo, orden: paso.orden })}
           />
         )}
         {paso.tipo === "guardando" && (
@@ -177,23 +211,45 @@ function ElegirArchivo({ error, ocupado, alElegir }: { error?: string | undefine
   );
 }
 
-function Columnas({ paso, ocupado, alCambiar, alEnsayar, alOtroArchivo }: {
+/** Por qué ese orden: el renglón que lo dice, que vienen mezcladas, o que ninguna lo dice y hay que elegir */
+function explicacionDelOrden(l: LecturaDeFechas): string {
+  if (l.orden === null) {
+    return `Ninguna fecha lo dice: en las ${n(l.ambiguas)} que cambian según el orden, el día y el mes son de 12 o menos. Revisa en su sistema una que conozcas y elige.`;
+  }
+  const otro: OrdenDeFechas = l.orden === "dia-mes" ? "mes-dia" : "dia-mes";
+  if (l.mezcladas && l.contraria) {
+    return `Vienen mezcladas: el renglón ${l.prueba!.n} («${l.prueba!.texto}») solo cuadra como ${NOMBRE_DEL_ORDEN[l.orden]}, y el ${l.contraria.n} («${l.contraria.texto}»), solo como ${NOMBRE_DEL_ORDEN[otro]}. Las que no cuadren con el orden que elijas quedarán vacías, con aviso.`;
+  }
+  return `Lo dice el renglón ${l.prueba!.n}: «${l.prueba!.texto}» solo puede ser ${NOMBRE_DEL_ORDEN[l.orden]}.`;
+}
+
+/** «1985-03-05» → «5 mar 1985»: con el nombre del mes, que no se presta a leerse al revés */
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const sinAmbiguedad = (iso: string) => `${Number(iso.slice(8, 10))} ${MESES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+
+function Columnas({ paso, ocupado, alCambiar, alOrden, alEnsayar, alOtroArchivo }: {
   paso: Extract<Paso, { tipo: "columnas" }>;
   ocupado: boolean;
   alCambiar: (m: Mapeo) => void;
+  alOrden: (o: OrdenDeFechas) => void;
   alEnsayar: () => void;
   alOtroArchivo: () => void;
 }) {
+  const lectura = useMemo(() => ordenDeLasFechas(paso.hoja, paso.mapeo.fecha_nacimiento), [paso.hoja, paso.mapeo.fecha_nacimiento]);
   const ancho = Math.max(paso.hoja.encabezados.length, ...paso.hoja.filas.slice(0, 50).map((f) => f.length));
   const nombreDeColumna = (i: number) => (paso.hoja.encabezados[i] ? `${paso.hoja.encabezados[i]} (columna ${columnaDe(i)})` : `Columna ${columnaDe(i)}`);
   const ejemplo = (campo: Campo) => {
     const i = paso.mapeo[campo];
     if (i === undefined) return null;
-    const valor = paso.hoja.filas.find((f) => f[i] !== null && String(f[i]).trim() !== "")?.[i];
+    const valores = paso.hoja.filas.map((f) => f[i]).filter((v) => v !== null && v !== undefined && String(v).trim() !== "");
+    if (campo !== "fecha_nacimiento") return valores[0] === undefined ? null : String(valores[0]);
+    // La fecha, como se va a leer: de ejemplo, una que cambie según el orden, para que se vea qué decide la elección
+    const leer = (v: (typeof valores)[number], o: OrdenDeFechas) => fechaDeCelda(v, paso.hoja.fechas1904, o);
+    const valor = valores.find((v) => leer(v, "dia-mes") && leer(v, "mes-dia") && leer(v, "dia-mes") !== leer(v, "mes-dia")) ?? valores[0];
     if (valor === undefined || valor === null) return null;
-    // La fecha como se va a leer (en un .xlsx llega como número de días), no como viene
-    const fecha = campo === "fecha_nacimiento" ? fechaDeCelda(valor, paso.hoja.fechas1904) : null;
-    return fecha ? fecha.split("-").reverse().join("/") : String(valor);
+    if (paso.orden === null && lectura.ambiguas > 0) return `${valor}, según cómo vengan las fechas (elígelo abajo)`;
+    const iso = leer(valor, paso.orden ?? "dia-mes");
+    return typeof valor === "number" ? (iso ? sinAmbiguedad(iso) : String(valor)) : `${valor} → ${iso ? sinAmbiguedad(iso) : "no es una fecha"}`;
   };
   const usadas = new Set(Object.values(paso.mapeo));
   const ignoradas = Array.from({ length: ancho }, (_, i) => i).filter((i) => !usadas.has(i));
@@ -238,6 +294,18 @@ function Columnas({ paso, ocupado, alCambiar, alEnsayar, alOtroArchivo }: {
           );
         })}
       </div>
+      {(lectura.orden !== null || lectura.ambiguas > 0) && (
+        <fieldset className="opciones imp-orden">
+          <legend className="campo-etiqueta">¿Cómo vienen las fechas de nacimiento?</legend>
+          {(["dia-mes", "mes-dia"] as const).map((o) => (
+            <label key={o} className="opcion">
+              <input type="radio" name="orden-fechas" checked={paso.orden === o} onChange={() => alOrden(o)} />
+              <span>{o === "dia-mes" ? "Día/mes/año (15/03/1985)" : "Mes/día/año (03/15/1985)"}</span>
+            </label>
+          ))}
+          <span className="campo-ayuda">{explicacionDelOrden(lectura)}</span>
+        </fieldset>
+      )}
       {ignoradas.length > 0 && <p className="imp-ignoradas">No se importan: {ignoradas.map(nombreDeColumna).join(", ")}.</p>}
       {paso.error && (
         <p className="campo-error" role="alert">
@@ -276,7 +344,14 @@ function Cifras({ plan }: { plan: Plan }) {
   );
 }
 
-function Ensayo({ nombre, plan, alImportar, alColumnas }: { nombre: string; plan: Plan; alImportar: () => void; alColumnas: () => void }) {
+function Ensayo({ nombre, plan, fechas, alImportar, alColumnas }: {
+  nombre: string;
+  plan: Plan;
+  /** el orden en que se leyeron las fechas escritas, si las hubo */
+  fechas: OrdenDeFechas | null;
+  alImportar: () => void;
+  alColumnas: () => void;
+}) {
   const suma = plan.nuevas.length + plan.existentes.length + plan.repetidas.length + plan.errores.length;
   return (
     <section className="imp-paso" aria-labelledby="imp-ensayo-titulo">
@@ -289,6 +364,7 @@ function Ensayo({ nombre, plan, alImportar, alColumnas }: { nombre: string; plan
         renglones con datos: {cuadra(plan) ? "cuadra." : "NO cuadra."}
         {plan.vacias > 0 && ` Los ${n(plan.vacias)} renglones vacíos no cuentan.`}
       </p>
+      {fechas && <p className="imp-nota">Las fechas escritas se leyeron como {NOMBRE_DEL_ORDEN[fechas]}.</p>}
       {plan.sinLlave > 0 && (
         <p className="imp-nota">
           {n(plan.sinLlave)} de los nuevos no traen teléfono ni CURP: no hay con qué saber si ya estaban. Si vuelves a importar este archivo,

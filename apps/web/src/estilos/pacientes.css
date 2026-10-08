@@ -406,3 +406,7 @@
 .agenda[data-telefono] .imp-paso {
   padding: var(--e4);
 }
+/* Cómo vienen las fechas: las dos opciones en un renglón y la explicación debajo */
+.imp-orden .campo-ayuda {
+  flex-basis: 100%;
+}

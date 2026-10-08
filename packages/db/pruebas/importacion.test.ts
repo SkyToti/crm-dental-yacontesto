@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { leerHoja } from "@crm/dominio/hojas";
-import { adivinarMapeo, bloques, cuadra, ensayar, type Candidato, type Coincidencia, type Plan } from "@crm/dominio/importar";
+import { adivinarMapeo, bloques, cuadra, ensayar, ordenDeLasFechas, type Candidato, type Coincidencia, type Plan } from "@crm/dominio/importar";
 import { archivoDeImportacion, comoCsv, comoXlsx } from "../semilla/importacion";
 import { EMPRESA_EJEMPLO, semilla } from "../semilla/semilla";
 import { baseNueva } from "./entorno";
@@ -45,6 +45,11 @@ describe("importar el archivo de ejemplo", () => {
       const mapeo = adivinarMapeo(hojaCsv.encabezados);
       expect(mapeo).toEqual({ nombres: 0, apellido_paterno: 1, apellido_materno: 2, telefono: 3, correo: 4, fecha_nacimiento: 5, curp: 6 });
       expect(adivinarMapeo(hojaXlsx.encabezados)).toEqual(mapeo);
+      // El orden de las fechas lo dice el archivo. El CSV: día/mes/año, porque hay días de más de 12; y trae 161 fechas
+      // con día y mes de 12 o menos, que se habrían volteado si el orden se adivinara mal. El .xlsx las trae como número
+      // de Excel, y sus 2 escritas no existen de ninguna forma: no hace falta preguntar.
+      expect(ordenDeLasFechas(hojaCsv, mapeo.fecha_nacimiento)).toMatchObject({ orden: "dia-mes", mezcladas: false, ambiguas: 161 });
+      expect(ordenDeLasFechas(hojaXlsx, mapeo.fecha_nacimiento)).toMatchObject({ orden: null, escritas: 2, ambiguas: 0 });
 
       const planCsv = await ensayar(hojaCsv, mapeo, HOY, buscar);
       const planXlsx = await ensayar(hojaXlsx, mapeo, HOY, buscar);

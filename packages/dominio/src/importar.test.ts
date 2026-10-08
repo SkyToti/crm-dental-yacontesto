@@ -8,6 +8,7 @@ import {
   ensayar,
   fechaDeCelda,
   faltaEnMapeo,
+  ordenDeLasFechas,
   prepararFilas,
   repetidasEnArchivo,
   type Coincidencia,
@@ -53,6 +54,73 @@ describe("las fechas, como vengan", () => {
   });
   it("lo que no es una fecha que existe, no", () => {
     for (const mala of ["31/02/1985", "03/15/1985", "ayer", "", null, 0]) expect(fechaDeCelda(mala, false), String(mala)).toBeNull();
+  });
+});
+
+describe("el orden de las fechas: día/mes (México) o mes/día (un sistema gringo)", () => {
+  const hojaCon = (fechas: Celda[]): Hoja => ({
+    encabezados: ["Paciente", "Nacimiento"],
+    fechas1904: false,
+    filas: fechas.map((f, i) => [`Paciente ${i} (ficticio)`, f]),
+  });
+
+  it("la misma fecha escrita se lee en el orden que se le diga; año-mes-día y el número de Excel no cambian", () => {
+    expect(fechaDeCelda("03/05/1985", false, "dia-mes")).toBe("1985-05-03");
+    expect(fechaDeCelda("03/05/1985", false, "mes-dia")).toBe("1985-03-05");
+    expect(fechaDeCelda("03/25/1980", false, "mes-dia")).toBe("1980-03-25");
+    expect(fechaDeCelda("25/03/1980", false, "mes-dia")).toBeNull();
+    expect(fechaDeCelda("1985-03-15", false, "mes-dia")).toBe("1985-03-15");
+    expect(fechaDeCelda(31121, false, "mes-dia")).toBe("1985-03-15");
+  });
+
+  it("los datos dicen el orden cuando alguna fecha solo cuadra de una forma", () => {
+    expect(ordenDeLasFechas(hojaCon(["03/05/1985", "25/03/1980", "01/02/1990"]), 1)).toEqual({
+      orden: "dia-mes",
+      mezcladas: false,
+      prueba: { n: 3, texto: "25/03/1980" },
+      contraria: null,
+      escritas: 3,
+      ambiguas: 2,
+    });
+    expect(ordenDeLasFechas(hojaCon(["03/05/1985", "03/25/1980"]), 1)).toMatchObject({ orden: "mes-dia", prueba: { n: 3, texto: "03/25/1980" } });
+  });
+
+  it("si ninguna lo dice (día y mes de 12 o menos), no adivina: hay que preguntar", () => {
+    expect(ordenDeLasFechas(hojaCon(["03/05/1985", "01/02/1990", "12/11/2001"]), 1)).toEqual({
+      orden: null,
+      mezcladas: false,
+      prueba: null,
+      contraria: null,
+      escritas: 3,
+      ambiguas: 3,
+    });
+  });
+
+  it("si vienen mezcladas, gana la mayoría y se sabe cuál es la que no cuadra", () => {
+    expect(ordenDeLasFechas(hojaCon(["25/03/1980", "30/01/1999", "03/25/1981", "31/02/1990"]), 1)).toEqual({
+      orden: "dia-mes",
+      mezcladas: true,
+      prueba: { n: 2, texto: "25/03/1980" },
+      contraria: { n: 4, texto: "03/25/1981" },
+      escritas: 4,
+      ambiguas: 0,
+    });
+  });
+
+  it("no hace falta preguntar si el orden no cambia ninguna fecha", () => {
+    // 05/05 se lee igual de las dos formas; 31/02 no existe de ninguna
+    expect(ordenDeLasFechas(hojaCon(["05/05/1985", "31/02/1990"]), 1)).toMatchObject({ orden: null, escritas: 2, ambiguas: 0 });
+    // año-mes-día, los números de Excel y lo que no es fecha no cuentan
+    expect(ordenDeLasFechas(hojaCon(["1985-03-15", 31121, null, "ayer"]), 1)).toMatchObject({ orden: null, escritas: 0, ambiguas: 0 });
+    expect(ordenDeLasFechas(hojaCon(["25/03/1980"]), undefined).escritas).toBe(0);
+  });
+
+  it("la importación usa el orden elegido: un archivo gringo entra con sus fechas bien", () => {
+    const { filas } = prepararFilas(hojaCon(["03/05/1985", "12/31/1990", "31/12/1990"]), { nombre_completo: 0, fecha_nacimiento: 1 }, HOY, {
+      ordenFechas: "mes-dia",
+    });
+    expect(filas.map((f) => f.datos?.fecha_nacimiento)).toEqual(["1985-03-05", "1990-12-31", null]);
+    expect(filas[2]?.avisos[0]).toMatch(/no cuadra como mes\/día\/año/);
   });
 });
 
@@ -186,7 +254,7 @@ describe("cuadra siempre", () => {
         ["Sin teléfono (ficticio)", null],
       ],
     };
-    await ensayar(hoja, { nombre_completo: 0, telefono: 1 }, HOY, async (c) => (tamanos.push(c.length), []), 500);
+    await ensayar(hoja, { nombre_completo: 0, telefono: 1 }, HOY, async (c) => (tamanos.push(c.length), []), { tamano: 500 });
     expect(tamanos).toEqual([500, 500, 201]);
     expect(bloques([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
   });

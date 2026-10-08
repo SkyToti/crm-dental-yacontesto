@@ -81,10 +81,30 @@ export const faltaEnMapeo = (m: Mapeo) =>
 const textoDeCelda = (c: Celda | undefined) => (c === null || c === undefined ? "" : String(c).trim());
 
 /**
- * La fecha de una celda, «AAAA-MM-DD», o null: el número de días de Excel (desde 1900, con su 29 de febrero de 1900
- * que no existió, o desde 1904), o el texto día/mes/año (con año de dos dígitos) o año-mes-día.
+ * En qué orden vienen las fechas escritas con diagonal, guion o punto: día/mes/año (México) o mes/día/año (un sistema
+ * configurado a la gringa). «03/05/1985» es el 3 de mayo en uno y el 5 de marzo en el otro, y nada en la fecha lo
+ * dice: lo dice la columna entera (ordenDeLasFechas) o lo elige quien importa.
  */
-export function fechaDeCelda(c: Celda | undefined, fechas1904: boolean): string | null {
+export type OrdenDeFechas = "dia-mes" | "mes-dia";
+export const NOMBRE_DEL_ORDEN: Record<OrdenDeFechas, string> = { "dia-mes": "día/mes/año", "mes-dia": "mes/día/año" };
+
+const ESCRITA = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/;
+
+/** «AAAA-MM-DD» de una fecha escrita, leída en ese orden, si es un día que existe */
+function leerEscrita(m: RegExpMatchArray, orden: OrdenDeFechas): string | null {
+  const [dia, mes] = orden === "dia-mes" ? [m[1]!, m[2]!] : [m[2]!, m[1]!];
+  let anio = Number(m[3]);
+  // Dos dígitos: de este siglo si no pasan del año en curso; si no, del pasado (un «85» es 1985)
+  if (m[3]!.length === 2) anio += anio <= new Date().getUTCFullYear() % 100 ? 2000 : 1900;
+  const iso = `${anio}-${mes.padStart(2, "0")}-${dia.padStart(2, "0")}`;
+  return fechaValida(iso) ? iso : null;
+}
+
+/**
+ * La fecha de una celda, «AAAA-MM-DD», o null: el número de días de Excel (desde 1900, con su 29 de febrero de 1900
+ * que no existió, o desde 1904), año-mes-día, o la fecha escrita en el orden que se diga (con año de dos dígitos).
+ */
+export function fechaDeCelda(c: Celda | undefined, fechas1904: boolean, orden: OrdenDeFechas = "dia-mes"): string | null {
   if (typeof c === "number") {
     if (!Number.isFinite(c) || c < 1 || (!fechas1904 && Math.floor(c) === 60)) return null;
     const dias = Math.floor(c);
@@ -92,16 +112,61 @@ export function fechaDeCelda(c: Celda | undefined, fechas1904: boolean): string 
     return new Date(origen + dias * 86_400_000).toISOString().slice(0, 10);
   }
   const t = textoDeCelda(c);
-  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?$/);
-  let iso = m ? `${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}` : null;
-  m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
-  if (m) {
-    let anio = Number(m[3]);
-    // Dos dígitos: de este siglo si no pasan del año en curso; si no, del pasado (un «85» es 1985)
-    if (m[3]!.length === 2) anio += anio <= new Date().getUTCFullYear() % 100 ? 2000 : 1900;
-    iso = `${anio}-${m[2]!.padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
+  const ymd = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?$/);
+  if (ymd) {
+    const iso = `${ymd[1]}-${ymd[2]!.padStart(2, "0")}-${ymd[3]!.padStart(2, "0")}`;
+    return fechaValida(iso) ? iso : null;
   }
-  return iso && fechaValida(iso) ? iso : null;
+  const escrita = t.match(ESCRITA);
+  return escrita ? leerEscrita(escrita, orden) : null;
+}
+
+export interface LecturaDeFechas {
+  /** el orden que dicen los datos, o null si ninguna fecha lo dice */
+  orden: OrdenDeFechas | null;
+  /** hay fechas que solo cuadran día/mes y otras que solo cuadran mes/día: gana la mayoría */
+  mezcladas: boolean;
+  /** el primer renglón que dice el orden ganador, para enseñarlo */
+  prueba: { n: number; texto: string } | null;
+  /** si vienen mezcladas, el primero que solo cuadra en el otro orden (ese quedará vacío, con aviso) */
+  contraria: { n: number; texto: string } | null;
+  /** cuántas fechas vienen escritas con diagonal, guion o punto (las únicas en las que el orden importa) */
+  escritas: number;
+  /** cuántas de ellas cambian según el orden (cuadran de las dos formas y no son el mismo día): si hay y el orden no
+   *  se sabe, hay que preguntar */
+  ambiguas: number;
+}
+
+/**
+ * El orden de las fechas de una columna, según sus propios datos: una fecha que solo cuadra de una forma («25/03/1980»
+ * solo puede ser día/mes) lo dice. Si ninguna lo dice, no se adivina: orden null, y la pantalla le pregunta a quien
+ * importa. Así un archivo de un sistema gringo no entra con las fechas volteadas sin que nadie lo note.
+ */
+export function ordenDeLasFechas(hoja: Hoja, columna: number | undefined): LecturaDeFechas {
+  const lectura: LecturaDeFechas = { orden: null, mezcladas: false, prueba: null, contraria: null, escritas: 0, ambiguas: 0 };
+  if (columna === undefined) return lectura;
+  const votos: Record<OrdenDeFechas, number> = { "dia-mes": 0, "mes-dia": 0 };
+  const primera: Partial<Record<OrdenDeFechas, { n: number; texto: string }>> = {};
+  hoja.filas.forEach((renglon, i) => {
+    const texto = textoDeCelda(renglon[columna]);
+    const m = texto.match(ESCRITA);
+    if (!m) return;
+    lectura.escritas++;
+    const comoDiaMes = leerEscrita(m, "dia-mes");
+    const comoMesDia = leerEscrita(m, "mes-dia");
+    if (comoDiaMes && comoMesDia) {
+      if (comoDiaMes !== comoMesDia) lectura.ambiguas++;
+      return;
+    }
+    if (!comoDiaMes && !comoMesDia) return; // no existe de ninguna forma: no dice nada
+    const orden: OrdenDeFechas = comoDiaMes ? "dia-mes" : "mes-dia";
+    votos[orden]++;
+    primera[orden] ??= { n: i + 2, texto };
+  });
+  if (votos["dia-mes"] + votos["mes-dia"] === 0) return lectura;
+  const orden: OrdenDeFechas = votos["mes-dia"] > votos["dia-mes"] ? "mes-dia" : "dia-mes";
+  const otro: OrdenDeFechas = orden === "dia-mes" ? "mes-dia" : "dia-mes";
+  return { ...lectura, orden, mezcladas: votos[otro] > 0, prueba: primera[orden]!, contraria: primera[otro] ?? null };
 }
 
 /** De varios teléfonos en una celda («777 111 2222 / 777 333 4444»), el primero que sirve; sin las letras («tel.») */
@@ -124,8 +189,17 @@ export interface FilaImportada {
   avisos: string[];
 }
 
-/** Cada renglón con algo, ya limpio con las reglas del alta; los vacíos solo se cuentan */
-export function prepararFilas(hoja: Hoja, mapeo: Mapeo, hoy: string): { filas: FilaImportada[]; vacias: number } {
+/**
+ * Cada renglón con algo, ya limpio con las reglas del alta; los vacíos solo se cuentan. Las fechas escritas se leen en
+ * el orden que se diga (por omisión, día/mes/año, el de México).
+ */
+export function prepararFilas(
+  hoja: Hoja,
+  mapeo: Mapeo,
+  hoy: string,
+  opciones: { ordenFechas?: OrdenDeFechas } = {},
+): { filas: FilaImportada[]; vacias: number } {
+  const orden = opciones.ordenFechas ?? "dia-mes";
   const esquema = esquemaPaciente(hoy);
   const campos = esquema.shape;
   const filas: FilaImportada[] = [];
@@ -155,9 +229,9 @@ export function prepararFilas(hoja: Hoja, mapeo: Mapeo, hoy: string): { filas: F
     if (!correo.success) avisos.push(`Correo «${texto("correo")}»: no es un correo válido; se dejó vacío.`);
 
     const fechaEscrita = texto("fecha_nacimiento");
-    const iso = fechaDeCelda(celda("fecha_nacimiento"), hoja.fechas1904);
+    const iso = fechaDeCelda(celda("fecha_nacimiento"), hoja.fechas1904, orden);
     const fecha = iso ? campos.fecha_nacimiento.safeParse(iso) : null;
-    if (fechaEscrita && !iso) avisos.push(`Fecha «${fechaEscrita}»: no se entiende (usa día/mes/año); se dejó vacía.`);
+    if (fechaEscrita && !iso) avisos.push(`Fecha «${fechaEscrita}»: no cuadra como ${NOMBRE_DEL_ORDEN[orden]}; se dejó vacía.`);
     else if (fecha && !fecha.success) avisos.push(`Fecha «${fechaEscrita}»: ${fecha.error.issues[0]?.message ?? "no sirve"} Se dejó vacía.`);
 
     const curp = campos.curp.safeParse(texto("curp"));
@@ -281,9 +355,10 @@ export async function ensayar(
   mapeo: Mapeo,
   hoy: string,
   buscarDuplicados: (candidatos: Candidato[]) => Promise<Coincidencia[]>,
-  tamano = 500,
+  opciones: { tamano?: number; ordenFechas?: OrdenDeFechas } = {},
 ): Promise<Plan> {
-  const preparadas = prepararFilas(hoja, mapeo, hoy);
+  const tamano = opciones.tamano ?? 500;
+  const preparadas = prepararFilas(hoja, mapeo, hoy, { ...(opciones.ordenFechas && { ordenFechas: opciones.ordenFechas }) });
   const candidatos = repetidasEnArchivo(preparadas.filas)
     .unicas.filter((f) => f.datos!.telefono || f.datos!.curp)
     .map((f) => ({ n: f.n, nombre: f.datos!.nombre, telefono: f.datos!.telefono, curp: f.datos!.curp }));

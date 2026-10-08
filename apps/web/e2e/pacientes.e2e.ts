@@ -283,6 +283,14 @@ async function main() {
     const rutaCsv = fileURLToPath(new URL("../../../.pruebas/importacion.csv", import.meta.url));
     writeFileSync(rutaXlsx, await comoXlsx(archivo));
     writeFileSync(rutaCsv, comoCsv(archivo));
+    // Un sistema configurado a la gringa: las fechas vienen mes/día y ninguna lo dice (día y mes de 12 o menos)
+    const rutaAmbiguo = fileURLToPath(new URL("../../../.pruebas/fechas-ambiguas.csv", import.meta.url));
+    writeFileSync(
+      rutaAmbiguo,
+      ["Paciente,Celular,Nacimiento", "Prueba Fechas Uno (ficticia),000 800 0001,03/05/1985", "Prueba Fechas Dos (ficticia),000 800 0002,01/02/1990", ""].join(
+        String.fromCharCode(13, 10),
+      ),
+    );
     const pDuena = await (await navegador.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-MX", timezoneId: "America/Mexico_City" })).newPage();
     seguir(pDuena);
     pDuena.on("pageerror", (e) => erroresDeConsola.push(e.message));
@@ -306,6 +314,8 @@ async function main() {
       (await columna("Nombre(s)")) === "0" && (await columna("Teléfono")) === "3" && (await columna("Nombre completo")) === "",
       "adivina las columnas por su encabezado (Nombre(s) en la A, el teléfono en la D)",
     );
+    const ordenDeFechas = imp.getByRole("group", { name: "¿Cómo vienen las fechas de nacimiento?" });
+    exigir(!(await ordenDeFechas.isVisible()), "en el .xlsx las fechas vienen como número de Excel: no pregunta su orden");
     await captura(pDuena, "10-importar-columnas.png");
 
     const conteos = async () => {
@@ -342,6 +352,11 @@ async function main() {
     await imp.getByRole("button", { name: "Importar otro archivo" }).click();
     await imp.getByLabel("Elegir el archivo de pacientes").setInputFiles(rutaCsv);
     await imp.getByRole("heading", { name: "2. Las columnas de «importacion.csv»" }).waitFor();
+    exigir(
+      (await ordenDeFechas.getByRole("radio", { name: /^Día\/mes\/año/ }).isChecked()) &&
+        (await ordenDeFechas.getByText("solo puede ser día/mes/año", { exact: false }).isVisible()),
+      "en el CSV, el archivo dice solo que sus fechas van día/mes/año (y qué renglón lo dice)",
+    );
     await imp.getByRole("button", { name: "Hacer el ensayo, sin guardar" }).click();
     await imp.getByRole("heading", { name: /^3\. El ensayo/ }).waitFor();
     const otraVez = await conteos();
@@ -351,6 +366,35 @@ async function main() {
       JSON.stringify(otraVez),
     );
     exigir(await imp.getByText("no traen teléfono ni CURP", { exact: false }).isVisible(), "y el ensayo avisa por qué esos 2 entrarían otra vez");
+
+    // Un archivo con las fechas a la gringa y ninguna que lo diga: pregunta, y con «mes/día» lee bien. Desde el ensayo,
+    // otro archivo es «Cambiar las columnas» y luego «Elegir otro archivo».
+    await imp.getByRole("button", { name: "Cambiar las columnas" }).click();
+    await imp.getByRole("button", { name: "Elegir otro archivo" }).click();
+    await imp.getByLabel("Elegir el archivo de pacientes").setInputFiles(rutaAmbiguo);
+    await imp.getByRole("heading", { name: "2. Las columnas de «fechas-ambiguas.csv»" }).waitFor();
+    exigir(
+      (await ordenDeFechas.isVisible()) &&
+        !(await ordenDeFechas.getByRole("radio", { name: /^Día\/mes\/año/ }).isChecked()) &&
+        !(await ordenDeFechas.getByRole("radio", { name: /^Mes\/día\/año/ }).isChecked()) &&
+        (await ordenDeFechas.getByText("Ninguna fecha lo dice", { exact: false }).isVisible()),
+      "con fechas que no dicen su orden (03/05/1985), no adivina: pregunta, sin nada elegido",
+    );
+    await imp.getByRole("button", { name: "Hacer el ensayo, sin guardar" }).click();
+    await imp.getByText("Elige cómo vienen las fechas de nacimiento", { exact: false }).waitFor();
+    exigir(!(await imp.getByRole("heading", { name: /^3\. El ensayo/ }).isVisible()), "y sin elegir no deja hacer el ensayo");
+    await ordenDeFechas.getByRole("radio", { name: /^Mes\/día\/año/ }).check();
+    exigir(
+      await imp.getByText("Por ejemplo: 03/05/1985 → 5 mar 1985", { exact: false }).isVisible(),
+      "con «mes/día/año», el ejemplo enseña cómo se va a leer: 03/05/1985 → 5 de marzo",
+    );
+    await captura(pDuena, "13-importar-fechas.png");
+    await imp.getByRole("button", { name: "Hacer el ensayo, sin guardar" }).click();
+    await imp.getByRole("heading", { name: /^3\. El ensayo/ }).waitFor();
+    exigir(
+      (await conteos()).nuevas === 2 && (await imp.getByText("Las fechas escritas se leyeron como mes/día/año.").isVisible()),
+      "el ensayo dice en qué orden leyó las fechas (y no se importa: es solo la prueba)",
+    );
     await imp.getByRole("button", { name: "Regresar (Esc)" }).click();
 
     exigir(erroresDeConsola.length === 0, "sin errores de JavaScript en la página", erroresDeConsola.join(" | "));

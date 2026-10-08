@@ -54,6 +54,11 @@
   - El CSV, con coma, punto y coma o tabulador, en UTF-8 o en el ANSI (Windows-1252) que guarda Excel por omisión.
   - El `.xlsx`, con un lector propio de unas 200 líneas: el ZIP con el `DecompressionStream` del navegador y de Node, y la primera hoja por su relación.
   - Las fechas de Excel (días desde 1900, o desde 1904) se convierten cuando se sabe que la columna es una fecha.
+  - **Las fechas escritas con diagonal, guion o punto se leen en el orden que dice la columna entera** (8-oct, lo encontró Diego al preguntar cómo entiende cada Excel). «03/05/1985» es el 3 de mayo en México y el 5 de marzo en un sistema configurado a la gringa, y nada en la fecha lo dice.
+    - Si alguna fecha solo cuadra de una forma («25/03/1980» solo puede ser día/mes), ese es el orden, y la pantalla dice qué renglón lo dice.
+    - Si ninguna lo dice (día y mes de 12 o menos), no se adivina: la pantalla pregunta y no deja hacer el ensayo sin respuesta.
+    - Si vienen mezcladas, gana la mayoría, y las que no cuadran quedan vacías, con aviso.
+    - Año-mes-día y los números de Excel no cambian con el orden.
 - **Mapear:** las columnas se adivinan por su encabezado y se pueden cambiar.
 - **El ensayo.**
   - Cada renglón se limpia con las reglas del alta. Sin nombre no entra; un dato opcional que no sirve se descarta con aviso y el paciente sí entra.
