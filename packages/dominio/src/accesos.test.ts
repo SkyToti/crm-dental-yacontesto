@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import {
+  ALFABETO_TEMPORAL,
+  contrasenaTemporal,
+  esquemaAlta,
+  esquemaContrasena,
+  MINUTOS_SIN_USO,
+  restanteSinUso,
+} from "./accesos";
+
+const EMPRESA = "e1e00000-0000-4000-8000-000000000001";
+const CENTRO = "11111111-1111-4111-8111-111111111111";
+const NORTE = "22222222-2222-4222-8222-222222222222";
+const FICHA = "33333333-3333-4333-8333-333333333333";
+
+const alta = (cambios: Record<string, unknown> = {}) =>
+  esquemaAlta.safeParse({
+    empresa: EMPRESA,
+    correo: "recepcion.norte@ejemplo.test",
+    nombre: "Recepción Norte (ficticia)",
+    puesto: "recepcion",
+    sucursales: [NORTE],
+    ...cambios,
+  });
+
+describe("el alta de personal", () => {
+  it("acepta un alta completa, con el correo limpio y sin sucursales repetidas", () => {
+    const r = alta({ correo: "  Recepcion.Norte@Ejemplo.TEST ", nombre: "  Ana  ", sucursales: [NORTE, CENTRO, NORTE] });
+    expect(r.success).toBe(true);
+    expect(r.data).toMatchObject({ correo: "recepcion.norte@ejemplo.test", nombre: "Ana", sucursales: [NORTE, CENTRO] });
+  });
+
+  it("un doctor puede llevar su ficha", () => {
+    expect(alta({ puesto: "doctor", doctor: FICHA }).success).toBe(true);
+  });
+
+  it("desde la app solo se dan de alta doctores y recepción", () => {
+    expect(alta({ puesto: "dueno" }).success).toBe(false);
+    expect(alta({ puesto: "asistente" }).success).toBe(false);
+  });
+
+  it("rechaza lo que la base también rechazaría, con el mensaje en su campo", () => {
+    const sinSucursal = alta({ sucursales: [] });
+    expect(sinSucursal.error?.issues[0]).toMatchObject({ path: ["sucursales"], message: "Elige al menos una sucursal." });
+    const fichaSinDoctor = alta({ doctor: FICHA });
+    expect(fichaSinDoctor.error?.issues[0]).toMatchObject({ path: ["doctor"] });
+    expect(alta({ correo: "no-es-correo" }).error?.issues[0]?.path).toEqual(["correo"]);
+    expect(alta({ nombre: "   " }).error?.issues[0]?.path).toEqual(["nombre"]);
+    expect(alta({ empresa: "Clínica" }).success).toBe(false);
+  });
+});
+
+describe("la contraseña nueva", () => {
+  it("lleva al menos 10 caracteres", () => {
+    expect(esquemaContrasena.safeParse({ nueva: "123456789" }).success).toBe(false);
+    expect(esquemaContrasena.safeParse({ nueva: "1234567890" }).success).toBe(true);
+  });
+
+  it("y no pasa de 72 bytes, el límite de bcrypt (una ñ ocupa 2)", () => {
+    expect(esquemaContrasena.safeParse({ nueva: "ñ".repeat(36) }).success).toBe(true);
+    expect(esquemaContrasena.safeParse({ nueva: "ñ".repeat(37) }).success).toBe(false);
+  });
+});
+
+describe("la contraseña temporal", () => {
+  it("son 16 caracteres en cuatro grupos, sin los que se confunden al dictarla", () => {
+    for (let i = 0; i < 50; i++) {
+      const t = contrasenaTemporal();
+      expect(t).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/);
+      expect(t).not.toMatch(/[01ilo]/);
+    }
+    expect(ALFABETO_TEMPORAL).toHaveLength(31); // 16 × log2(31) ≈ 79 bits
+  });
+
+  it("descarta los bytes que cargarían la suerte hacia las primeras letras", () => {
+    // 248 = 31 × 8: un byte de 248 a 255 se tira; el siguiente decide
+    let llamada = 0;
+    const azar = (n: number) => {
+      llamada++;
+      return new Uint8Array(n).fill(llamada === 1 ? 250 : 0);
+    };
+    expect(contrasenaTemporal(azar)).toBe("aaaa-aaaa-aaaa-aaaa");
+    expect(llamada).toBe(2);
+  });
+});
+
+describe("el cierre por falta de uso", () => {
+  const minuto = 60_000;
+  it(`cierra a los ${MINUTOS_SIN_USO} minutos sin uso`, () => {
+    const t0 = Date.UTC(2026, 9, 7, 18, 0);
+    expect(restanteSinUso(t0, t0)).toBe(MINUTOS_SIN_USO * minuto);
+    expect(restanteSinUso(t0, t0 + 4.5 * minuto)).toBe(30_000);
+    expect(restanteSinUso(t0, t0 + MINUTOS_SIN_USO * minuto)).toBe(0);
+    expect(restanteSinUso(t0, t0 + 3 * 60 * minuto)).toBe(0); // la PC estuvo apagada
+  });
+
+  it("un reloj que se fue para atrás no regala tiempo, salvo el ajuste de unos segundos", () => {
+    const t0 = Date.UTC(2026, 9, 7, 18, 0);
+    expect(restanteSinUso(t0, t0 - 10 * minuto)).toBe(0);
+    expect(restanteSinUso(t0, t0 - 2_000)).toBe(MINUTOS_SIN_USO * minuto);
+  });
+});
