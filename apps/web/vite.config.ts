@@ -13,8 +13,8 @@ const RAIZ_DEL_REPO = fileURLToPath(new URL("../..", import.meta.url));
 const API = fileURLToPath(new URL("./api/", import.meta.url));
 
 /**
- * Las funciones de Vercel (api/*.ts) dentro del servidor de desarrollo, con el mismo código que irá a Vercel:
- * cada petición a /api/<nombre> se vuelve un Request web y la contesta el `fetch` de api/<nombre>.ts. Solo en
+ * Las funciones de Vercel (api/, con sus carpetas) dentro del servidor de desarrollo, con el mismo código que irá a
+ * Vercel: cada petición a /api/<nombre> se vuelve un Request web y la contesta el `fetch` de api/<nombre>.ts. Solo en
  * `vite dev` (nunca en el build ni en las pruebas): Vercel las compila aparte (subfase 1.7).
  */
 function funcionesDeVercel(): Plugin {
@@ -28,7 +28,9 @@ function funcionesDeVercel(): Plugin {
         if (variables[nombre] && !process.env[nombre]) process.env[nombre] = variables[nombre];
       }
       server.middlewares.use(async (req, res, next) => {
-        const nombre = req.url?.match(/^\/api\/([a-z-]+)\/?(?:\?|$)/)?.[1];
+        // También con carpetas, como Vercel: /api/asistente/v1/ocupados → api/asistente/v1/ocupados.ts (1.5). Sin puntos:
+        // ningún «..» sale de api/
+        const nombre = req.url?.match(/^\/api\/([a-z0-9-]+(?:\/[a-z0-9-]+)*)\/?(?:\?|$)/)?.[1];
         if (!nombre) return next();
         if (!existsSync(`${API}${nombre}.ts`)) {
           res.statusCode = 404;

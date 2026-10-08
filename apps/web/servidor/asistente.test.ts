@@ -1,0 +1,285 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { instanteLocal } from "@crm/dominio/tiempo";
+import { atenderAsistente, type Operacion } from "./asistente";
+import { asistenteFalso, CENTRO, IBARRA, LIMPIEZA, LLAVE, NORTE, PARTES, RUIZ, SILLON_1 } from "./asistenteFalso";
+import { olvidarTodas } from "./sesionAsistente";
+
+// El lunes 4 de enero de 2027 en Norte (Cuernavaca, UTC−6): Ruiz atiende de 9 a 13 e Ibarra de 11 a 18
+const LUNES = "2027-01-04";
+const t = (hora: string, fecha = LUNES) => instanteLocal(`${fecha}T${hora}:00`, "America/Mexico_City");
+const iso = (hora: string, fecha = LUNES) => t(hora, fecha).toISOString();
+const TELEFONO = "5217770000001"; // como lo manda WhatsApp
+const E164 = "+527770000001";
+
+let s: ReturnType<typeof asistenteFalso>;
+beforeEach(() => {
+  olvidarTodas();
+  s = asistenteFalso();
+});
+
+const pedir = (op: Operacion, cuerpo: unknown, llave: string | null = LLAVE, metodo = "POST") =>
+  atenderAsistente(
+    op,
+    new Request(`http://localhost/api/asistente/v1/${op}`, {
+      method: metodo,
+      headers: { "content-type": "application/json", ...(llave && { authorization: `Bearer ${llave}` }) },
+      ...(metodo === "POST" && { body: JSON.stringify(cuerpo) }),
+    }),
+    s.entorno,
+  );
+const pedirJson = async (op: Operacion, cuerpo: unknown) => {
+  const r = await pedir(op, cuerpo);
+  return { status: r.status, cuerpo: await r.json() };
+};
+const datos = () => s.estado.llamadas.filter((l) => l.ruta.startsWith("/rest/"));
+
+describe("la llave y la sesión del asistente", () => {
+  it("sin llave, con una que no tiene forma o con una que no abre ninguna cuenta: 401, y no toca los datos", async () => {
+    expect((await pedir("ocupados", { fecha: LUNES }, null)).status).toBe(401);
+    expect((await pedir("ocupados", { fecha: LUNES }, "esto-no-es-una-llave")).status).toBe(401);
+    const otra = LLAVE.replace(PARTES.contrasena, "d".repeat(43));
+    const r = await pedir("ocupados", { fecha: LUNES }, otra);
+    expect(r.status).toBe(401);
+    expect((await r.json()).error).toMatch(/no abre ninguna cuenta/);
+    expect(datos()).toEqual([]);
+  });
+
+  it("entra con la contraseña y el TOTP que trae la llave (aal2), y pide los datos con la llave publicable y su token", async () => {
+    const r = await pedir("ocupados", { fecha: LUNES });
+    expect(r.status).toBe(200);
+    expect(s.estado.entradas).toBe(1);
+    expect(s.estado.verificaciones).toBe(1);
+    expect(datos().length).toBeGreaterThan(0);
+    for (const l of datos()) {
+      expect(l.apikey).toBe("llave-publicable-falsa");
+      const claims = JSON.parse(Buffer.from(l.autorizacion!.split(" ")[1]!.split(".")[1]!, "base64url").toString());
+      expect(claims.aal).toBe("aal2");
+    }
+    // La puerta no tiene la llave secreta: ni en su entorno
+    expect(Object.keys(s.entorno)).toEqual(["url", "publicable", "fetch"]);
+  });
+
+  it("guarda la sesión: las siguientes peticiones ya no vuelven a entrar, ni dos que llegan a la vez", async () => {
+    await Promise.all([pedir("ocupados", { fecha: LUNES }), pedir("buscar", { telefono: TELEFONO })]);
+    await pedir("ocupados", { fecha: LUNES });
+    expect(s.estado.entradas).toBe(1);
+    expect(s.estado.verificaciones).toBe(1);
+  });
+
+  it("con la llave revocada (su cuenta apagada): 401, sin leer horarios, y no da nada por cerrado", async () => {
+    await pedir("ocupados", { fecha: LUNES });
+    s.estado.miembro.activo = false;
+    const r = await pedir("ocupados", { fecha: LUNES });
+    expect(r.status).toBe(401);
+    expect((await r.json()).error).toMatch(/revocada/);
+    expect(s.llamadasA("GET", "/rest/v1/horarios_doctor")).toHaveLength(1); // solo la de la primera petición
+    await pedir("ocupados", { fecha: LUNES });
+    expect(s.estado.entradas).toBe(2); // olvidó la sesión: vuelve a entrar, y la base vuelve a decir que no
+  });
+
+  it("si la base dice que el token guardado venció, vuelve a entrar una vez y contesta", async () => {
+    await pedir("ocupados", { fecha: LUNES });
+    s.estado.tokenVencido = true;
+    const r = await pedir("ocupados", { fecha: LUNES });
+    expect(r.status).toBe(200);
+    expect(s.estado.entradas).toBe(2);
+  });
+
+  it("la cuenta del asistente atiende una sola sucursal; con dos, 409", async () => {
+    s.estado.miembroSucursales.push({ sucursal_id: CENTRO });
+    expect((await pedir("ocupados", { fecha: LUNES })).status).toBe(409);
+  });
+
+  it("solo recibe POST, y los datos que no sirven son 400", async () => {
+    expect((await pedir("ocupados", undefined, LLAVE, "GET")).status).toBe(405);
+    expect((await pedir("ocupados", { fecha: "2027-02-30" })).status).toBe(400);
+    const crear = { telefono: TELEFONO, nombre: "Ana", servicio: "Limpieza", inicio: iso("10:00"), duracion_min: 45 };
+    expect((await pedir("crear", { ...crear, inicio: `${LUNES}T10:00:00` })).status).toBe(400);
+    expect((await pedir("crear", { ...crear, telefono: "whatsapp:+5217770000001" })).status).toBe(400);
+    expect((await pedir("crear", { ...crear, duracion_min: 0 })).status).toBe(400);
+    expect(s.llamadasA("POST", "/rest/v1/rpc/agendar_cita")).toEqual([]);
+  });
+});
+
+describe("ocupados y siguiente día", () => {
+  it("lo abierto de la sucursal y lo libre de cada doctor, en instantes y sin nombres", async () => {
+    s.cita({ doctor_id: RUIZ, inicio: t("09:00"), fin: t("10:00") });
+    s.cita({ doctor_id: IBARRA, inicio: t("12:00"), fin: t("13:00"), estado: "cancelada" }); // cancelada: no ocupa
+    s.cita({ doctor_id: IBARRA, inicio: t("11:00"), fin: t("11:30"), sucursal_id: CENTRO }); // otra sucursal: no la ve
+    const { status, cuerpo } = await pedirJson("ocupados", { fecha: LUNES });
+    expect(status).toBe(200);
+    expect(cuerpo).toEqual({
+      fecha: LUNES,
+      zona: "America/Mexico_City",
+      abierto: [{ desde: iso("09:00"), hasta: iso("18:00") }],
+      doctores: [{ libres: [{ desde: iso("10:00"), hasta: iso("13:00") }] }, { libres: [{ desde: iso("11:00"), hasta: iso("18:00") }] }],
+    });
+    expect(JSON.stringify(cuerpo)).not.toMatch(/Ruiz|Ibarra|d0c00000/);
+    // Las citas se piden por inicio, nunca con && sobre el rango (CLAUDE.md, invariante 4e)
+    const [citas] = s.llamadasA("GET", "/rest/v1/citas");
+    expect(citas!.busqueda).toContain(`inicio=gte.${encodeURIComponent(new Date(t("00:00").getTime() - 12 * 3600_000).toISOString())}`);
+    expect(citas!.busqueda).not.toMatch(/[?&]rango=/);
+  });
+
+  it("un día que nadie atiende ahí: nada abierto", async () => {
+    const { cuerpo } = await pedirJson("ocupados", { fecha: "2027-01-05" });
+    expect(cuerpo).toMatchObject({ abierto: [], doctores: [] });
+  });
+
+  it("el siguiente día con horario, con los que se saltó", async () => {
+    const { cuerpo } = await pedirJson("siguiente-dia", { despues: LUNES });
+    expect(cuerpo).toMatchObject({
+      encontrado: true,
+      fecha: "2027-01-11",
+      saltados: ["2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"],
+      abierto: [{ desde: iso("09:00", "2027-01-11"), hasta: iso("18:00", "2027-01-11") }],
+    });
+    expect((await pedirJson("siguiente-dia", { despues: LUNES, dias: 3 })).cuerpo).toEqual({ encontrado: false, dias: 3 });
+  });
+
+  it("si la base no contesta, 502: nada se da por libre", async () => {
+    s.estado.falla = "horarios_doctor";
+    expect((await pedir("ocupados", { fecha: LUNES })).status).toBe(502);
+    s.estado.falla = "citas";
+    expect((await pedir("crear", { telefono: TELEFONO, nombre: "Ana", servicio: "Limpieza", inicio: iso("12:00"), duracion_min: 30 })).status).toBe(502);
+    expect(s.llamadasA("POST", "/rest/v1/rpc/agendar_cita")).toEqual([]);
+  });
+});
+
+describe("crear", () => {
+  const crear = (cambios: Record<string, unknown> = {}) =>
+    pedirJson("crear", { telefono: TELEFONO, nombre: "Ana Prueba (ficticia)", servicio: " limpieza ", inicio: iso("12:00"), duracion_min: 45, ...cambios });
+
+  it("da de alta el pre-registro con el teléfono en E.164 y agenda con el doctor libre que tiene menos citas, sin sillón", async () => {
+    s.cita({ doctor_id: IBARRA, inicio: t("15:00"), fin: t("16:00") });
+    const { cuerpo } = await crear();
+    expect(cuerpo).toEqual({
+      resultado: "listo",
+      cita: { id: expect.any(String), version: 1, inicio: iso("12:00"), fin: iso("12:45"), servicio: "Limpieza" },
+    });
+    expect(s.estado.pacientes).toEqual([{ id: expect.any(String), nombre: "Ana Prueba (ficticia)", telefono: E164, pre_registro: true }]);
+    const [agendar] = s.llamadasA("POST", "/rest/v1/rpc/agendar_cita");
+    expect(agendar!.cuerpo).toEqual({
+      p_sucursal: NORTE,
+      p_doctor: RUIZ,
+      p_sillon: null,
+      p_paciente: s.estado.pacientes[0]!.id,
+      p_servicio: LIMPIEZA,
+      p_inicio: iso("12:00"),
+      p_fin: iso("12:45"),
+    });
+  });
+
+  it("si el paciente ya existe con ese teléfono y ese nombre, no lo duplica", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    await crear({ nombre: "ana prueba (FICTICIA)" });
+    expect(s.estado.pacientes).toHaveLength(1);
+    expect(s.estado.citas[0]!.paciente_id).toBe(ana.id);
+  });
+
+  it("fuera del horario de todos: lo dice, sin dar de alta a nadie ni llamar a la agenda", async () => {
+    expect((await crear({ inicio: iso("08:00") })).cuerpo).toEqual({ resultado: "fuera_de_horario" });
+    expect((await crear({ inicio: iso("17:30") })).cuerpo).toEqual({ resultado: "fuera_de_horario" });
+    expect(s.estado.pacientes).toEqual([]);
+    expect(s.llamadasA("POST", "/rest/v1/rpc/agendar_cita")).toEqual([]);
+  });
+
+  it("con los doctores de esa hora ocupados: choque por el doctor, sin dar de alta a nadie", async () => {
+    s.cita({ doctor_id: RUIZ, inicio: t("12:00"), fin: t("13:00") });
+    s.cita({ doctor_id: IBARRA, inicio: t("11:30"), fin: t("12:30") });
+    expect((await crear()).cuerpo).toEqual({ resultado: "choque", por: "doctor" });
+    expect(s.estado.pacientes).toEqual([]);
+  });
+
+  it("si otra pantalla le gana el hueco al primer doctor, prueba con el siguiente (sin citas, van por nombre)", async () => {
+    s.estado.forzar.agendar_cita = [{ resultado: "choque", cita_id: null, version: null, choque_por: "doctor", choque_id: null }];
+    const { cuerpo } = await crear();
+    expect(cuerpo.resultado).toBe("listo");
+    expect(s.llamadasA("POST", "/rest/v1/rpc/agendar_cita").map((l) => (l.cuerpo as { p_doctor: string }).p_doctor)).toEqual([IBARRA, RUIZ]);
+  });
+
+  it("si el paciente ya tiene otra cita a esa hora, choque por el paciente: otro doctor no lo arregla", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    // en Centro y con otro doctor: el asistente de Norte no la ve, pero la base sí
+    s.cita({ doctor_id: "d0c00000-0000-4000-8000-000000000009", paciente_id: ana.id, inicio: t("12:30"), fin: t("13:00"), sucursal_id: CENTRO });
+    expect((await crear()).cuerpo).toEqual({ resultado: "choque", por: "paciente" });
+    expect(s.llamadasA("POST", "/rest/v1/rpc/agendar_cita")).toHaveLength(1);
+  });
+
+  it("un servicio que el catálogo no tiene: la cita entra sin él", async () => {
+    const { cuerpo } = await crear({ servicio: "Blanqueamiento" });
+    expect(cuerpo.cita.servicio).toBeNull();
+    expect((s.llamadasA("POST", "/rest/v1/rpc/agendar_cita")[0]!.cuerpo as { p_servicio: unknown }).p_servicio).toBeNull();
+  });
+});
+
+describe("buscar, mover y cancelar: solo las citas de ese teléfono", () => {
+  const preparar = () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    const hijo = s.paciente("Leo Prueba (ficticio)", E164); // la familia comparte el teléfono
+    const otro = s.paciente("Otra Persona (ficticia)", "+527770000099");
+    const suya = s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: t("10:00"), fin: t("10:45"), sillon_id: SILLON_1, servicio_id: LIMPIEZA });
+    const delHijo = s.cita({ doctor_id: IBARRA, paciente_id: hijo.id, inicio: t("15:00"), fin: t("15:30") });
+    const ajena = s.cita({ doctor_id: IBARRA, paciente_id: otro.id, inicio: t("16:00"), fin: t("16:30") });
+    return { suya, delHijo, ajena };
+  };
+
+  it("buscar trae las próximas citas del teléfono, de toda la familia y sin nombres", async () => {
+    const { suya, delHijo } = preparar();
+    const { cuerpo } = await pedirJson("buscar", { telefono: TELEFONO });
+    expect(cuerpo).toEqual({
+      citas: [
+        { id: suya.id, version: 1, inicio: iso("10:00"), fin: iso("10:45"), servicio: "Limpieza" },
+        { id: delHijo.id, version: 1, inicio: iso("15:00"), fin: iso("15:30"), servicio: null },
+      ],
+    });
+    expect((s.llamadasA("POST", "/rest/v1/rpc/citas_del_telefono")[0]!.cuerpo as { p_telefono: string }).p_telefono).toBe(E164);
+  });
+
+  it("mover: con el mismo doctor y el mismo sillón si siguen libres", async () => {
+    const { suya } = preparar();
+    const { cuerpo } = await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: iso("11:00"), duracion_min: 45 });
+    expect(cuerpo).toEqual({ resultado: "listo", cita: { id: suya.id, version: 2, inicio: iso("11:00"), fin: iso("11:45"), servicio: "Limpieza" } });
+    expect(s.estado.citas.find((c) => c.id === suya.id)).toMatchObject({ doctor_id: RUIZ, sillon_id: SILLON_1 });
+  });
+
+  it("mover: si el sillón ya está ocupado a esa hora, la cita va a «Sin sillón»", async () => {
+    const { suya } = preparar();
+    s.cita({ doctor_id: IBARRA, inicio: t("11:00"), fin: t("12:00"), sillon_id: SILLON_1 });
+    const { cuerpo } = await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: iso("11:00"), duracion_min: 45 });
+    expect(cuerpo.resultado).toBe("listo");
+    expect(s.estado.citas.find((c) => c.id === suya.id)).toMatchObject({ doctor_id: RUIZ, sillon_id: null });
+  });
+
+  it("mover a donde su doctor no atiende: con otro doctor; fuera del horario de todos, no", async () => {
+    const { suya } = preparar();
+    expect((await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: iso("14:00"), duracion_min: 45 })).cuerpo.resultado).toBe("listo");
+    expect(s.estado.citas.find((c) => c.id === suya.id)?.doctor_id).toBe(IBARRA);
+    expect((await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: iso("19:00"), duracion_min: 45 })).cuerpo).toEqual({
+      resultado: "fuera_de_horario",
+    });
+  });
+
+  it("con una versión vieja: «cambio», sin tocarla", async () => {
+    const { suya } = preparar();
+    expect((await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, version: 7, inicio: iso("11:00"), duracion_min: 45 })).cuerpo).toEqual({
+      resultado: "cambio",
+    });
+    expect(s.llamadasA("POST", "/rest/v1/rpc/mover_cita")).toEqual([]);
+  });
+
+  it("la cita de otro teléfono: 404, y no se mueve ni se cancela", async () => {
+    const { ajena } = preparar();
+    expect((await pedir("mover", { telefono: TELEFONO, cita: ajena.id, inicio: iso("11:00"), duracion_min: 30 })).status).toBe(404);
+    expect((await pedir("cancelar", { telefono: TELEFONO, cita: ajena.id })).status).toBe(404);
+    expect(s.estado.citas.find((c) => c.id === ajena.id)).toMatchObject({ estado: "agendada", version: 1 });
+  });
+
+  it("cancelar: listo; y si la base no lo deja (ya en el sillón), «no se puede»", async () => {
+    const { suya, delHijo } = preparar();
+    expect((await pedirJson("cancelar", { telefono: TELEFONO, cita: suya.id })).cuerpo).toEqual({ resultado: "listo" });
+    expect(s.estado.citas.find((c) => c.id === suya.id)?.estado).toBe("cancelada");
+    s.estado.forzar.cambiar_estado_cita = [{ status: 403, code: "42501", message: "no puedes cambiar el estado" }];
+    expect((await pedirJson("cancelar", { telefono: TELEFONO, cita: delHijo.id })).cuerpo).toEqual({ resultado: "no_se_puede" });
+  });
+});

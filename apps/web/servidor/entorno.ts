@@ -15,6 +15,20 @@ export interface Entorno {
   fetch?: typeof fetch;
 }
 
+/** Lo que necesita la puerta de la recepcionista de WhatsApp (1.5): sin la llave secreta, ni en el objeto. Entra con la llave
+ * publicable y el token del asistente, así que la base aplica su regla por fila (docs/decisiones/0009) */
+export type EntornoPublico = Pick<Entorno, "url" | "publicable" | "fetch">;
+
+export function entornoPublico(): EntornoPublico {
+  const url = process.env.SUPABASE_URL;
+  const publicable = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const faltan = Object.entries({ SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: publicable })
+    .filter(([, valor]) => !valor?.trim())
+    .map(([nombre]) => nombre);
+  if (faltan.length > 0) throw new Error(`Faltan variables de entorno: ${faltan.join(", ")}`);
+  return { url: url!, publicable: publicable! };
+}
+
 export function entornoDelProceso(): Entorno {
   const url = process.env.SUPABASE_URL;
   const publicable = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { base32, totp } from "./totp.ts";
+import { base32, totp } from "./totp";
 
 // Los vectores del RFC 6238 (apéndice B), con SHA-1: la clave es «12345678901234567890» en ASCII
 const CLAVE = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";

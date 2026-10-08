@@ -1,7 +1,8 @@
 /**
- * El código de la app del celular (TOTP, RFC 6238), para que la prueba de punta a punta escriba lo que una
- * persona leería en su Google Authenticator: HMAC-SHA1 sobre los pasos de 30 s desde 1970, 6 dígitos.
- * Sin dependencias: node:crypto. Lo comprueban los vectores del RFC (totp.test.ts).
+ * El código de la app del celular (TOTP, RFC 6238): HMAC-SHA1 sobre los pasos de 30 s desde 1970, 6 dígitos. Lo
+ * escriben la prueba de punta a punta (lo que una persona leería en su Google Authenticator) y, desde 1.5, la función
+ * de Vercel que entra como la recepcionista de WhatsApp. Solo en el servidor y en las pruebas: usa node:crypto, la app
+ * no lo importa. Lo comprueban los vectores del RFC (totp.test.ts).
  */
 import { createHmac } from "node:crypto";
 

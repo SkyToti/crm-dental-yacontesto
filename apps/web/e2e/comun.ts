@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import type { Locator, Page } from "playwright";
 import type { Database } from "@crm/db/tipos";
-import { pasoDe, totp } from "./totp.ts";
+import { pasoDe, totp } from "@crm/dominio/totp";
 
 // ── Las comprobaciones ───────────────────────────────────────────────────────────────────────────────
 

@@ -1,0 +1,316 @@
+/**
+ * Un Supabase falso para probar la puerta de la recepcionista de WhatsApp sin red (solo pruebas; subfase 1.5). Hace lo
+ * que la base real hace con el asistente, en chico:
+ * - Auth: entrar con contraseña (aal1) y pasar el segundo factor con el código del TOTP (aal2);
+ * - la API de datos con la regla por fila del asistente: sin aal2, nada; con su cuenta apagada (llave revocada), solo su
+ *   propio renglón de miembros y de sus sucursales;
+ * - las funciones: paciente_del_asistente, citas_del_telefono, agendar_cita, mover_cita y cambiar_estado_cita, con los
+ *   choques por doctor, sillón y paciente, y la versión.
+ * Anota cada llamada (con qué llave y qué token) para revisarla. Los datos son ficticios.
+ */
+import { armarLlave, correoDelAsistente, type PartesDeLlave } from "@crm/dominio/llave";
+import { normalizarNombre } from "@crm/dominio/pacientes";
+import { totp } from "@crm/dominio/totp";
+import type { EntornoPublico } from "./entorno";
+
+const URL_FALSA = "https://asistente-falso.supabase.test";
+export const EMPRESA = "e1e00000-0000-4000-8000-000000000001";
+export const NORTE = "22222222-2222-4222-8222-222222222222";
+export const CENTRO = "33333333-3333-4333-8333-333333333333";
+export const RUIZ = "d0c00000-0000-4000-8000-000000000001";
+export const IBARRA = "d0c00000-0000-4000-8000-000000000002";
+export const SILLON_1 = "5111e000-0000-4000-8000-000000000001";
+export const LIMPIEZA = "5e000000-0000-4000-8000-000000000001";
+export const ASISTENTE = "a5150000-0000-4000-8000-000000000001";
+
+export const PARTES: PartesDeLlave = {
+  id: "3f2a9b1c-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+  contrasena: "c".repeat(43),
+  totp: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+};
+export const LLAVE = armarLlave(PARTES);
+
+export interface Llamada {
+  metodo: string;
+  ruta: string;
+  busqueda: string;
+  apikey: string | null;
+  autorizacion: string | null;
+  cuerpo: unknown;
+}
+
+interface CitaFalsa {
+  id: string;
+  sucursal_id: string;
+  doctor_id: string;
+  sillon_id: string | null;
+  paciente_id: string;
+  servicio_id: string | null;
+  inicio: Date;
+  fin: Date;
+  estado: string;
+  version: number;
+}
+type Respuesta = { resultado: string; cita_id: string | null; version: number | null; choque_por: string | null; choque_id: string | null };
+
+const base64url = (texto: string) => Buffer.from(texto).toString("base64url");
+/** Un token con forma de JWT (la puerta no lo valida: lo valida la base); la firma no importa aquí */
+function token(claims: Record<string, unknown>): string {
+  const ahora = Math.floor(Date.now() / 1000);
+  const cuerpo = { aud: "authenticated", role: "authenticated", iat: ahora, exp: ahora + 3600, ...claims };
+  return `${base64url(JSON.stringify({ alg: "ES256", typ: "JWT" }))}.${base64url(JSON.stringify(cuerpo))}.firma-falsa`;
+}
+const leerToken = (autorizacion: string | null): Record<string, unknown> | null => {
+  const t = autorizacion?.match(/^Bearer (\S+)$/)?.[1];
+  const cuerpo = t?.split(".")[1];
+  if (!cuerpo) return null;
+  try {
+    return JSON.parse(Buffer.from(cuerpo, "base64url").toString());
+  } catch {
+    return null;
+  }
+};
+
+let siguienteId = 1;
+const nuevoId = () => `c17a0000-0000-4000-8000-${String(siguienteId++).padStart(12, "0")}`;
+const VIVAS = ["agendada", "en_sillon", "atendida"];
+const seEmpalman = (a: { inicio: Date; fin: Date }, b: { inicio: Date; fin: Date }) => a.inicio < b.fin && b.inicio < a.fin;
+
+export function asistenteFalso() {
+  const estado = {
+    usuario: ASISTENTE,
+    factor: "fac70000-0000-4000-8000-000000000001",
+    miembro: { empresa_id: EMPRESA, puesto: "asistente", activo: true },
+    miembroSucursales: [{ sucursal_id: NORTE }],
+    sucursales: [
+      { id: NORTE, zona_horaria: "America/Mexico_City" },
+      { id: CENTRO, zona_horaria: "America/Mexico_City" },
+    ],
+    horarios: [
+      { doctor_id: RUIZ, sucursal_id: NORTE, dia: 1, abre: "09:00:00", cierra: "13:00:00" },
+      { doctor_id: IBARRA, sucursal_id: NORTE, dia: 1, abre: "11:00:00", cierra: "18:00:00" },
+      { doctor_id: IBARRA, sucursal_id: CENTRO, dia: 2, abre: "09:00:00", cierra: "18:00:00" },
+    ],
+    doctores: [
+      { id: RUIZ, nombre: "Dra. Ruiz (ficticia)", activo: true },
+      { id: IBARRA, nombre: "Dr. Ibarra (ficticio)", activo: true },
+    ],
+    servicios: [{ id: LIMPIEZA, nombre: "Limpieza", activo: true }],
+    pacientes: [] as { id: string; nombre: string; telefono: string; pre_registro: boolean }[],
+    citas: [] as CitaFalsa[],
+    /** Cuántas veces entró con contraseña y cuántas pasó el segundo factor */
+    entradas: 0,
+    verificaciones: 0,
+    /** La próxima consulta de datos contesta «el token venció» (como PostgREST con un token que ya no sirve) */
+    tokenVencido: false,
+    /** Esa tabla contesta 500 (la base falló): la puerta no debe dar nada por libre */
+    falla: null as string | null,
+    /** Lo que contestará cada función, si debe fallar o si debe contestar otra cosa (una por llamada, en orden) */
+    forzar: {} as Record<string, ({ status: number; code: string; message: string } | Respuesta)[]>,
+    llamadas: [] as Llamada[],
+  };
+
+  const respuestaDeAuth = (aal: string) => ({
+    access_token: token({ sub: estado.usuario, aal, app_metadata: { provider: "email" } }),
+    token_type: "bearer",
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    refresh_token: `refresco-${aal}`,
+    user: {
+      id: estado.usuario,
+      aud: "authenticated",
+      email: correoDelAsistente(PARTES.id),
+      app_metadata: { provider: "email" },
+      user_metadata: {},
+      factors: [{ id: estado.factor, factor_type: "totp", status: "verified", friendly_name: "asistente" }],
+      created_at: "2026-10-08T00:00:00Z",
+    },
+  });
+
+  const filaDeCita = (c: CitaFalsa) => ({
+    id: c.id,
+    doctor_id: c.doctor_id,
+    sillon_id: c.sillon_id,
+    rango: `["${c.inicio.toISOString().replace("T", " ").replace(".000Z", "+00")}","${c.fin.toISOString().replace("T", " ").replace(".000Z", "+00")}")`,
+  });
+
+  /** Como la base: si choca, con qué; si no, null */
+  function choque(cita: Omit<CitaFalsa, "id" | "version" | "estado">, excepto?: string): Respuesta | null {
+    for (const lado of ["doctor", "sillon", "paciente"] as const) {
+      const otra = estado.citas.find(
+        (c) =>
+          c.id !== excepto &&
+          VIVAS.includes(c.estado) &&
+          seEmpalman(c, cita) &&
+          (lado === "doctor" ? c.doctor_id === cita.doctor_id : lado === "sillon" ? cita.sillon_id !== null && c.sillon_id === cita.sillon_id : c.paciente_id === cita.paciente_id),
+      );
+      if (otra) return { resultado: "choque", cita_id: null, version: null, choque_por: lado, choque_id: otra.id };
+    }
+    return null;
+  }
+
+  const fetchFalso: typeof fetch = async (entrada, init) => {
+    const req = new Request(entrada, init);
+    const u = new URL(req.url);
+    const texto = req.method === "GET" || req.method === "HEAD" ? "" : await req.text();
+    const cuerpo: Record<string, unknown> = texto ? JSON.parse(texto) : {};
+    const autorizacion = req.headers.get("authorization");
+    estado.llamadas.push({ metodo: req.method, ruta: u.pathname, busqueda: u.search, apikey: req.headers.get("apikey"), autorizacion, cuerpo });
+
+    // ── Auth ──
+    if (req.method === "POST" && u.pathname === "/auth/v1/token" && u.searchParams.get("grant_type") === "password") {
+      if (cuerpo.email !== correoDelAsistente(PARTES.id) || cuerpo.password !== PARTES.contrasena) {
+        return Response.json({ code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" }, { status: 400 });
+      }
+      estado.entradas++;
+      return Response.json(respuestaDeAuth("aal1"));
+    }
+    const factor = u.pathname.match(/^\/auth\/v1\/factors\/([^/]+)\/(challenge|verify)$/);
+    if (req.method === "POST" && factor) {
+      if (leerToken(autorizacion)?.sub !== estado.usuario || factor[1] !== estado.factor) {
+        return Response.json({ code: 404, error_code: "mfa_factor_not_found", msg: "Factor not found" }, { status: 404 });
+      }
+      if (factor[2] === "challenge") return Response.json({ id: "reto-1", type: "totp", expires_at: Math.floor(Date.now() / 1000) + 300 });
+      if (cuerpo.code !== totp(PARTES.totp)) {
+        return Response.json({ code: 422, error_code: "mfa_verification_failed", msg: "Invalid TOTP code entered" }, { status: 422 });
+      }
+      estado.verificaciones++;
+      return Response.json(respuestaDeAuth("aal2"));
+    }
+
+    // ── Los datos, con la regla por fila del asistente ──
+    if (u.pathname.startsWith("/rest/v1/")) {
+      if (estado.tokenVencido) {
+        estado.tokenVencido = false;
+        return Response.json({ code: "PGRST303", message: "JWT expired", details: null, hint: null }, { status: 401 });
+      }
+      const claims = leerToken(autorizacion);
+      const completa = claims?.aal === "aal2" && claims?.sub === estado.usuario;
+      const activo = completa && estado.miembro.activo;
+      const igual = (col: string) => u.searchParams.get(col)?.replace(/^eq\./, "");
+      const tabla = u.pathname.slice("/rest/v1/".length);
+
+      if (req.method === "GET" && tabla === estado.falla) {
+        return Response.json({ code: "XX000", message: "la base falló (prueba)", details: null, hint: null }, { status: 500 });
+      }
+      if (req.method === "GET") {
+        switch (tabla) {
+          case "miembros":
+            return Response.json(completa && igual("usuario_id") === estado.usuario ? [estado.miembro] : []);
+          case "miembro_sucursales":
+            return Response.json(completa && igual("usuario_id") === estado.usuario ? estado.miembroSucursales : []);
+          case "sucursales":
+            return Response.json(activo ? estado.sucursales : []);
+          case "horarios_doctor":
+            return Response.json(activo ? estado.horarios.filter((h) => h.sucursal_id === igual("sucursal_id")) : []);
+          case "doctores":
+            return Response.json(activo ? estado.doctores.filter((d) => d.activo).map(({ id, nombre }) => ({ id, nombre })) : []);
+          case "servicios":
+            return Response.json(activo ? estado.servicios.filter((s) => s.activo).map(({ id, nombre }) => ({ id, nombre })) : []);
+          case "citas": {
+            const mias = estado.miembroSucursales.map((m) => m.sucursal_id);
+            let citas = activo ? estado.citas.filter((c) => mias.includes(c.sucursal_id)) : [];
+            if (igual("id")) citas = citas.filter((c) => c.id === igual("id"));
+            if (igual("sucursal_id")) citas = citas.filter((c) => c.sucursal_id === igual("sucursal_id"));
+            const estados = u.searchParams.get("estado")?.match(/^in\.\((.*)\)$/)?.[1]?.split(",");
+            if (estados) citas = citas.filter((c) => estados.includes(c.estado));
+            for (const filtro of u.searchParams.getAll("inicio")) {
+              const [op, valor] = [filtro.slice(0, filtro.indexOf(".")), new Date(filtro.slice(filtro.indexOf(".") + 1))];
+              citas = citas.filter((c) => (op === "gte" ? c.inicio >= valor : c.inicio < valor));
+            }
+            return Response.json(citas.map(filaDeCita));
+          }
+        }
+      }
+
+      const funcion = tabla.match(/^rpc\/(\w+)$/)?.[1];
+      if (req.method === "POST" && funcion) {
+        const forzado = estado.forzar[funcion]?.shift();
+        if (forzado && "status" in forzado) {
+          return Response.json({ code: forzado.code, message: forzado.message, details: null, hint: null }, { status: forzado.status });
+        }
+        if (forzado) return Response.json([forzado]);
+        if (!activo) return Response.json({ code: "42501", message: "solo la recepcionista de WhatsApp", details: null, hint: null }, { status: 403 });
+        const delTelefono = (tel: unknown) => estado.pacientes.filter((p) => p.telefono === tel).map((p) => p.id);
+        switch (funcion) {
+          case "paciente_del_asistente": {
+            const nombre = String(cuerpo.p_nombre).replace(/\s+/g, " ").trim();
+            const ya = estado.pacientes.find((p) => p.telefono === cuerpo.p_telefono && normalizarNombre(p.nombre) === normalizarNombre(nombre));
+            if (ya) return Response.json(ya.id);
+            const nuevo = { id: nuevoId(), nombre, telefono: String(cuerpo.p_telefono), pre_registro: true };
+            estado.pacientes.push(nuevo);
+            return Response.json(nuevo.id);
+          }
+          case "citas_del_telefono": {
+            const pacientes = delTelefono(cuerpo.p_telefono);
+            const mias = estado.miembroSucursales.map((m) => m.sucursal_id);
+            return Response.json(
+              estado.citas
+                .filter((c) => pacientes.includes(c.paciente_id) && c.estado === "agendada" && c.inicio >= new Date() && mias.includes(c.sucursal_id))
+                .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
+                .map((c) => ({
+                  cita_id: c.id,
+                  version: c.version,
+                  inicio: c.inicio.toISOString().replace(".000Z", "+00:00"),
+                  fin: c.fin.toISOString().replace(".000Z", "+00:00"),
+                  servicio: estado.servicios.find((s) => s.id === c.servicio_id)?.nombre ?? null,
+                })),
+            );
+          }
+          case "agendar_cita": {
+            const nueva = {
+              sucursal_id: String(cuerpo.p_sucursal),
+              doctor_id: String(cuerpo.p_doctor),
+              sillon_id: (cuerpo.p_sillon as string | null) ?? null,
+              paciente_id: String(cuerpo.p_paciente),
+              servicio_id: (cuerpo.p_servicio as string | null) ?? null,
+              inicio: new Date(String(cuerpo.p_inicio)),
+              fin: new Date(String(cuerpo.p_fin)),
+            };
+            const c = choque(nueva);
+            if (c) return Response.json([c]);
+            const id = nuevoId();
+            estado.citas.push({ ...nueva, id, estado: "agendada", version: 1 });
+            return Response.json([{ resultado: "listo", cita_id: id, version: 1, choque_por: null, choque_id: null }]);
+          }
+          case "mover_cita": {
+            const actual = estado.citas.find((c) => c.id === cuerpo.p_cita);
+            if (!actual || actual.estado !== "agendada") return Response.json({ code: "42501", message: "no puedes mover esta cita", details: null, hint: null }, { status: 403 });
+            if (actual.version !== cuerpo.p_version) return Response.json([{ resultado: "cambio", cita_id: actual.id, version: actual.version, choque_por: null, choque_id: null }]);
+            const movida = { ...actual, doctor_id: String(cuerpo.p_doctor), sillon_id: (cuerpo.p_sillon as string | null) ?? null, inicio: new Date(String(cuerpo.p_inicio)), fin: new Date(String(cuerpo.p_fin)) };
+            const c = choque(movida, actual.id);
+            if (c) return Response.json([{ ...c, cita_id: actual.id, version: actual.version }]);
+            Object.assign(actual, movida, { version: actual.version + 1 });
+            return Response.json([{ resultado: "listo", cita_id: actual.id, version: actual.version, choque_por: null, choque_id: null }]);
+          }
+          case "cambiar_estado_cita": {
+            const actual = estado.citas.find((c) => c.id === cuerpo.p_cita);
+            if (!actual || actual.estado !== "agendada") return Response.json({ code: "42501", message: "no puedes cambiar el estado", details: null, hint: null }, { status: 403 });
+            if (actual.version !== cuerpo.p_version) return Response.json([{ resultado: "cambio", cita_id: actual.id, version: actual.version, choque_por: null, choque_id: null }]);
+            actual.estado = String(cuerpo.p_estado);
+            actual.version++;
+            return Response.json([{ resultado: "listo", cita_id: actual.id, version: actual.version, choque_por: null, choque_id: null }]);
+          }
+        }
+      }
+    }
+    return Response.json({ error: `ruta no simulada: ${req.method} ${u.pathname}` }, { status: 501 });
+  };
+
+  /** Una cita ya en la base (como la agendaría recepción): para armar cada prueba */
+  function cita(c: Partial<CitaFalsa> & Pick<CitaFalsa, "doctor_id" | "inicio" | "fin">): CitaFalsa {
+    const completa: CitaFalsa = { id: nuevoId(), sucursal_id: NORTE, sillon_id: null, paciente_id: nuevoId(), servicio_id: null, estado: "agendada", version: 1, ...c };
+    estado.citas.push(completa);
+    return completa;
+  }
+  /** Un paciente ya dado de alta, con su teléfono en E.164 */
+  function paciente(nombre: string, telefono: string) {
+    const p = { id: nuevoId(), nombre, telefono, pre_registro: false };
+    estado.pacientes.push(p);
+    return p;
+  }
+
+  const entorno: EntornoPublico = { url: URL_FALSA, publicable: "llave-publicable-falsa", fetch: fetchFalso };
+  const llamadasA = (metodo: string, ruta: string) => estado.llamadas.filter((l) => l.metodo === metodo && l.ruta === ruta);
+  return { entorno, estado, cita, paciente, llamadasA };
+}

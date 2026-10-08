@@ -1,0 +1,227 @@
+import { describe, expect, it } from "vitest";
+import { enHorario, type Horario } from "./agenda";
+import {
+  ESQUEMAS_DEL_ASISTENTE,
+  OPERACIONES_DEL_ASISTENTE,
+  aInstante,
+  candidatos,
+  diaDelAsistente,
+  juntar,
+  restar,
+  siguienteDiaConHorario,
+  telefonoDeWhatsapp,
+  tramoEnElDia,
+  type CitaOcupada,
+} from "./asistente";
+import { instanteLocal } from "./tiempo";
+
+const ZONA = "America/Mexico_City";
+const NORTE = "norte";
+const OTRA = "otra";
+// El lunes 26 de octubre de 2026 (día ISO 1), en Cuernavaca
+const LUNES = "2026-10-26";
+const t = (hora: string, fecha = LUNES) => instanteLocal(`${fecha}T${hora}:00`, ZONA);
+const min = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
+
+// Ruiz, de 9 a 13 y de 15 a 19; Ibarra, de 11 a 18; Solís atiende en otra sucursal; Vidal no atiende los lunes
+const HORARIOS: Horario[] = [
+  { doctor: "ruiz", sucursal: NORTE, dia: 1, abre: "09:00:00", cierra: "13:00:00" },
+  { doctor: "ruiz", sucursal: NORTE, dia: 1, abre: "15:00:00", cierra: "19:00:00" },
+  { doctor: "ibarra", sucursal: NORTE, dia: 1, abre: "11:00:00", cierra: "18:00:00" },
+  { doctor: "solis", sucursal: OTRA, dia: 1, abre: "08:00:00", cierra: "20:00:00" },
+  { doctor: "vidal", sucursal: NORTE, dia: 2, abre: "09:00:00", cierra: "14:00:00" },
+];
+const DOCTORES = [
+  { id: "ruiz", nombre: "Dra. Ruiz" },
+  { id: "ibarra", nombre: "Dr. Ibarra" },
+  { id: "solis", nombre: "Dr. Solís" },
+  { id: "vidal", nombre: "Dra. Vidal" },
+];
+const cita = (id: string, doctor: string, desde: string, hasta: string, fecha = LUNES): CitaOcupada => ({
+  id,
+  doctor,
+  inicio: t(desde, fecha),
+  fin: t(hasta, fecha),
+});
+
+describe("los tramos del día", () => {
+  it("juntar une lo encimado y lo pegado, y ordena", () => {
+    expect(juntar([{ desde: 600, hasta: 660 }, { desde: 540, hasta: 600 }, { desde: 650, hasta: 700 }, { desde: 800, hasta: 800 }])).toEqual([
+      { desde: 540, hasta: 700 },
+    ]);
+  });
+
+  it("restar quita lo ocupado, también lo que se sale por las orillas", () => {
+    expect(restar([{ desde: 540, hasta: 780 }], [{ desde: 500, hasta: 560 }, { desde: 600, hasta: 630 }, { desde: 770, hasta: 900 }])).toEqual([
+      { desde: 560, hasta: 600 },
+      { desde: 630, hasta: 770 },
+    ]);
+    expect(restar([{ desde: 540, hasta: 600 }], [{ desde: 540, hasta: 600 }])).toEqual([]);
+  });
+
+  it("una cita se mide en minutos del día de la sucursal; lo que cruza la medianoche se corta", () => {
+    expect(tramoEnElDia(t("10:00"), t("10:45"), LUNES, ZONA)).toEqual({ desde: 600, hasta: 645 });
+    expect(tramoEnElDia(t("23:30", "2026-10-25"), t("00:30"), LUNES, ZONA)).toEqual({ desde: 0, hasta: 30 });
+    expect(tramoEnElDia(t("23:30"), t("00:30", "2026-10-27"), LUNES, ZONA)).toEqual({ desde: 1410, hasta: 1440 });
+    expect(tramoEnElDia(t("10:00", "2026-10-27"), t("11:00", "2026-10-27"), LUNES, ZONA)).toBeNull();
+  });
+
+  it("un minuto del día regresa al instante de la sucursal, y 1440 es la medianoche siguiente", () => {
+    expect(aInstante(LUNES, 600, ZONA).toISOString()).toBe("2026-10-26T16:00:00.000Z");
+    expect(aInstante(LUNES, 1440, ZONA).toISOString()).toBe("2026-10-27T06:00:00.000Z");
+  });
+});
+
+describe("el día que ve el asistente", () => {
+  const dia = (citas: CitaOcupada[] = [], doctores = ["ruiz", "ibarra", "solis", "vidal"]) =>
+    diaDelAsistente({ fecha: LUNES, zona: ZONA, sucursal: NORTE, horarios: HORARIOS, doctores, citas });
+
+  it("lo abierto es la unión de los horarios de los doctores activos de esa sucursal ese día", () => {
+    expect(dia().abierto).toEqual([{ desde: min("09:00"), hasta: min("19:00") }]);
+    expect(dia([], ["ruiz"]).abierto).toEqual([
+      { desde: min("09:00"), hasta: min("13:00") },
+      { desde: min("15:00"), hasta: min("19:00") },
+    ]);
+    expect(dia([], ["solis", "vidal"]).abierto).toEqual([]);
+  });
+
+  it("cada doctor con horario ese día trae lo suyo libre, sin sus citas, y cuántas citas tiene", () => {
+    const d = dia([cita("a", "ruiz", "09:00", "10:00"), cita("b", "ibarra", "11:00", "12:00"), cita("c", "solis", "10:00", "11:00")]);
+    expect(d.doctores).toEqual([
+      {
+        doctor: "ruiz",
+        citas: 1,
+        libres: [
+          { desde: min("10:00"), hasta: min("13:00") },
+          { desde: min("15:00"), hasta: min("19:00") },
+        ],
+      },
+      { doctor: "ibarra", citas: 1, libres: [{ desde: min("12:00"), hasta: min("18:00") }] },
+    ]);
+  });
+
+  it("juntar a todos daría horas que no le sirven a nadie: por eso va lo de cada doctor", () => {
+    // Ruiz libre de 9 a 10 (luego ocupada); Ibarra ocupado hasta las 11:30. Juntos se ve libre de 9 a 10 y de 11:30
+    // en adelante, pero una cita de 90 min a las 9:00 no cabe con ninguno.
+    const d = dia([cita("a", "ruiz", "10:00", "13:00"), cita("b", "ibarra", "11:00", "11:30")]);
+    const ruiz = d.doctores.find((x) => x.doctor === "ruiz")!.libres;
+    const ibarra = d.doctores.find((x) => x.doctor === "ibarra")!.libres;
+    expect(ruiz[0]).toEqual({ desde: min("09:00"), hasta: min("10:00") });
+    expect(ibarra[0]).toEqual({ desde: min("11:30"), hasta: min("18:00") });
+    expect([...ruiz, ...ibarra].some((l) => l.desde <= min("09:00") && l.hasta >= min("10:30"))).toBe(false);
+  });
+
+  it("las citas de otro día no cuentan", () => {
+    const d = dia([cita("a", "ruiz", "09:00", "10:00", "2026-10-27")]);
+    expect(d.doctores.find((x) => x.doctor === "ruiz")).toMatchObject({ citas: 0, libres: [{ desde: 540, hasta: 780 }, { desde: 900, hasta: 1140 }] });
+  });
+
+  it("en otra zona, las horas son las de esa sucursal (Tijuana, el día que cambia de horario)", () => {
+    const zona = "America/Tijuana";
+    // El domingo 1 de noviembre de 2026 Tijuana regresa a UTC−8 a las 2:00
+    const domingo = "2026-11-01";
+    const horarios: Horario[] = [{ doctor: "ruiz", sucursal: NORTE, dia: 7, abre: "09:00:00", cierra: "13:00:00" }];
+    const c: CitaOcupada = { id: "a", doctor: "ruiz", inicio: instanteLocal(`${domingo}T10:00:00`, zona), fin: instanteLocal(`${domingo}T10:30:00`, zona) };
+    const d = diaDelAsistente({ fecha: domingo, zona, sucursal: NORTE, horarios, doctores: ["ruiz"], citas: [c] });
+    expect(d.doctores[0]!.libres).toEqual([{ desde: 540, hasta: 600 }, { desde: 630, hasta: 780 }]);
+    expect(aInstante(domingo, 600, zona).toISOString()).toBe("2026-11-01T18:00:00.000Z");
+  });
+});
+
+describe("a quién le toca una cita nueva", () => {
+  const elegir = (desde: string, hasta: string, citas: CitaOcupada[] = [], extra: { excepto?: string; preferido?: string } = {}) =>
+    candidatos({ inicio: t(desde), fin: t(hasta), zona: ZONA, sucursal: NORTE, horarios: HORARIOS, doctores: DOCTORES, citas, ...extra });
+
+  it("solo a quien atiende ahí la cita completa; si nadie, no hay horario", () => {
+    expect(elegir("09:00", "09:30")).toEqual({ conHorario: true, libres: ["ruiz"] });
+    expect(elegir("12:30", "13:00")).toEqual({ conHorario: true, libres: ["ibarra", "ruiz"] });
+    expect(elegir("12:30", "13:30")).toEqual({ conHorario: true, libres: ["ibarra"] });
+    expect(elegir("13:30", "14:00")).toEqual({ conHorario: true, libres: ["ibarra"] });
+    expect(elegir("08:00", "08:30")).toEqual({ conHorario: false, libres: [] });
+    expect(elegir("18:30", "19:00")).toEqual({ conHorario: true, libres: ["ruiz"] });
+    expect(elegir("18:45", "19:15")).toEqual({ conHorario: false, libres: [] });
+  });
+
+  it("es la misma regla que privado.en_horario (enHorario de la agenda)", () => {
+    for (let m = 7 * 60; m <= 20 * 60; m += 15) {
+      for (const largo of [30, 45, 90]) {
+        const inicio = aInstante(LUNES, m, ZONA);
+        const fin = aInstante(LUNES, m + largo, ZONA);
+        const r = candidatos({ inicio, fin, zona: ZONA, sucursal: NORTE, horarios: HORARIOS, doctores: DOCTORES, citas: [] });
+        const esperado = DOCTORES.filter((d) => enHorario(HORARIOS, d.id, NORTE, inicio, fin, ZONA)).map((d) => d.id).sort();
+        expect([...r.libres].sort(), `${m} + ${largo}`).toEqual(esperado);
+      }
+    }
+  });
+
+  it("con un doctor ocupado, le toca al otro; con los dos ocupados, hay horario pero nadie libre", () => {
+    expect(elegir("12:00", "12:30", [cita("a", "ibarra", "12:00", "12:30")]).libres).toEqual(["ruiz"]);
+    expect(elegir("12:00", "12:30", [cita("a", "ibarra", "11:45", "12:15"), cita("b", "ruiz", "12:15", "12:45")])).toEqual({
+      conHorario: true,
+      libres: [],
+    });
+    expect(elegir("12:00", "12:30", [cita("a", "ibarra", "11:00", "12:00"), cita("b", "ruiz", "12:30", "13:00")]).libres).toEqual([
+      "ibarra",
+      "ruiz",
+    ]);
+  });
+
+  it("entre los libres, primero el que tiene menos citas ese día, luego por nombre", () => {
+    expect(elegir("12:00", "12:30", [cita("a", "ibarra", "15:00", "16:00")]).libres).toEqual(["ruiz", "ibarra"]);
+    expect(elegir("12:00", "12:30", [cita("a", "ruiz", "15:00", "16:00")]).libres).toEqual(["ibarra", "ruiz"]);
+  });
+
+  it("al mover, la cita que se mueve no cuenta, y su doctor va primero si está libre", () => {
+    const actual = cita("mia", "ruiz", "12:00", "12:30");
+    expect(elegir("12:15", "12:45", [actual], { excepto: "mia", preferido: "ruiz" }).libres).toEqual(["ruiz", "ibarra"]);
+    expect(elegir("12:15", "12:45", [actual], { preferido: "ruiz" }).libres).toEqual(["ibarra"]);
+    expect(elegir("16:00", "16:30", [actual], { excepto: "mia", preferido: "ruiz" }).libres).toEqual(["ruiz", "ibarra"]);
+  });
+});
+
+describe("el siguiente día con horario", () => {
+  it("salta los días en que nadie atiende ahí y dice cuáles", () => {
+    // Norte: Ruiz e Ibarra los lunes; Vidal los martes. Del martes 27 al domingo 1 solo atiende Vidal el martes 3.
+    const r = siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, doctores: ["ruiz", "ibarra", "vidal"] });
+    expect(r).toEqual({ fecha: "2026-10-27", saltados: [] });
+    const sinVidal = siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, doctores: ["ruiz", "ibarra"] });
+    expect(sinVidal).toEqual({
+      fecha: "2026-11-02",
+      saltados: ["2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"],
+    });
+  });
+
+  it("si en esos días nadie atiende, no inventa uno", () => {
+    expect(siguienteDiaConHorario({ despues: LUNES, dias: 5, sucursal: NORTE, horarios: HORARIOS, doctores: ["ruiz"] })).toBeNull();
+    expect(siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, doctores: [] })).toBeNull();
+  });
+});
+
+describe("lo que llega a la puerta", () => {
+  it("el teléfono de WhatsApp queda en E.164: los de México sin el 1 de antes, los de otro país con su código", () => {
+    expect(telefonoDeWhatsapp("5217771234567")).toBe("+527771234567");
+    expect(telefonoDeWhatsapp("+5217771234567")).toBe("+527771234567");
+    expect(telefonoDeWhatsapp("527771234567")).toBe("+527771234567");
+    expect(telefonoDeWhatsapp("14155238886")).toBe("+14155238886");
+    expect(telefonoDeWhatsapp("+34612345678")).toBe("+34612345678");
+    for (const malo of ["whatsapp:+5217771234567", "", "123", "0052177712345678", "52 777 abc"]) {
+      expect(telefonoDeWhatsapp(malo), malo).toBeNull();
+    }
+  });
+
+  it("las horas llegan con su zona, las fechas existen y la duración es de minutos enteros", () => {
+    const crear = ESQUEMAS_DEL_ASISTENTE.crear;
+    const bien = { telefono: "5217771234567", nombre: " Ana ", servicio: "Limpieza", inicio: "2026-10-26T16:00:00.000Z", duracion_min: 45 };
+    expect(crear.parse(bien)).toEqual({ ...bien, nombre: "Ana" });
+    expect(crear.safeParse({ ...bien, inicio: "2026-10-26T10:00:00" }).success).toBe(false);
+    expect(crear.safeParse({ ...bien, inicio: "2026-10-26T10:00:00-06:00" }).success).toBe(true);
+    expect(crear.safeParse({ ...bien, duracion_min: 2 }).success).toBe(false);
+    expect(crear.safeParse({ ...bien, duracion_min: 30.5 }).success).toBe(false);
+    expect(crear.safeParse({ ...bien, nombre: "   " }).success).toBe(false);
+    expect(ESQUEMAS_DEL_ASISTENTE.ocupados.safeParse({ fecha: "2026-02-30" }).success).toBe(false);
+    expect(ESQUEMAS_DEL_ASISTENTE.ocupados.safeParse({ fecha: "2026-10-26" }).success).toBe(true);
+    expect(ESQUEMAS_DEL_ASISTENTE["siguiente-dia"].parse({ despues: "2026-10-26" })).toEqual({ despues: "2026-10-26", dias: 30 });
+    expect(ESQUEMAS_DEL_ASISTENTE.mover.safeParse({ telefono: "1", cita: "no-es-id", inicio: bien.inicio, duracion_min: 30 }).success).toBe(false);
+    expect(OPERACIONES_DEL_ASISTENTE).toEqual(["ocupados", "siguiente-dia", "crear", "buscar", "mover", "cancelar"]);
+  });
+});
