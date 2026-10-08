@@ -63,6 +63,7 @@
   - **Sumar a una empresa a quien ya tiene cuenta en otra:** hoy el alta responde 409.
   - **Restablecer una contraseña olvidada o un factor perdido, y dar de baja desde la app.**
   - **El asistente de WhatsApp también necesita aal2:** en 1.5 su función entra con contraseña y TOTP guardados en Vercel.
+  - **El JS principal pasó de 254 KB a 580 KB** (167 KB comprimido) con supabase-js y zod, y Vite avisa que pasa de 500 KB. Revisarlo en 1.7: zod/mini, partir el bundle o cargar después lo de adentro.
 
 ## Contexto
 
