@@ -10,7 +10,8 @@ import type { Session } from "@supabase/supabase-js";
 import type { Cliente } from "../supabase";
 import { elegirDonde, opcionesDe, type Donde, type Opcion } from "../sesion/donde";
 import { almacenLocal, guardarRecientes, leerRecientes, recordar } from "../sesion/recientes";
-import { Arcada, IconoEquipo } from "../ui/iconos";
+import { Arcada, IconoBuscar, IconoEquipo } from "../ui/iconos";
+import Pacientes from "../pacientes/Pacientes";
 import Pantalla from "../ui/PantallaCompleta";
 import { dondeTrabajo, NOMBRE_DEL_PUESTO } from "./datos";
 import Hoy from "./Hoy";
@@ -42,6 +43,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
   const [donde, setDonde] = useState<Donde | null>(null);
   const [eligiendo, setEligiendo] = useState(false);
   const [personal, setPersonal] = useState(false);
+  const [pacientes, setPacientes] = useState(false);
 
   useEffect(() => {
     dondeTrabajo(supabase, usuario)
@@ -67,6 +69,21 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
 
   const varias = useMemo(() => (opciones ?? []).reduce((n, o) => n + o.sucursales.length, 0) > 1, [opciones]);
   const yo = donde?.opcion;
+  // El asistente de WhatsApp no ve la lista de pacientes (docs/decisiones/0005): ni el botón, ni la base se la da
+  const vePacientes = !!yo && yo.puesto !== "asistente";
+
+  // «/» abre Pacientes desde Hoy, como la búsqueda del prototipo (ya abierta, «/» lleva a su campo)
+  useEffect(() => {
+    if (!vePacientes || pacientes || personal || eligiendo) return;
+    const tecla = (e: KeyboardEvent) => {
+      const en = e.target as HTMLElement | null;
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || en?.closest("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      setPacientes(true);
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [vePacientes, pacientes, personal, eligiendo]);
 
   if (error) {
     return (
@@ -112,6 +129,12 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
         >
           {donde.opcion.empresa} · {donde.sucursal.nombre}
         </motion.button>
+        {vePacientes && (
+          <motion.button layoutId="pacientes" type="button" className="boton barra-boton" onClick={() => setPacientes(true)} aria-keyshortcuts="/" title="Pacientes (tecla /)">
+            <IconoBuscar tam={20} />
+            Pacientes
+          </motion.button>
+        )}
         {yo?.puesto === "dueno" && (
           <motion.button layoutId="personal" type="button" className="boton barra-boton" onClick={() => setPersonal(true)}>
             <IconoEquipo tam={20} />
@@ -122,7 +145,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
 
       <Hoy supabase={supabase} donde={donde} />
 
-      <footer className="agenda-nota">Clínica ficticia y datos de ejemplo · Accesos con doble factor (subfase 1.2) · La agenda llega en 1.4</footer>
+      <footer className="agenda-nota">Clínica ficticia y datos de ejemplo · Accesos con doble factor y pacientes (subfases 1.2 y 1.3) · La agenda llega en 1.4</footer>
 
       <AnimatePresence>
         {eligiendo && (
@@ -131,6 +154,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
           </Pantalla>
         )}
         {personal && yo && <Personal supabase={supabase} opcion={yo} alCerrar={() => setPersonal(false)} />}
+        {pacientes && yo && <Pacientes supabase={supabase} opcion={yo} sucursal={donde.sucursal} alCerrar={() => setPacientes(false)} />}
       </AnimatePresence>
     </main>
   );

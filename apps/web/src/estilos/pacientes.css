@@ -1,0 +1,302 @@
+/* Pacientes (subfase 1.3): la lista en renglones a la izquierda y la ficha a la derecha, como en el prototipo
+   (negocio.css: pac-*). Pensado primero para la PC de la clínica; en el teléfono, una columna. */
+
+.pac-lado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--e3) var(--e4);
+}
+
+.pac-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: var(--e5);
+  min-height: 0;
+}
+
+/* ── La lista ──────────────────────────────────────────────────────────────────────────────────────── */
+.pac-lista-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  min-height: 0;
+}
+/* El campo de buscar del prototipo (Buscar.tsx), a todo lo ancho de la columna */
+.pac-buscar-campo {
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.16);
+  color: var(--tinta);
+  font: inherit;
+  font-size: 16px; /* 16 px: el iPhone no hace zoom al enfocar */
+}
+.pac-buscar-campo:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--tinta);
+}
+.pac-buscar-campo::placeholder {
+  color: var(--tinta-3);
+}
+/* La cruz de Chromium para borrar es azul, y el azul es clínico (DISENO.md §3): Esc borra la búsqueda */
+.pac-buscar-campo::-webkit-search-cancel-button {
+  appearance: none;
+}
+.pac-cuenta {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+/* Renglones sobre línea fina, no una tarjeta por paciente */
+.pac-lista {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0 4px 0 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.pac-fila {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 11px 12px;
+  border-bottom: var(--trazo) solid var(--linea);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.pac-fila:hover,
+.pac-fila[aria-selected="true"] {
+  background: rgba(24, 25, 25, 0.06);
+}
+/* La que está abierta a la derecha: tinta, como «lo que elegiste» en el prototipo */
+.pac-fila[data-abierta] {
+  border-radius: 10px;
+  border-bottom-color: transparent;
+  background: var(--tinta);
+  color: #fff;
+}
+.pac-fila-nombre {
+  font-size: 15.5px;
+  font-weight: 500;
+}
+.pac-fila-meta {
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+.pac-fila[data-abierta] .pac-fila-meta {
+  color: rgba(255, 255, 255, 0.86);
+}
+.pac-vacio {
+  margin: 0;
+  padding: 10px 2px;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.pac-mas {
+  align-self: stretch;
+  min-height: 44px;
+  font-size: 14.5px;
+  font-weight: 400;
+}
+
+/* ── La ficha: se lee como documento, en el papel de tarjeta ───────────────────────────────────────── */
+.pac-derecha {
+  min-height: 0;
+  overflow-y: auto;
+}
+.pac-ficha {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 22px 26px;
+  border-radius: var(--r-tarjeta);
+  background: var(--papel-tarjeta);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.07);
+}
+.pac-ficha-vacia {
+  place-items: center;
+  align-content: center;
+  text-align: center;
+  font-size: 16px;
+  color: var(--tinta-2);
+}
+.pac-ficha-vacia p {
+  max-width: 34ch;
+  margin: 0;
+}
+.pac-ficha-cabeza {
+  display: grid;
+  gap: 8px;
+}
+.pac-nombre {
+  margin: 0;
+  font-size: clamp(1.9rem, 1.4rem + 1.1vw, 2.5rem);
+  font-weight: 300;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.pac-meta {
+  margin: 0;
+  font-size: 15px;
+  color: var(--tinta-2);
+}
+.pac-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin-top: 6px;
+}
+/* La fecha de su próxima cita no se parte: si no cabe, la etiqueta baja */
+.pac-resumen .agenda-cifra {
+  flex-wrap: wrap;
+}
+.pac-resumen .agenda-cifra-valor {
+  white-space: nowrap;
+}
+.pac-datos {
+  margin: 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.pac-datos > div {
+  display: grid;
+  grid-template-columns: 9em minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: var(--trazo) solid var(--linea);
+}
+.pac-datos dt {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.pac-datos dd {
+  margin: 0;
+  font-size: 15.5px;
+  overflow-wrap: anywhere;
+}
+.pac-seccion {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.pac-citas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.pac-cita {
+  display: grid;
+  grid-template-columns: minmax(11em, max-content) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 9px 0;
+  border-bottom: var(--trazo) solid var(--linea);
+  font-size: 14.5px;
+}
+.pac-cita-que,
+.pac-cita-estado {
+  color: var(--tinta-2);
+}
+.pac-cita-estado {
+  font-size: 13.5px;
+}
+.pac-cita[data-estado="cancelada"] .pac-cita-cuando,
+.pac-cita[data-estado="cancelada"] .pac-cita-que {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.pac-cita[data-estado="en_sillon"] .pac-cita-estado::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--lima);
+  box-shadow: 0 0 0 1px #a8ba0e;
+  vertical-align: 1px;
+}
+.pac-aviso-sucursales {
+  margin: -8px 0 0;
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+.pac-volver {
+  margin-bottom: -8px;
+}
+
+/* ── El alta y la edición ──────────────────────────────────────────────────────────────────────────── */
+.pac-formulario {
+  max-width: 560px;
+}
+.pac-curp {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* Quién ya tiene ese teléfono: un aviso, no un error (las familias comparten teléfono) */
+.pac-coincidencias {
+  display: grid;
+  gap: 4px;
+  margin-top: -6px;
+  padding: 10px 14px;
+  border-radius: var(--r-control);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--linea);
+}
+.pac-coincidencia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0;
+  font-size: 15px;
+}
+.pac-ver {
+  margin-left: 0;
+  color: var(--tinta);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pac-otra {
+  font-size: 15px;
+}
+
+/* ── En el teléfono: una columna; la ficha reemplaza a la lista y «‹ Todos» regresa ─────────────────── */
+.agenda[data-telefono] .pac-cuerpo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.agenda[data-telefono] .pac-lista-col[data-oculta],
+.agenda[data-telefono] .pac-derecha[data-oculta] {
+  display: none;
+}
+.agenda[data-telefono] .pac-lado {
+  justify-content: flex-start;
+}
+.agenda[data-telefono] .pac-ficha {
+  padding: 18px 16px;
+}
+.agenda[data-telefono] .pac-resumen .agenda-cifra-valor {
+  font-size: 1.8rem;
+}
+.agenda[data-telefono] .pac-cita {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.agenda[data-telefono] .pac-cita-que {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.agenda[data-telefono] .pac-datos > div {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}

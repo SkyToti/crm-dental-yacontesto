@@ -146,3 +146,27 @@
   font-size: 14px;
   font-weight: 500;
 }
+
+/* Las acciones de una ficha (la de un paciente; en 1.4, la de una cita): tinta, y la secundaria con contorno */
+.agenda-ficha-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.agenda-accion {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-control);
+  background: var(--tinta);
+  color: #fff;
+  font-size: 15px;
+}
+.agenda-accion[data-secundaria] {
+  background: transparent;
+  color: var(--tinta);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.3);
+}
+.agenda-accion:focus-visible {
+  outline: 2px solid var(--tinta);
+  outline-offset: 2px;
+}

@@ -16,16 +16,14 @@
  * usuarios de ejemplo (contraseñas nuevas, sin factor) y al final borra a la recepcionista que dio de alta.
  * Las contraseñas y las claves de los factores quedan en CRM-DENTAL/.pruebas/usuarios.json, que git ignora.
  */
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createClient } from "@supabase/supabase-js";
-import { chromium, type Browser, type Locator, type Page } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { build, createServer } from "vite";
 import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { guardarCredenciales, prepararUsuariosDeEjemplo, type Credencial } from "@crm/db/semilla/usuarios";
-import type { Database } from "@crm/db/tipos";
-import { pasoDe, totp } from "./totp.ts";
+import { bien, capturas, clienteDeLaApi, codigoDe, entrar, exigir, fallas, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
 
 const TABLAS = [
   "empresas", "sucursales", "miembros", "miembro_sucursales", "doctores", "servicios",
@@ -35,24 +33,11 @@ type Tabla = (typeof TABLAS)[number];
 type Conteos = Record<Tabla, number>;
 
 const CAPTURAS = new URL("../../../capturas/1.2/", import.meta.url);
-const fallas: string[] = [];
-/** La última página abierta: si la prueba truena, se guarda lo que mostraba */
-let ultimaPagina: Page | null = null;
-const bien = (texto: string) => console.log(`   ✓ ${texto}`);
-function exigir(condicion: boolean, texto: string, detalle = "") {
-  if (condicion) bien(texto);
-  else {
-    console.log(`   ✗ ${texto}${detalle ? ` — ${detalle}` : ""}`);
-    fallas.push(texto);
-  }
-}
+const { captura, seguir, dejarConstancia } = capturas(CAPTURAS);
+const inscribir = (pagina: Page, quien: string) => inscribirCon(pagina, quien, captura);
 
 const n = nube(); // carga .env.local
-const URL_SUPABASE = n.url;
-const PUBLICABLE = process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "";
-const nuevoCliente = () =>
-  createClient<Database>(URL_SUPABASE, PUBLICABLE, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-type ClienteApi = ReturnType<typeof nuevoCliente>;
+const nuevoCliente = () => clienteDeLaApi(n.url, process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "");
 
 async function contarTodo(cliente: ClienteApi): Promise<Conteos> {
   const conteos = {} as Conteos;
@@ -63,56 +48,7 @@ async function contarTodo(cliente: ClienteApi): Promise<Conteos> {
   return conteos;
 }
 
-/** Los códigos de un mismo paso de 30 s no se reusan: si ya se usó el de ahora, se espera al siguiente */
-const pasoUsado: Record<string, number> = {};
-async function codigoDe(clave: string, quien: string): Promise<string> {
-  while (pasoUsado[quien] === pasoDe()) await new Promise((r) => setTimeout(r, 1000));
-  pasoUsado[quien] = pasoDe();
-  return totp(clave);
-}
-
-/** Una captura cuando ya terminó lo que se mueve: el crecimiento de Motion (0.55 s) y los fundidos de CSS */
-async function captura(pagina: Page, nombre: string, opciones: { mask?: Locator[] } = {}) {
-  await pagina.waitForTimeout(700);
-  await pagina.screenshot({ path: fileURLToPath(new URL(nombre, CAPTURAS)), animations: "disabled", ...opciones });
-}
-
-// ── En pantalla ──────────────────────────────────────────────────────────────────────────────────────
-
-async function entrar(pagina: Page, correo: string, contrasena: string) {
-  await pagina.getByRole("heading", { name: /¿Quién eres\?|Entrar/ }).waitFor();
-  if (await pagina.getByRole("button", { name: /Otra persona/ }).isVisible()) await pagina.getByRole("button", { name: /Otra persona/ }).click();
-  await pagina.getByLabel("Correo").fill(correo);
-  await pagina.getByLabel("Contraseña").fill(contrasena);
-  await pagina.getByRole("button", { name: "Entrar", exact: true }).click();
-}
-
-/** Inscribe el factor como lo haría una persona con la app de su celular; devuelve la clave */
-async function inscribir(pagina: Page, quien: string): Promise<string> {
-  await pagina.getByRole("heading", { name: "Tu código de acceso" }).waitFor();
-  const clave = (await pagina.locator(".factor-clave-texto").getAttribute("data-clave")) ?? "";
-  await captura(pagina, `${quien}-1-inscribir.png`, { mask: [pagina.locator(".factor")] });
-  await pagina.getByLabel("El número de 6 dígitos de tu app").fill(await codigoDe(clave, quien));
-  await pagina.getByRole("button", { name: "Listo, ya lo tengo" }).click();
-  return clave;
-}
-
-/** Sin desborde a lo ancho y nada escrito bajo 11 px (DISENO.md §3, regla 10) */
-async function medidas(pagina: Page, donde: string) {
-  const m = await pagina.evaluate(() => {
-    let minimo = Infinity;
-    for (const el of document.querySelectorAll("body *")) {
-      const texto = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
-      if (!texto || (el as HTMLElement).offsetParent === null || el.closest(".sr-only")) continue;
-      minimo = Math.min(minimo, parseFloat(getComputedStyle(el).fontSize));
-    }
-    return { ancho: document.documentElement.scrollWidth, ventana: window.innerWidth, minimo };
-  });
-  exigir(m.ancho <= m.ventana && m.minimo >= 11, `${donde}: sin desborde (${m.ancho} de ${m.ventana} px) y letra mínima de ${m.minimo} px`);
-}
-
 async function main() {
-  mkdirSync(CAPTURAS, { recursive: true });
   console.log("0. Preparando los 5 usuarios de ejemplo (contraseñas nuevas, sin factor)…");
   // Si una corrida anterior tronó a la mitad, su recepcionista de prueba se quedó: fuera
   for (const u of await n.auth.usuarios()) if (u.email?.startsWith("recepcion.nueva.")) await n.auth.borrar(u.id);
@@ -163,7 +99,7 @@ async function main() {
     console.log(`\n2. En pantalla (${base}), como en la PC de la clínica (1280 × 800):`);
     const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-MX", timezoneId: "America/Mexico_City" });
     const pagina = await contexto.newPage();
-    ultimaPagina = pagina;
+    seguir(pagina);
     const erroresDeConsola: string[] = [];
     pagina.on("pageerror", (e) => erroresDeConsola.push(e.message));
     await pagina.goto(base);
@@ -238,7 +174,7 @@ async function main() {
     console.log("\n   Recepción de Norte, en la tableta (1194 × 834), y el cierre por falta de uso:");
     const tableta = await navegador.newContext({ viewport: { width: 1194, height: 834 }, locale: "es-MX", timezoneId: "America/Mexico_City" });
     const pNorte = await tableta.newPage();
-    ultimaPagina = pNorte;
+    seguir(pNorte);
     await pNorte.clock.install();
     await pNorte.goto(base);
     await entrar(pNorte, de("norte").correo, de("norte").contrasena);
@@ -347,14 +283,6 @@ async function main() {
   console.log(fallas.length === 0 ? "\nTODO EN VERDE." : `\n${fallas.length} FALLA(S):\n - ${fallas.join("\n - ")}`);
   console.log(`Capturas en ${fileURLToPath(CAPTURAS)} (los códigos QR van tapados).`);
   process.exit(fallas.length === 0 ? 0 : 1);
-}
-
-/** Si la prueba truena con una página abierta, lo que mostraba esa página: su texto y una captura */
-async function dejarConstancia() {
-  if (!ultimaPagina || ultimaPagina.isClosed()) return;
-  const texto = await ultimaPagina.locator("body").innerText().catch(() => "(sin texto)");
-  console.error(`\nLo que mostraba la pantalla:\n${texto.slice(0, 1200)}`);
-  await captura(ultimaPagina, "falla.png").catch(() => undefined);
 }
 
 main().catch(async (e: Error) => {

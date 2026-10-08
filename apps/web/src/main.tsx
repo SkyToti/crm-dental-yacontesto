@@ -4,6 +4,7 @@ import "./estilos/pantalla.css";
 import "./estilos/inicio.css";
 import "./estilos/acceso.css";
 import "./estilos/clinica.css";
+import "./estilos/pacientes.css";
 import App from "./App";
 
 createRoot(document.getElementById("raiz")!).render(<App />);
