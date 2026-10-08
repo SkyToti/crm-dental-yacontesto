@@ -299,7 +299,7 @@ function LlavesDeWhatsapp({ supabase, opcion, personas, nombreDe, alRevocar }: {
           {hecho}
         </p>
       )}
-      <ul className="equipo llaves-lista" aria-busy={!llaves && !error}>
+      <ul className="llaves-lista" aria-busy={!llaves && !error}>
         {llaves?.map((l) => {
           const sucursales = personas.find((p) => p.usuario_id === l.usuario_id)?.sucursales.map(nombreDe).join(", ") || "Sin sucursal";
           const quien = nombreDePersona(l.revocada_por);

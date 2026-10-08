@@ -65,7 +65,8 @@ button.inicio-clinica[aria-disabled] {
   grid-template-columns: minmax(0, 1fr);
   overflow: visible;
 }
-.equipo {
+.equipo,
+.llaves-lista {
   list-style: none;
   margin: 0;
   padding: 0;
