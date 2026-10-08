@@ -64,13 +64,17 @@ set search_path to public, extensions;
 create schema pruebas;
 grant usage on schema pruebas to anon, authenticated, service_role;
 
--- Entra como un usuario de la app. aal2 = ya pasó el segundo factor (subfase 1.2).
-create function pruebas.como(usuario uuid, aal text default 'aal2') returns void language plpgsql as $$
+-- Entra como un usuario de la app, con el token que le daría Supabase Auth (subfase 1.2):
+--   aal: 'aal2' = ya pasó el segundo factor; 'aal1' = solo la contraseña; null = un token sin ese dato.
+--   app_metadata: lo que solo escribe la llave de servicio, como {"contrasena_temporal": true}.
+create function pruebas.como(usuario uuid, aal text default 'aal2', app_metadata jsonb default '{}')
+returns void language plpgsql as $$
 begin
   perform set_config('role', 'none', true);
   perform set_config(
     'request.jwt.claims',
-    json_build_object('sub', usuario, 'role', 'authenticated', 'aal', aal)::text,
+    jsonb_strip_nulls(jsonb_build_object('sub', usuario, 'role', 'authenticated', 'aal', aal,
+                                         'app_metadata', app_metadata))::text,
     true
   );
   perform set_config('role', 'authenticated', true);

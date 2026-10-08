@@ -70,8 +70,10 @@ select set_eq(
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'privado', 'clinico') and has_function_privilege('authenticated', p.oid, 'execute')$$,
   $$values
-    -- las reglas por fila
-    ('privado.mis_empresas'), ('privado.empresas_como'), ('privado.sucursales_como'),
+    -- las reglas por fila, y la sesión completa (aal2 y sin la contraseña temporal) que todas exigen
+    ('privado.mis_empresas'), ('privado.empresas_como'), ('privado.sucursales_como'), ('privado.sesion_completa'),
+    -- el alta de personal: corre con los permisos de quien la llama, así que deciden las reglas por fila
+    ('public.alta_de_personal'),
     -- las que usan las restricciones de pacientes (el nombre para buscar y la CURP)
     ('privado.normalizar'), ('privado.curp_valida'),
     -- el expediente: leer (cada lectura queda en consultas) y las notas
