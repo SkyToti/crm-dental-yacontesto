@@ -16,7 +16,9 @@ Es el del prototipo de Prospecto B (`../clientes/prospecto-b/crm-clinico/DISENO.
 | **Un solo bucle de animación, las transiciones de datos y la carga diferida de Motion** | `motor/bucle.ts`, `motor/suave.ts` (`useSuave`, `partirCifra`) y `motor/funciones.ts` (LazyMotion) | |
 | **Componentes** | `apps/web/src/ui/` | `PantallaCompleta`, `Aviso` (con «Deshacer»; sin la línea «Es un demo» del prototipo), `Cifra` y los iconos propios, con trazo de 1.25 y sin familias de terceros |
 | **Medidas** | `apps/web/src/ui/medida.ts`, `ui/pantalla.ts` | `useMedida` y el grano (`granoURL`); `useTelefono`: menos de 641 px = teléfono |
-| **La pantalla de inicio de los cimientos** | `apps/web/src/App.tsx`, `estilos/inicio.css` | La cabeza, la fecha y la hora en la zona de la sucursal, con el punto lima de «ahora», y un estado vacío. Se reemplaza en 1.4 |
+| **Hoy** (1.2) | `apps/web/src/clinica/Hoy.tsx`, `estilos/inicio.css` y `estilos/clinica.css` | La cabeza, la fecha y la hora en la zona de la sucursal, con el punto lima de «ahora», la cifra de citas y las citas del día en renglones (la cancelada, tachada; la que está en el sillón, con su punto lima). Solo lectura: la agenda la reemplaza en 1.4 |
+| **Entrar** (1.2) | `apps/web/src/sesion/Acceso.tsx`, `estilos/acceso.css` | Una columna al centro de 440 px, igual en la PC, la tableta y el teléfono. Los campos en `--campo` con el error en texto y contorno; el botón de la acción del momento en lima con su anillo; la lista de quién ya entró en renglones; el QR en su tarjeta |
+| **La barra de adentro, elegir dónde y Personal** (1.2) | `apps/web/src/clinica/Clinica.tsx`, `Personal.tsx`, `estilos/clinica.css` | La clínica y la sucursal en una pastilla que se toca si hay varias; «Personal» crece desde su botón (`PantallaCompleta`): el equipo en renglones y el alta en `--papel-tarjeta`. El aviso de que la sesión se va a cerrar: tinta con anillo ámbar |
 
 ## 2. Lo que falta portar, y cuándo
 

@@ -8,8 +8,8 @@
 |---|---|---|---|
 | 1.0 | Cimientos | **Hecha el 7-oct-2026** | `pnpm check` verde: tipos en 3 paquetes, 19 pruebas de `dominio`, 4 de la app y 3 archivos pgTAP con 23 aserciones de la base, más el build. La app abre en 390 y 1194 px con los tokens del prototipo (fondo `#f6f6f6`, Urbanist cargada, letra mínima 12.5 px, sin desborde horizontal). El ensayo de PGlite pasó entero. La prueba 001 encontró que sin sesión se podía ejecutar una función de `public`: arreglado y vigilado por la 002 (ver «Lo que encontró 1.0») |
 | 1.1 | Datos multiempresa y seguridad | **Hecha el 7-oct-2026** | `pnpm check` verde: tipos en 3 paquetes, 19 pruebas de `dominio`, 4 de la app y 11 de la base (9 archivos pgTAP con 233 aserciones en PGlite, más 2 de la semilla), y el build. La matriz de permisos aprobada (`docs/decisiones/0005`) está escrita como pruebas, por puesto, empresa y sucursal. Se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja su prueba. Las 3 migraciones nuevas están en la nube, idénticas a sus archivos (md5), con el Asesor de Seguridad en 0 avisos y las guardas de 002 vacías también allá. La semilla carga 2 sucursales, 4 doctores (uno rota), 5 sillones, 200 pacientes y 303 citas de dos semanas |
-| 1.2 | Accesos con doble factor | **Siguiente.** Empezada el 7-oct: el proyecto de Supabase ya existe y tiene las migraciones | Diego creó el proyecto `CRM-DENTAL` (`<id-del-proyecto-de-desarrollo>`, us-east-1, PostgreSQL 17.11). Ya tiene las 5 migraciones (las 2 de 1.0 y las 3 de 1.1), con la misma versión y el mismo contenido que sus archivos. Las guardas del catálogo y el Asesor de Seguridad salieron limpios (0 avisos). Falta lo demás de 1.2: entrar con TOTP, el alta de personal, el iPad compartido, los tipos generados y cargar la semilla con sus usuarios |
-| 1.3 | Pacientes | Pendiente | |
+| 1.2 | Accesos con doble factor | **Hecha el 7-oct-2026** | `corepack pnpm check` verde: tipos en 3 paquetes (la app y su servidor aparte), 29 pruebas de `dominio`, 32 de la app y 16 de la base (11 archivos pgTAP en PGlite, 4 de la semilla y la de los tipos), y el build. La sesión completa (aal2 y sin contraseña temporal) se rompió de 10 maneras y las funciones de Vercel de 8: cada vez se puso roja su prueba. En la nube: la migración `sesion_completa` (`20261008024950`) idéntica a su archivo (md5), el Asesor en 0 y las 13 guardas de 002 vacías; la semilla y 5 usuarios ficticios, uno de cada puesto. La prueba de punta a punta (`corepack pnpm --filter @crm/web e2e`) salió 38 de 38: con aal1, 0 filas en las 12 tablas para los 5 puestos; Playwright entra, inscribe el factor y ve solo lo de su puesto; el alta con contraseña temporal, el cierre a los 5 minutos y el build sin la llave secreta |
+| 1.3 | Pacientes | **Siguiente** | |
 | 1.4 | La agenda de verdad | Pendiente | |
 | 1.5 | La recepcionista agenda en el CRM | Pendiente | |
 | 1.6 | El expediente | Pendiente | |
@@ -44,6 +44,25 @@
   - **Un intento de lectura negado no queda en `consultas`.** PostgreSQL deshace todo lo de una función que truena. Es el control P1-9 de REVISION-STACK, para después.
   - **El reinicio de la demo (1.7) chocará con «una nota cerrada no se borra».**
   - **El asesor de rendimiento da 20 avisos informativos de llaves foráneas compuestas sin índice propio**, y 19 de índices sin usar (la base está vacía). Se revisan en 1.4, con las consultas reales de la agenda.
+
+### Lo que encontró 1.2
+
+- **Supabase Auth cierra todas las sesiones de quien cambia su contraseña con la llave secreta.** Sus registros lo dicen: «Session not found» justo después del cambio. La app entra sola con la contraseña recién escrita y pide el código una vez más (`docs/decisiones/0006`).
+- **El TOTP es gratis y viene prendido en todo proyecto, y este firma sus tokens con ES256.** Así, `getClaims` valida el token dentro de la función de Vercel, sin preguntarle a Supabase Auth.
+  - supabase-js guarda la llave pública en caché por proyecto durante minutos. Por eso las pruebas de las funciones usan una sola llave por archivo.
+- **La semilla entró a la nube por la API de datos** (`packages/db/semilla/cargar.ts`, con la llave secreta), no por el MCP: eran 132 KB de SQL para copiar a mano.
+  - Son las mismas filas: el SQL salió idéntico byte por byte al separar el generador, y una prueba compara las 303 citas en PGlite.
+- **No se probó el pooler de la base** (riesgo 2): pide la contraseña de la base, que no está en `.env.local`. Para la semilla y los usuarios bastó la API.
+- **`doctor_en` solo lo vigilan dos pruebas** (editar y cerrar una nota con aal1): las otras rutas del expediente también pasan por `sucursales_como` o `puesto_en`.
+- **Supabase acepta los correos `@ejemplo.test`** (dominio reservado, RFC 2606) para los usuarios ficticios.
+- **El build trae el texto `sb_secret_`, y no es una fuga:** es supabase-js, que así reconoce el tipo de llave. La prueba de punta a punta busca el valor de la llave secreta en el build: no está.
+- **Diego (7-oct): el CRM se usará sobre todo en las PC de las clínicas.** Las pantallas se prueban primero en 1280 px, y también en la tableta (1194) y el teléfono (390).
+- **Lo que queda abierto:**
+  - **La semilla pone a veces al mismo paciente en dos citas a la misma hora**, con dos doctores (hoy, 12:30 en Centro). La base no lo impide: decidir en 1.4 si un paciente puede tener dos citas empalmadas.
+  - **Sin el plan Pro:** la sesión no caduca sola en el servidor (un token robado sirve hasta que vence, 1 h) y no hay bloqueo de contraseñas filtradas.
+  - **Sumar a una empresa a quien ya tiene cuenta en otra:** hoy el alta responde 409.
+  - **Restablecer una contraseña olvidada o un factor perdido, y dar de baja desde la app.**
+  - **El asistente de WhatsApp también necesita aal2:** en 1.5 su función entra con contraseña y TOTP guardados en Vercel.
 
 ## Contexto
 
@@ -309,7 +328,9 @@ La base es la velocidad medida en el git del bot: unas 1,600 líneas con pruebas
 ## Lo que necesito de ti
 
 - **Hecho el 7-oct:** `SkyToti/CRM-DENTAL` ya es privado (sin sesión, GitHub da 404), y ese día salió el primer push. Los siguientes también los decides tú.
-- **Para 1.2:** la llave de servicio del proyecto en un `.env.local` del repo (la pegas tú, nunca en el chat) y el registro abierto apagado en Supabase (Authentication → «Allow new users to sign up»).
+- **Hecho para 1.2 (7-oct):** la llave secreta en `.env.local` y el registro abierto apagado.
+- **Cuando quieras entrar tú:** tu cuenta de dueño de la clínica de ejemplo la creas con `node packages/db/semilla/usuarios.ts --dueno tu@correo --nombre "Tu nombre"`. Te da una contraseña temporal; al entrar inscribes la app de códigos de tu celular.
+- **Opcional:** subir a 10 el largo mínimo de contraseña en el panel de Supabase (Authentication → Email). Las funciones ya lo piden.
 - **Hecho el 7-oct:** el proyecto gratis de Supabase (`CRM-DENTAL`, `<id-del-proyecto-de-desarrollo>`), creado por Diego.
   - Hoy hay dos proyectos activos en el plan gratis: este y el demo. Si hiciera falta un tercero, el plan gratis no alcanza.
 - **Días 8–9:** el push del bot, que despliega el demo. Y, cuando quieras que el demo agende en el CRM, sus variables en Railway.
@@ -321,7 +342,7 @@ La base es la velocidad medida en el git del bot: unas 1,600 líneas con pruebas
    - Por eso las reglas se vuelven a comprobar en el proyecto real, con el Asesor de Seguridad y los recorridos contra la URL.
    - Si el ensayo de 1.0 falla, hay dos salidas: probar contra el proyecto de la nube, o instalar WSL + Docker (tu clic, ~1 h con reinicio).
 2. **La conexión SQL directa a Supabase da timeout desde tu PC** (CLAUDE.md §4).
-   - Las migraciones van por el MCP; en 1.2 se prueba si el pooler responde.
+   - Las migraciones van por el MCP. El pooler no se probó en 1.2: pide la contraseña de la base. La semilla y los usuarios entran por la API de datos con la llave secreta.
 3. **El tiempo:** son 11.5 días de trabajo en 14 (supuesto).
    - Si la landing o los videos también usan sesiones, el calendario se recorre.
    - Manda el orden de recorte.

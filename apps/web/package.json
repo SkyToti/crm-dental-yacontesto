@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "La app del CRM: una sola página (Vite + React 19, sin React en el servidor), pensada primero para el iPad.",
+  "description": "La app del CRM: una sola página (Vite + React 19, sin React en el servidor), pensada primero para la PC de la clínica. Sus funciones de Vercel viven en api/.",
   "scripts": {
     "dev": "vite --port 5193",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.servidor.json",

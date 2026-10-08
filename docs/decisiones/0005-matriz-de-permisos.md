@@ -1,6 +1,6 @@
 # 0005 · La matriz de permisos: quién ve y quién cambia qué
 
-**Fecha:** 7-oct-2026 · **Estado:** vigente (la aprobó Diego antes de escribir la subfase 1.1)
+**Fecha:** 7-oct-2026 · **Estado:** vigente (la aprobó Diego antes de escribir la subfase 1.1; el alta de personal entró en 1.2, también aprobada por él)
 
 ## Contexto
 
@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | empresas | L | L | L | L |
 | sucursales | L A C (E) | L (E) | L (E) | L (E) |
-| miembros | L (E) | solo su renglón | solo su renglón | solo su renglón |
+| miembros | L, y A solo de doctores y recepción (E) | solo su renglón | solo su renglón | solo su renglón |
 | miembro_sucursales | L A, quita (E) | los suyos | los suyos | los suyos |
 | doctores | L A C (E) | L (E) | L (E) | L (E) |
 | sillones | L A C (S) | L (S) | L (S) | L (S) |
@@ -58,6 +58,8 @@
 5. **Un borrador de nota solo lo ve su autor** hasta que la cierra, ni siquiera el dueño.
 
 **Reglas que van con la matriz:**
+- **Todo pide la sesión completa** (subfase 1.2, `docs/decisiones/0006`): el segundo factor (`aal2`) y sin la contraseña temporal. Sin ella, cada puesto ve 0 filas en cada tabla y no abre el expediente.
+- **El alta de personal** es `public.alta_de_personal`, que corre con los permisos del dueño: su renglón en `miembros` (con su nombre), sus sucursales y, si es doctor, su ficha. A otro dueño y al asistente de WhatsApp los da de alta YaContesto con la llave secreta.
 - **Nadie borra** pacientes, citas, doctores, sillones ni servicios: la cita se cancela y lo demás se archiva con `activo`.
 - **La base pone el origen de la cita** según el puesto de quien la crea (`privado.sellar_cita`). Nadie lo elige: ni siquiera tiene permiso sobre esa columna.
 - **Las llaves foráneas llevan la empresa o la sucursal.** Una cita no puede apuntar a un paciente, doctor o sillón de otra empresa.
@@ -70,7 +72,7 @@
 
 ## Consecuencias
 
-- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente` y `007_bitacora_y_consultas`.
+- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente`, `007_bitacora_y_consultas` y, desde 1.2, `009_doble_factor` y `010_alta_de_personal`.
   - Cambiar un permiso es cambiar su prueba primero.
   - El 7-oct se comprobó que las pruebas vigilan de verdad: se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja la prueba que le tocaba.
 - **Un intento de lectura negado no queda en `consultas`:** PostgreSQL deshace todo lo que hizo una función que truena. Anotar los intentos y avisar de las lecturas masivas es el control P1-9 de REVISION-STACK, para después.

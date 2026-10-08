@@ -16,19 +16,26 @@ Las reglas e invariantes de este repo. Se carga sola en las sesiones que trabaja
   - accesos por puesto con doble factor y bitácora;
   - la recepcionista de WhatsApp (el bot, `../recepcionista-ia-whatsapp`) agenda directo en él.
 - **Nombre de trabajo:** «CRM YaContesto». El nombre final y la marca llegan con el logo.
+- **Dónde se usa:** sobre todo en las PC de las clínicas (Diego, 7-oct-2026); también en la tableta y el teléfono. Cada pantalla se prueba primero en 1280 px, y también en 1194 y 390.
 
 ## Estructura
 
 | Ruta | Qué es |
 |---|---|
-| `apps/web/` | La app: Vite + React 19 de una sola página, sin React en el servidor. Pensada primero para el iPad |
+| `apps/web/` | La app: Vite + React 19 de una sola página, sin React en el servidor. Pensada primero para la PC de la clínica |
+| `apps/web/api/` | Las funciones de Vercel (firma web estándar): `personal.ts` (el alta) y `contrasena.ts` (cambiar la temporal). En la PC corren dentro de `vite dev` con el plugin de `vite.config.ts` |
+| `apps/web/servidor/` | El código de esas funciones y sus pruebas, con un Supabase falso que firma ES256 como el real |
+| `apps/web/e2e/` | La prueba de punta a punta contra la nube (`accesos.e2e.ts`) y el TOTP de las pruebas (`totp.ts`, RFC 6238) |
 | `packages/db/supabase/migrations/` | El esquema, en SQL con fecha (el formato de la CLI de Supabase) |
 | `packages/db/supabase/tests/` | Las pruebas de la base, en pgTAP (`NNN_tema.test.sql`) |
 | `packages/db/pruebas/` | El arnés: PGlite + `supabase.sql`, que emula lo que Supabase trae de fábrica, y `escenario.sql`: dos empresas ficticias con un usuario de cada puesto, para las pruebas de permisos (`select pruebas.escenario();`, ids por nombre con `pruebas.id('…')`) |
-| `packages/db/semilla/` | La semilla «Clínica Dental Ejemplo»: un script que escribe SQL, no una migración |
+| `packages/db/tipos.ts` | Los tipos de TypeScript de `public`, generados con el MCP (`generate_typescript_types`). La app los importa como `@crm/db/tipos` |
+| `packages/db/semilla/` | La semilla «Clínica Dental Ejemplo» (`semilla.ts`: el SQL para PGlite y las filas para la nube), `cargar.ts` (la sube a la nube), `usuarios.ts` (uno de cada puesto, o `--dueno` para una persona real) y `nube.ts` (la API con la llave secreta) |
 | `packages/dominio/` | Las reglas compartidas (zona horaria; después, agenda y validaciones). Se importa como `@crm/dominio/<módulo>` |
 | `docs/` | `PLAN-FASE-1.md`, `DISENO.md` y `decisiones/` (registros cortos de cada decisión de arquitectura) |
 | `scripts/pnpm.mjs` | Deja que los scripts llamen a pnpm sin que pnpm esté en el PATH |
+| `.env.local` | Lo pega Diego y git lo ignora: `SUPABASE_URL` y `SUPABASE_SECRET_KEY` (para las funciones y los scripts), y `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (las públicas, para la app). Los nombres están en `.env.example` |
+| `.pruebas/` | Git lo ignora: las contraseñas y las claves TOTP de los usuarios ficticios (`usuarios.json`), y el build de la prueba de punta a punta |
 
 ## Comandos
 
@@ -37,11 +44,15 @@ corepack pnpm install      # pnpm 12.6.0 fijo en package.json; llega por corepac
 corepack pnpm check        # LA PUERTA: tipos + pruebas (también las de la base en PGlite) + build
 corepack pnpm dev          # la app en http://localhost:5193
 node packages/db/semilla/semilla.ts --lunes 2026-10-12 > semilla.sql   # la semilla (sin --lunes: la semana actual)
+node packages/db/semilla/cargar.ts          # la semilla, a la nube (borra la empresa de ejemplo y sus miembros)
+node packages/db/semilla/usuarios.ts        # después de cargar: uno de cada puesto, sin factor, contraseñas en .pruebas/
+corepack pnpm --filter @crm/web e2e         # la prueba de punta a punta contra la nube (fuera de check)
 ```
 
 - **`corepack pnpm check` verde antes de cada commit, con la salida pegada.** Sin evidencia no está hecho.
 - En la PowerShell de Diego funciona igual: Node no instala `corepack.ps1`, así que no lo bloquea la política de ejecución.
-- **Para verla en el panel del navegador:** `preview_start` con `crm-dental`, que está en `../.claude/launch.json` y corre Vite directo con node.
+- **Para verla en el panel del navegador:** `preview_start` con `crm-dental` (puerto 5193), que está en `../.claude/launch.json` y corre Vite directo con node. Si otra sesión ya tiene ese puerto, `crm-dental-2` (5196).
+- **La prueba de punta a punta no va en `check`:** pide la nube y la llave secreta. Se corre al cerrar cada subfase que toque accesos, y su salida se pega.
 
 ## Invariantes
 
@@ -70,7 +81,17 @@ node packages/db/semilla/semilla.ts --lunes 2026-10-12 > semilla.sql   # la semi
    - Son funciones `SECURITY DEFINER` de `privado`, con `search_path` vacío, que revisan el puesto y anotan cada lectura en `public.consultas`.
    - Las tablas clínicas viven en el esquema `clinico`, que la API no expone y al que ningún rol de la API entra, ni la llave de servicio. Sus reglas por fila niegan todo: son la segunda capa.
    - **Una nota cerrada no cambia ni se borra**, ni con la llave maestra: se corrige con una adenda. La historia clínica, el odontograma y los consentimientos solo crecen: cada cambio es un renglón nuevo.
+4b. **Sin la sesión completa, la base no da nada** (subfase 1.2; `docs/decisiones/0006`).
+   - La sesión está completa con el segundo factor (`aal2`) y sin la contraseña temporal (`app_metadata.contrasena_temporal`). Lo dice `privado.sesion_completa()`.
+   - **La exigen las cinco funciones de permisos de `privado`** (`mis_empresas`, `empresas_como`, `sucursales_como`, `puesto_en` y `doctor_en`) **y las dos reglas de «solo su renglón»**. Una regla nueva pasa por esas funciones, o llama a `privado.sesion_completa()`.
+   - `009_doble_factor` revisa las 12 tablas de `public` con `aal1`, sin `aal` y con la contraseña temporal: su lista de tablas se compara exacta contra el catálogo, así que una tabla nueva obliga a agregarla.
+   - **El dueño da de alta doctores y recepción** (`public.alta_de_personal`, con sus permisos). Otro dueño y el asistente los da de alta YaContesto con la llave secreta.
+   - La sesión se cierra sola a los `MINUTOS_SIN_USO` (5) de `@crm/dominio/accesos`, y «Cambiar de usuario» cierra solo la de esa pantalla.
+4c. **La llave secreta vive solo en el servidor**: las funciones de Vercel y, en la PC, `.env.local` para los scripts.
+   - Solo se usa para Supabase Auth (crear cuentas y cambiar contraseñas) y para la semilla y los usuarios de ejemplo. Los datos se tocan con el token de quien llama: deciden las reglas por fila y la bitácora anota a la persona.
+   - **Nunca lleva el prefijo `VITE_`**: Vite le pasa a la app todo lo que lo lleva. La prueba de punta a punta busca su valor en el build.
 5. **Migraciones: ya se aplican al proyecto real, así que solo se agregan.** Nunca se edita una que ya está en la nube.
+   - **Después de cada migración se vuelven a generar los tipos** (`generate_typescript_types` → `packages/db/tipos.ts`). `pruebas/tipos.test.ts` falla si falta una tabla, una columna, una función o un valor de enum.
    - El proyecto es `CRM-DENTAL` en Supabase (`<id-del-proyecto-de-desarrollo>`, us-east-1). Lo creó Diego el 7-oct y es de desarrollo, con datos ficticios.
    - Se aplican con el MCP de Supabase (`apply_migration`). La conexión SQL directa da timeout desde esta PC.
    - El MCP les pone su propia versión (la hora en que se aplicaron). Después de aplicarla, el archivo local se renombra a esa versión (`list_migrations`), para que los dos historiales coincidan.
@@ -81,6 +102,7 @@ node packages/db/semilla/semilla.ts --lunes 2026-10-12 > semilla.sql   # la semi
    - Cada defecto se reproduce con una prueba que falla antes de arreglarlo.
    - Las de la base son pgTAP: las mismas que algún día correrá `supabase test db` contra la nube.
 7. **PGlite no es Supabase.**
+   - Auth y el doble factor se prueban contra la nube, con `apps/web/e2e/accesos.e2e.ts`.
    - `pruebas/supabase.sql` emula `auth.uid()`, `auth.jwt()`, los roles `anon`, `authenticated` y `service_role`, y los permisos de fábrica.
    - Lo que depende de Supabase de verdad (Auth, Realtime, Storage) se prueba contra el proyecto de la nube.
    - `000_motor` comprueba que el motor de pruebas siga haciendo lo que necesitamos: si se actualiza PGlite y algo se rompe, ese archivo falla primero.
