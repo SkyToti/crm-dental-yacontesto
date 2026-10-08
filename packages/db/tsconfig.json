@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["pruebas", "semilla", "vitest.config.ts"]
+  "include": ["pruebas", "semilla", "tipos.ts", "vitest.config.ts"]
 }

@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "description": "La base del CRM: migraciones SQL (formato de la CLI de Supabase), pruebas en PGlite con pgTAP y la semilla ficticia.",
+  "exports": {
+    "./tipos": "./tipos.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
