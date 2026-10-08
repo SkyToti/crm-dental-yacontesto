@@ -83,14 +83,15 @@ const DE_ESPECIALIDAD: Record<string, string[]> = {
   Ortodoncia: ["ajuste", "ajuste", "control_orto", "control_orto", "valoracion", "brackets"],
 };
 
-// Combinaciones al azar de nombres y apellidos comunes: ninguna es de una persona en particular
-const NOMBRES = [
+// Combinaciones al azar de nombres y apellidos comunes: ninguna es de una persona en particular. También las usa el
+// archivo de ejemplo de la importación (importacion.ts).
+export const NOMBRES = [
   "Ana", "Luis", "María", "José", "Fernanda", "Jorge", "Sofía", "Daniel", "Valeria", "Arturo", "Camila", "Rubén",
   "Gabriela", "Óscar", "Natalia", "Pablo", "Isabel", "Mateo", "Alicia", "Sergio", "Adriana", "Raúl", "Mónica",
   "Ernesto", "Patricia", "Alejandro", "Beatriz", "Hugo", "Silvia", "Martín", "Elena", "Fabián", "Rocío",
   "Gerardo", "Teresa", "Samuel", "Karla", "Víctor", "Paulina", "Ximena",
 ];
-const APELLIDOS = [
+export const APELLIDOS = [
   "García", "Hernández", "Martínez", "López", "González", "Pérez", "Rodríguez", "Sánchez", "Ramírez", "Cruz",
   "Flores", "Gómez", "Morales", "Vázquez", "Reyes", "Jiménez", "Torres", "Díaz", "Gutiérrez", "Ruiz", "Mendoza",
   "Aguilar", "Ortiz", "Moreno", "Castillo", "Romero", "Álvarez", "Méndez", "Chávez", "Rivera",
