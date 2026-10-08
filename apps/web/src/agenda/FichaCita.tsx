@@ -1,0 +1,117 @@
+/**
+ * La ficha de una cita (subfase 1.4): crece desde su bloque y regresa a él (DISENO.md §4). Dice cuándo, quién, con
+ * quién y dónde, y ofrece lo que tiene sentido según su estado y su día (cambiosDeEstado, @crm/dominio/agenda): pasar
+ * al sillón, atendida o no llegó el día de la cita; cancelar lo que no ha pasado; reactivar lo cancelado.
+ */
+import { useEffect, useRef } from "react";
+import { m as motion } from "motion/react";
+import { cambiosDeEstado, type Cuando, type EstadoCita } from "@crm/dominio/agenda";
+import { crecerDesde } from "../motor/movimiento";
+import { ESTADO } from "./Dia";
+import { duracion, type Cita } from "./logica";
+
+const ORIGEN: Record<Cita["origen"], string> = { recepcion: "recepción", doctor: "el doctor", whatsapp: "la recepcionista de WhatsApp" };
+
+/** El nombre de cada cambio de estado, según desde dónde se cambia */
+function nombreDelCambio(de: EstadoCita, a: EstadoCita): string {
+  if (a === "en_sillon") return de === "atendida" ? "Sigue en el sillón" : "Pasar al sillón";
+  if (a === "atendida") return "Atendida";
+  if (a === "no_llego") return "No llegó";
+  if (a === "cancelada") return "Cancelar la cita";
+  return de === "en_sillon" ? "Regresar a agendada" : "Reactivar";
+}
+
+interface Props {
+  c: Cita;
+  hora: string;
+  dura: number;
+  textos: { paciente: string; servicio: string | null; doctor: string; sillon: string; sucursal: string };
+  cuando: Cuando;
+  choque: boolean;
+  ocupada: boolean;
+  /** el teléfono no arrastra ni mueve con el teclado */
+  puedeMover: boolean;
+  /** el asistente no ve pacientes: no hay ficha que abrir */
+  puedeVerPaciente: boolean;
+  alCerrar: () => void;
+  alEstado: (estado: EstadoCita) => void;
+  alMover: () => void;
+  alAbrirPaciente: () => void;
+}
+
+export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupada, puedeMover, puedeVerPaciente, alCerrar, alEstado, alMover, alAbrirPaciente }: Props) {
+  const cerrar = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const r = requestAnimationFrame(() => cerrar.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(r);
+  }, []);
+  const cambios = cambiosDeEstado(c.estado, cuando);
+  const viva = c.estado === "agendada" || c.estado === "en_sillon" || c.estado === "atendida";
+  return (
+    <>
+      <motion.div className="agenda-velo" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={alCerrar} aria-hidden="true" />
+      <motion.div {...crecerDesde(`cita-${c.id}`)} className="agenda-ficha" role="dialog" aria-label={`Cita de ${textos.paciente}`} data-ficha={c.id}>
+        <div className="agenda-ficha-cuerpo">
+          <p className="agenda-ficha-hora">
+            {hora}
+            <span className="agenda-ficha-dura"> · {duracion(dura)}</span>
+          </p>
+          <h3 className="agenda-ficha-quien">{textos.paciente}</h3>
+          {textos.servicio && <p className="agenda-ficha-que">{textos.servicio}</p>}
+          <dl className="agenda-ficha-datos">
+            <div>
+              <dt>Doctor</dt>
+              <dd>{textos.doctor}</dd>
+            </div>
+            <div>
+              <dt>Lugar</dt>
+              <dd>
+                {textos.sucursal}, {textos.sillon}
+              </dd>
+            </div>
+            <div>
+              <dt>Estado</dt>
+              <dd data-estado={c.estado}>
+                {ESTADO[c.estado]}
+                {choque ? " · choca con otra cita" : ""}
+              </dd>
+            </div>
+            <div>
+              <dt>La agendó</dt>
+              <dd>{ORIGEN[c.origen]}</dd>
+            </div>
+          </dl>
+          <div className="agenda-ficha-acciones">
+            {cambios.map((a) => (
+              <button
+                key={a}
+                type="button"
+                className="agenda-accion"
+                data-secundaria={a === "cancelada" || a === "agendada" || undefined}
+                data-accion-cita={a}
+                disabled={ocupada}
+                onClick={() => alEstado(a)}
+              >
+                {nombreDelCambio(c.estado, a)}
+              </button>
+            ))}
+            {puedeMover && viva && c.estado !== "atendida" && (
+              <button type="button" className="agenda-accion" data-secundaria data-accion-cita="mover" disabled={ocupada} onClick={alMover}>
+                Mover con el teclado
+              </button>
+            )}
+            {puedeVerPaciente && (
+              <button type="button" className="agenda-accion" data-secundaria onClick={alAbrirPaciente}>
+                Abrir su ficha
+              </button>
+            )}
+            <button ref={cerrar} type="button" className="agenda-accion" data-secundaria onClick={alCerrar}>
+              Cerrar
+            </button>
+          </div>
+          <p className="agenda-nota">Paciente ficticio · cada cambio queda en la bitácora con tu nombre</p>
+        </div>
+      </motion.div>
+    </>
+  );
+}

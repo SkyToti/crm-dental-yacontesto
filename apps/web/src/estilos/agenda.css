@@ -1,0 +1,1014 @@
+/* La agenda de verdad (subfase 1.4): la del prototipo (agenda.css y agenda-extra.css), que ya no es una pantalla
+   encima sino la página de adentro. Los nombres de clase son los del prototipo. Pensada primero para la PC de la
+   clínica (1280 px), y sin romperse en la tableta (1194) ni en el teléfono (390). */
+
+/* ── La página: en la PC y la tableta llena el alto y el día se reparte entre los sillones ──────────── */
+@media (min-width: 641px) {
+  .inicio-agenda {
+    height: 100dvh;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+}
+.agenda-pagina {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+}
+.agenda-pagina > .agenda-cabeza {
+  flex-wrap: wrap;
+}
+.agenda-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 18px;
+}
+
+/* las vistas y las sucursales: el punto lima debajo de la elegida (lima = lo que tú elegiste) */
+.agenda-vistas,
+.agenda-unidades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.agenda-unidades {
+  margin: 4px 0 0 -14px;
+}
+.agenda-vista,
+.agenda-unidad {
+  position: relative;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-control);
+  font-size: 15px;
+  color: var(--tinta-2);
+  transition: color 0.2s, background-color 0.2s;
+}
+.agenda-vista:hover,
+.agenda-unidad:hover {
+  background: var(--pastilla);
+  color: var(--tinta);
+}
+.agenda-vista[aria-selected="true"],
+.agenda-unidad[aria-selected="true"] {
+  color: var(--tinta);
+  font-weight: 500;
+}
+.agenda-vista[aria-selected="true"]::after,
+.agenda-unidad[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--lima);
+  box-shadow: 0 0 0 1px #a8ba0e;
+}
+
+/* navegar por fecha */
+.agenda-navega {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.agenda-fecha {
+  min-width: 13ch;
+  margin: 0 6px;
+  font-size: 18px;
+  text-align: center;
+}
+.agenda-flecha,
+.agenda-hoy {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--r-control);
+  font-size: 20px;
+  color: var(--tinta);
+}
+.agenda-hoy {
+  margin-left: 6px;
+  padding: 0 14px;
+  font-size: 15px;
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.22);
+}
+.agenda-hoy[data-hoy-activo] {
+  color: var(--tinta-2);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.1);
+}
+.agenda-flecha:hover,
+.agenda-hoy:hover {
+  background: var(--pastilla);
+}
+
+/* «agendando a…»: desde la ficha del paciente */
+.agenda-agendando {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--tinta);
+  color: #fff;
+  font-size: 15px;
+}
+.agenda-agendando strong {
+  font-weight: 500;
+}
+.agenda-agendando .agenda-accion[data-secundaria] {
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+/* ── El día ─────────────────────────────────────────────────────────────────────────────────────── */
+.agenda-dia,
+.agenda-semana,
+.agenda-mes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+.agenda-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 30px;
+}
+.agenda-en-vivo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+.agenda-en-vivo[data-canal="en_vivo"] {
+  color: var(--tinta);
+}
+.agenda-en-vivo:not([data-canal="en_vivo"]) .inicio-punto {
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--tinta-2);
+}
+
+/* resaltar a un doctor: el filtro único (DISENO.md §3, regla 11), con sus horas de ese día */
+.agenda-doctores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.agenda-doctor {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  font-size: 13.5px;
+  color: var(--tinta);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.18);
+}
+.agenda-doctor:hover {
+  background: var(--pastilla);
+}
+.agenda-doctor[aria-pressed="true"] {
+  background: var(--tinta);
+  color: #fff;
+  box-shadow: none;
+}
+
+.agenda-lienzo {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.agenda-lienzo-adentro {
+  position: relative;
+}
+.agenda-horas {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 24px;
+}
+.agenda-hora {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--tinta-2);
+}
+.agenda-carril {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 14px;
+  color: #fff;
+  cursor: cell;
+}
+.agenda-carril-fondo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.agenda-carril-grano {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-size: 180px 180px;
+  mix-blend-mode: overlay;
+  opacity: 0.16;
+  pointer-events: none;
+}
+/* lo que no atiende nadie (o el doctor del filtro): apagado, con trama; no se agenda ahí */
+.agenda-cerrado {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  background: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.22) 0 6px, rgba(0, 0, 0, 0.3) 6px 7px);
+  cursor: not-allowed;
+}
+.agenda-pasado {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.11));
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+}
+.agenda-sillon {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  margin: 0;
+  display: grid;
+  max-width: 76px;
+  font-size: 13px;
+  line-height: 1.05;
+  pointer-events: none;
+}
+.agenda-sillon-n {
+  font-size: 2.2rem;
+  font-weight: 300;
+}
+
+/* una cita: translúcida y oscura, para que el blanco se lea en cualquier parte del carril (medido en el prototipo) */
+.agenda-cita {
+  position: absolute;
+  top: 40px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  text-align: left;
+  color: #fff;
+  background: rgba(16, 22, 26, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+  cursor: grab;
+  touch-action: none;
+  transition: background-color 0.2s, box-shadow 0.2s, opacity 0.2s;
+}
+.agenda-cita:hover {
+  background: rgba(16, 22, 26, 0.4);
+}
+.agenda-cita:focus-visible {
+  outline: 1.5px solid var(--lima);
+  outline-offset: 1px;
+}
+.agenda-cita[data-estado="atendida"] {
+  background: rgba(16, 22, 26, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26);
+}
+.agenda-cita[data-estado="en_sillon"] {
+  background: rgba(16, 22, 26, 0.36);
+  box-shadow: inset 0 0 0 1.5px var(--lima);
+}
+.agenda-cita-hora {
+  font-size: 12px;
+}
+.agenda-cita-quien {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.agenda-cita-que {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.agenda-cita-ahora {
+  position: absolute;
+  right: 7px;
+  top: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lima);
+}
+/* la agendó la recepcionista de WhatsApp: un punto blanco abajo (la etiqueta lo dice para quien lee la pantalla) */
+.agenda-cita-whatsapp {
+  position: absolute;
+  left: 8px;
+  bottom: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+}
+.agenda-cita[data-tam="media"] {
+  padding: 7px 6px;
+}
+.agenda-cita[data-tam="media"] .agenda-cita-quien {
+  font-size: 13px;
+}
+.agenda-cita[data-tam="angosta"] {
+  padding: 7px 4px;
+}
+.agenda-cita[data-tam="angosta"] .agenda-cita-hora {
+  font-size: 11.5px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+/* la hora nunca va en vertical: si «10:30» no cabe en un renglón, «:30» baja al segundo */
+.agenda-cita-hora[data-partida] .agenda-cita-min {
+  display: block;
+}
+.agenda-cita[data-tam="angosta"] .agenda-cita-ahora {
+  display: none;
+}
+.agenda-lienzo[data-filtro] .agenda-cita[data-atenuada] {
+  opacity: 0.32;
+}
+.agenda-cita[data-arrastrando] {
+  z-index: 6;
+  cursor: grabbing;
+  background: rgba(255, 255, 255, 0.26);
+  box-shadow: inset 0 0 0 1.5px #fff, 0 14px 30px -12px rgba(0, 0, 0, 0.55);
+}
+.agenda-cita[data-moviendo] {
+  z-index: 6;
+  outline: 1.5px dashed var(--lima);
+  outline-offset: 2px;
+}
+/* mientras la base contesta: un poco más tenue */
+.agenda-cita[data-pendiente] {
+  opacity: 0.7;
+}
+/* el choque va en ámbar (un aviso), nunca en el rojo clínico */
+.agenda-cita[data-choque] {
+  box-shadow: inset 0 0 0 2px var(--ambar);
+  background: rgba(242, 181, 68, 0.2);
+}
+.agenda-cita[data-abierta] {
+  visibility: hidden;
+}
+
+/* al arrastrar: la sombra de dónde cae la cita, con su hora y su sillón; en ámbar si chocaría con otra */
+.agenda-previa {
+  position: absolute;
+  z-index: 4;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+.agenda-previa[data-choca] {
+  box-shadow: inset 0 0 0 2px var(--ambar);
+}
+.agenda-previa[data-fuera] {
+  background: transparent;
+  box-shadow: none;
+  outline: 1.5px dashed rgba(255, 255, 255, 0.8);
+  outline-offset: -1.5px;
+}
+.agenda-previa-texto {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--tinta);
+  color: #fff;
+  font-size: 12.5px;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px -10px rgba(0, 0, 0, 0.5);
+}
+.agenda-previa[data-choca] .agenda-previa-texto::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--ambar);
+  vertical-align: 0;
+}
+
+/* «ahora»: la línea lima, en tramos (se interrumpe sobre la cita en curso) */
+.agenda-ahora {
+  position: absolute;
+  top: 0;
+  width: 1.5px;
+  margin-left: -0.75px;
+  pointer-events: none;
+  z-index: 3;
+}
+.agenda-ahora-tramo {
+  position: absolute;
+  left: 0;
+  width: 1.5px;
+  background: var(--lima);
+}
+.agenda-ahora-hora {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--lima);
+  color: var(--tinta);
+  font-size: 12px;
+  font-weight: 500;
+}
+.agenda-vacia {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 120px;
+  margin: 0;
+  color: var(--tinta-2);
+  font-size: 16px;
+  text-align: center;
+}
+.agenda-instruccion {
+  align-self: center;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: var(--r-control);
+  background: var(--tinta);
+  color: #fff;
+  font-size: 14px;
+}
+
+/* las que ya no ocupan su hueco: canceladas y «no llegó», contadas y a un clic para reactivarlas */
+.agenda-apartadas {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.agenda-apartadas summary {
+  cursor: pointer;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.agenda-apartadas ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+/* ── La semana: doctor × día ────────────────────────────────────────────────────────────────────── */
+.agenda-rejilla {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+}
+.agenda-rejilla-fila {
+  display: contents;
+}
+.agenda-dia-nombre {
+  align-self: end;
+  padding-left: 6px;
+  font-size: 13px;
+  color: var(--tinta-2);
+}
+.agenda-dia-nombre[data-hoy] {
+  color: var(--tinta);
+  font-weight: 500;
+}
+.agenda-dia-hoy {
+  font-weight: 400;
+}
+.agenda-quien {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+}
+.agenda-quien-texto {
+  display: grid;
+  line-height: 1.2;
+}
+.agenda-quien-nombre {
+  font-size: 14.5px;
+}
+.agenda-quien-que {
+  font-size: 12.5px;
+  color: var(--tinta-2);
+}
+.agenda-celdas {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.agenda-celda {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 6px 10px;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 8px;
+  text-align: left;
+  line-height: 1.15;
+  color: #fff;
+}
+.agenda-celda-fondo {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.agenda-celda[data-libre] {
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.1);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(24, 25, 25, 0.035) 6px 7px);
+}
+.agenda-celda[data-hoy]:not([data-libre]) {
+  outline: 1.5px solid var(--lima);
+  outline-offset: -1.5px;
+}
+button.agenda-celda:focus-visible {
+  outline: 2px solid var(--tinta);
+  outline-offset: 2px;
+}
+.agenda-celda-u {
+  font-size: 14px;
+  font-weight: 500;
+}
+.agenda-celda-h {
+  font-size: 12px;
+}
+.agenda-celda-h > span:not(.agenda-celda-sep) {
+  white-space: nowrap;
+}
+
+/* ── El mes ─────────────────────────────────────────────────────────────────────────────────────── */
+.agenda-mes-rejilla {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+.agenda-mes-dia {
+  margin: 0;
+  padding-left: 8px;
+  font-size: 13px;
+  color: var(--tinta-2);
+}
+.agenda-mes-celda {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--tinta);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.08);
+  transition: box-shadow 0.2s;
+}
+.agenda-mes-celda:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.35);
+}
+.agenda-mes-celda[data-fuera] {
+  visibility: hidden;
+}
+.agenda-mes-celda[data-cerrado] {
+  background: transparent;
+  color: var(--tinta-2);
+}
+.agenda-mes-celda[data-hoy] {
+  box-shadow: inset 0 0 0 2px var(--lima), inset 0 0 0 3px #a8ba0e;
+}
+.agenda-mes-num {
+  font-size: 1.35rem;
+  font-weight: 300;
+  line-height: 1;
+}
+.agenda-mes-citas {
+  font-size: 12.5px;
+  color: var(--tinta-2);
+}
+.agenda-mes-lineas {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 9px;
+  display: grid;
+  gap: 3px;
+}
+.agenda-mes-linea {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(24, 25, 25, 0.08);
+}
+.agenda-mes-linea > span {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+  background: #4d5d67;
+}
+.agenda-mes-celda[data-pasado] .agenda-mes-linea > span {
+  background: #8b969c;
+}
+.agenda-mes-media {
+  display: none;
+}
+
+/* ── Las fichas: crecen desde su bloque (en el teléfono, hoja desde abajo) ──────────────────────── */
+.agenda-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  background: rgba(246, 246, 246, 0.72);
+}
+.agenda-ficha {
+  position: fixed;
+  z-index: 49;
+  left: max(20px, calc(50% - 250px));
+  right: max(20px, calc(50% - 250px));
+  top: 10dvh;
+  max-height: 84dvh;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--papel-tarjeta);
+  color: var(--tinta);
+  box-shadow: 0 1px 2px rgba(24, 25, 25, 0.08), 0 28px 60px -30px rgba(24, 25, 25, 0.55);
+}
+.agenda-ficha-cuerpo {
+  display: grid;
+  gap: 6px;
+  padding: 22px 24px 18px;
+  animation: aparece 0.25s var(--suave) 0.22s both;
+}
+.agenda-ficha-hora {
+  margin: 0;
+  font-size: 2.6rem;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.agenda-ficha-dura {
+  font-size: 16px;
+  color: var(--tinta-2);
+  letter-spacing: 0;
+}
+.agenda-ficha-quien {
+  margin: 8px 0 0;
+  font-size: 22px;
+  font-weight: 500;
+}
+.agenda-ficha-que {
+  margin: 0;
+  font-size: 16px;
+}
+.agenda-ficha-datos {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.agenda-ficha-datos div {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 14.5px;
+}
+.agenda-ficha-datos dt {
+  color: var(--tinta-2);
+}
+.agenda-ficha-datos dd {
+  margin: 0;
+}
+.agenda-ficha .agenda-ficha-acciones {
+  margin: 8px 0 6px;
+}
+.agenda-accion:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* la cita nueva */
+.agenda-campo {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+.agenda-campo input,
+.agenda-campo select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--campo);
+  color: var(--tinta);
+  font: inherit;
+  font-size: 15px;
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.14);
+}
+.agenda-campo input:focus-visible,
+.agenda-campo select:focus-visible {
+  outline: 2px solid var(--tinta);
+  outline-offset: 1px;
+}
+.agenda-nueva-fila {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.agenda-nueva-paciente {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 0;
+  font-size: 17px;
+}
+.agenda-nueva-fuera {
+  margin-top: 6px;
+}
+.agenda-nueva-choque {
+  margin: 6px 0 0;
+  padding: 9px 12px;
+  border-radius: var(--r-control);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1.5px var(--ambar);
+  font-size: 14px;
+}
+.agenda-nueva-choque::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--ambar);
+  vertical-align: 1px;
+}
+.agenda-nueva-alta .pac-formulario {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.agenda-buscar {
+  display: grid;
+  gap: 4px;
+}
+.agenda-buscar-lista {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  border-radius: var(--r-control);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.14);
+}
+.agenda-buscar-opcion {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.agenda-buscar-opcion[aria-selected="true"],
+.agenda-buscar-opcion:hover {
+  background: var(--pastilla);
+}
+.agenda-buscar-nadie {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.agenda-buscar-alta {
+  justify-self: start;
+}
+
+/* el aviso, siempre a la vista (la página del teléfono se desplaza) */
+.agenda-pagina > .agenda-aviso {
+  position: fixed;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  z-index: 50;
+}
+
+/* ── El teléfono: el día es una lista por hora; la semana, una fila por doctor; las fichas, hojas ──── */
+.agenda-pagina[data-telefono] .agenda-cabeza {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.agenda-pagina[data-telefono] .agenda-controles {
+  justify-content: flex-start;
+}
+.agenda-pagina[data-telefono] .agenda-resumen {
+  gap: 10px 18px;
+}
+.agenda-pagina[data-telefono] .agenda-doctores {
+  margin-left: 0;
+}
+.agenda-pagina[data-telefono] .agenda-fecha {
+  min-width: 0;
+  font-size: 16px;
+}
+.agenda-nueva-boton {
+  margin-left: auto;
+}
+.agenda-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.agenda-lista-hora {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+}
+.agenda-lista-h {
+  padding-top: 10px;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.agenda-lista-hora[data-ahora] .agenda-lista-h {
+  color: var(--tinta);
+  font-weight: 600;
+}
+.agenda-lista-hora ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.agenda-lista-cita {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  text-align: left;
+  color: #fff;
+  background: #3a4d57;
+}
+.agenda-lista-cita[data-estado="atendida"],
+.agenda-lista-cita[data-estado="no_llego"],
+.agenda-lista-cita[data-estado="cancelada"] {
+  background: #56656d;
+}
+.agenda-lista-cita[data-estado="cancelada"] .agenda-lista-quien {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.agenda-lista-cita[data-estado="en_sillon"] {
+  box-shadow: inset 0 0 0 2px var(--lima);
+}
+.agenda-lista-cita[data-choque] {
+  box-shadow: inset 0 0 0 2px var(--ambar);
+}
+.agenda-lista-quien {
+  font-size: 15px;
+  font-weight: 500;
+}
+.agenda-lista-que {
+  font-size: 13px;
+}
+.agenda-semana-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.agenda-semana-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.agenda-semana-dias {
+  display: flex;
+  gap: 3px;
+}
+.agenda-semana-chip {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: #fff;
+  background: #5c554e;
+  font-size: 12.5px;
+}
+.agenda-semana-chip[data-libre] {
+  color: var(--tinta-2);
+  background: none;
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.14);
+}
+.agenda-semana-chip[data-hoy] {
+  outline: 2px solid var(--lima);
+  outline-offset: 1px;
+}
+.agenda-pagina[data-telefono] .agenda-mes-celda {
+  min-height: 48px;
+  padding: 6px 5px 8px;
+}
+.agenda-pagina[data-telefono] .agenda-mes-num {
+  font-size: 1.1rem;
+}
+.agenda-pagina[data-telefono] .agenda-mes-citas-p,
+.agenda-pagina[data-telefono] .agenda-mes-celda[data-cerrado] .agenda-mes-citas {
+  display: none;
+}
+.agenda-pagina[data-telefono] .agenda-mes-citas {
+  line-height: 1;
+}
+.agenda-pagina[data-telefono] .agenda-mes-lineas {
+  display: none;
+}
+.agenda-pagina[data-telefono] .agenda-mes-media {
+  display: block;
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 6px;
+}
+@media (max-width: 640px) {
+  .agenda-ficha {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    max-height: 88dvh;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .agenda-ficha-cuerpo {
+    padding: 18px 16px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agenda-ficha-cuerpo {
+    animation: none;
+  }
+}
+
+.agenda-semana-nota {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+
+/* en la PC y la tableta, el aviso va sobre la nota al pie, no encima (su sombra la oscurecía: 3.8:1, medido en el prototipo) */
+@media (min-width: 641px) {
+  .agenda-pagina > .agenda-aviso {
+    bottom: 64px;
+  }
+}

@@ -1,0 +1,111 @@
+/**
+ * Las citas que se ven, al día y en vivo (subfase 1.4). Lee las de la ventana (de lo que pide la vista) y escucha las
+ * de sus sucursales: lo que cambia otra pantalla llega por Realtime y se aplica con su versión (aplicar, logica.ts).
+ * Si el canal se cae y vuelve, se vuelve a leer todo: lo que pasó mientras tanto no llegó en vivo.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Cliente } from "../supabase";
+import { catalogo as leerCatalogo, citasEntre, escucharCitas, nombresDe, type Catalogo, type EstadoDelCanal } from "./datos";
+import { aplicar, quitar, type Cita } from "./logica";
+
+export function useCatalogo(supabase: Cliente, empresa: string) {
+  const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    setCatalogo(null);
+    leerCatalogo(supabase, empresa)
+      .then((c) => vigente && setCatalogo(c))
+      .catch((e: Error) => vigente && setError(e.message));
+    return () => {
+      vigente = false;
+    };
+  }, [supabase, empresa]);
+  return { catalogo, error };
+}
+
+export function useCitas(supabase: Cliente, sucursales: readonly string[], ventana: { desde: Date; hasta: Date }) {
+  const [citas, setCitas] = useState<Cita[] | null>(null);
+  const [nombres, setNombres] = useState<Map<string, string>>(() => new Map());
+  const [error, setError] = useState<string | null>(null);
+  const [canal, setCanal] = useState<EstadoDelCanal>("conectando");
+  const clave = sucursales.join(",");
+  const desde = ventana.desde.getTime();
+  const hasta = ventana.hasta.getTime();
+  // lo que se ve, para lo que llega en vivo: una cita que se movió fuera de la ventana sale
+  const seVe = useCallback((c: Cita) => c.inicio.getTime() >= desde && c.inicio.getTime() < hasta && clave.split(",").includes(c.sucursal), [desde, hasta, clave]);
+  const version = useRef(0);
+
+  const leer = useCallback(async () => {
+    const v = ++version.current;
+    setError(null);
+    try {
+      const r = await citasEntre(supabase, clave.split(","), new Date(desde), new Date(hasta));
+      if (v !== version.current) return;
+      setCitas(r.citas);
+      setNombres((n) => new Map([...n, ...r.nombres]));
+    } catch (e) {
+      if (v === version.current) setError((e as Error).message);
+    }
+  }, [supabase, clave, desde, hasta]);
+
+  useEffect(() => {
+    setCitas(null);
+    void leer();
+  }, [leer]);
+
+  // Los nombres de los pacientes que llegaron en vivo y no estaban: se piden juntos, un momento después
+  const faltan = useRef(new Set<string>());
+  const pedirNombres = useRef<number | null>(null);
+  const nombrar = useCallback(
+    (paciente: string) => {
+      faltan.current.add(paciente);
+      if (pedirNombres.current !== null) return;
+      pedirNombres.current = window.setTimeout(() => {
+        const ids = [...faltan.current];
+        faltan.current.clear();
+        pedirNombres.current = null;
+        void nombresDe(supabase, ids).then((m) => setNombres((n) => new Map([...n, ...m])));
+      }, 120);
+    },
+    [supabase],
+  );
+
+  // En vivo: lo de las mismas sucursales, con las reglas por fila de quien mira
+  const seVeRef = useRef(seVe);
+  seVeRef.current = seVe;
+  const nombresRef = useRef(nombres);
+  nombresRef.current = nombres;
+  useEffect(() => {
+    let caido = false;
+    setCanal("conectando");
+    const dejar = escucharCitas(
+      supabase,
+      clave.split(","),
+      (e) => {
+        if (e.tipo === "baja") return setCitas((cs) => cs && quitar(cs, e.id));
+        if (!nombresRef.current.has(e.cita.paciente)) nombrar(e.cita.paciente);
+        setCitas((cs) => cs && aplicar(cs, e.cita, seVeRef.current));
+      },
+      (estado) => {
+        setCanal(estado);
+        if (estado === "sin_conexion") caido = true;
+        else if (estado === "en_vivo" && caido) {
+          caido = false;
+          void leer(); // lo que pasó mientras no hubo conexión
+        }
+      },
+    );
+    return () => {
+      dejar();
+      if (pedirNombres.current !== null) window.clearTimeout(pedirNombres.current);
+      pedirNombres.current = null;
+    };
+  }, [supabase, clave, nombrar, leer]);
+
+  /** Lo que contestó la base a un cambio de esta pantalla (o lo que se pinta antes de que conteste) */
+  const poner = useCallback((c: Cita) => setCitas((cs) => cs && aplicar(cs, c, seVeRef.current)), []);
+  const nombre = useCallback((paciente: string, n: string) => setNombres((m) => new Map(m).set(paciente, n)), []);
+
+  return { citas, nombres, error, canal, recargar: leer, poner, nombre };
+}

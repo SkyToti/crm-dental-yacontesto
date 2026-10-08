@@ -36,9 +36,13 @@ interface Props {
   alCerrar: () => void;
   /** el dueño importa la hoja de la clínica (lo «hecho por ti» de la instalación) */
   puedeImportar?: boolean;
+  /** abrir de entrada la ficha de este paciente (desde una cita de la agenda) */
+  inicial?: string | null;
+  /** «Agendar cita» desde su ficha: la agenda lo agenda en el hueco que se toque (1.4) */
+  alAgendar?: (p: Paciente) => void;
 }
 
-export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeImportar = false }: Props) {
+export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeImportar = false, inicial = null, alAgendar }: Props) {
   const empresa = opcion.empresa_id;
   const telefono = useTelefono();
   const hoy = fechaLocalYMD(new Date(), sucursal.zona_horaria);
@@ -149,6 +153,11 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeI
       .maybeSingle();
     if (data) abrir(data);
   };
+
+  // Desde una cita: su paciente, de entrada
+  useEffect(() => {
+    if (inicial) void abrirPorId(inicial);
+  }, [inicial]); // eslint: solo cuando cambia el paciente que se pide
 
   const alGuardar = (p: Paciente, antes: Paciente | null) => {
     abrir(p);
@@ -313,6 +322,7 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeI
               hoy={hoy}
               todasLasSucursales={opcion.puesto === "dueno"}
               alEditar={() => setDerecha({ tipo: "editar", paciente: derecha.paciente })}
+              alAgendar={alAgendar && (() => alAgendar(derecha.paciente))}
               alVolver={telefono ? () => setDerecha({ tipo: "vacio" }) : undefined}
             />
           )}

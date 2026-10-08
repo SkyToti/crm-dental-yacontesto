@@ -5,7 +5,6 @@
  */
 import type { Database } from "@crm/db/tipos";
 import type { Cliente } from "../supabase";
-import { diaDeHoy, rangoDe } from "../datos/rango";
 import type { Membresia, Sucursal } from "../sesion/donde";
 
 export type Puesto = Database["public"]["Enums"]["puesto"];
@@ -35,44 +34,6 @@ export async function dondeTrabajo(supabase: Cliente, usuario: string) {
     nombre: m.nombre,
   }));
   return { membresias, sucursales: sucursales.data as Sucursal[], misSucursales: mias.data.map((s) => s.sucursal_id) };
-}
-
-export interface CitaDeHoy {
-  id: string;
-  inicio: Date;
-  fin: Date;
-  estado: EstadoCita;
-  doctor: string | null;
-  sillon: string | null;
-  servicio: string | null;
-  /** null si quien mira no ve pacientes (el asistente de WhatsApp) */
-  paciente: string | null;
-}
-
-/** Las citas de hoy de una sucursal, en su zona horaria, por hora */
-export async function citasDeHoy(supabase: Cliente, sucursal: Sucursal, ahora = new Date()): Promise<CitaDeHoy[]> {
-  const { data, error } = await supabase
-    .from("citas")
-    .select("id, rango, estado, doctores(nombre), sillones(nombre), servicios(nombre), pacientes(nombre)")
-    .eq("sucursal_id", sucursal.id)
-    .overlaps("rango", diaDeHoy(ahora, sucursal.zona_horaria))
-    .order("rango");
-  if (error) throw falla("las citas de hoy");
-  return data.flatMap((c) => {
-    const rango = rangoDe(c.rango);
-    if (!rango) return [];
-    return [
-      {
-        id: c.id,
-        ...rango,
-        estado: c.estado,
-        doctor: c.doctores?.nombre ?? null,
-        sillon: c.sillones?.nombre ?? null,
-        servicio: c.servicios?.nombre ?? null,
-        paciente: c.pacientes?.nombre ?? null,
-      },
-    ];
-  });
 }
 
 export interface Persona {

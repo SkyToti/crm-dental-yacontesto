@@ -1,8 +1,8 @@
 /**
  * Adentro (subfase 1.2): la sesión ya está completa. Se lee dónde trabaja quien entró, se elige la empresa y
- * la sucursal activas (sola, si solo hay una) y se muestra Hoy. El dueño abre además «Personal». Todo lo de
- * aquí se desmonta al cambiar de usuario (App lo monta con la clave del usuario): nada de una persona queda
- * en la pantalla de la siguiente.
+ * la sucursal activas (sola, si solo hay una) y se muestra la agenda (1.4; antes, Hoy). El dueño abre además
+ * «Personal». Todo lo de aquí se desmonta al cambiar de usuario (App lo monta con la clave del usuario): nada de
+ * una persona queda en la pantalla de la siguiente.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, m as motion } from "motion/react";
@@ -11,10 +11,10 @@ import type { Cliente } from "../supabase";
 import { elegirDonde, opcionesDe, type Donde, type Opcion } from "../sesion/donde";
 import { almacenLocal, guardarRecientes, leerRecientes, recordar } from "../sesion/recientes";
 import { Arcada, IconoBuscar, IconoEquipo } from "../ui/iconos";
+import Agenda from "../agenda/Agenda";
 import Pacientes from "../pacientes/Pacientes";
 import Pantalla from "../ui/PantallaCompleta";
 import { dondeTrabajo, NOMBRE_DEL_PUESTO } from "./datos";
-import Hoy from "./Hoy";
 import Personal from "./Personal";
 
 const claveDonde = (usuario: string) => `crm.donde.${usuario}`;
@@ -44,6 +44,9 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
   const [eligiendo, setEligiendo] = useState(false);
   const [personal, setPersonal] = useState(false);
   const [pacientes, setPacientes] = useState(false);
+  // desde una cita: abrir la ficha de su paciente; desde la ficha de un paciente: agendarlo en la agenda
+  const [pacienteInicial, setPacienteInicial] = useState<string | null>(null);
+  const [agendarA, setAgendarA] = useState<{ id: string; nombre: string } | null>(null);
 
   useEffect(() => {
     dondeTrabajo(supabase, usuario)
@@ -117,7 +120,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
   }
 
   return (
-    <main className="inicio">
+    <main className="inicio inicio-agenda">
       <Barra alCambiarUsuario={alCambiarUsuario} quien={yo ? `${yo.nombre ?? sesion.user.email} · ${NOMBRE_DEL_PUESTO[yo.puesto]}` : undefined}>
         <motion.button
           layoutId="donde"
@@ -143,19 +146,48 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
         )}
       </Barra>
 
-      <Hoy supabase={supabase} donde={donde} />
+      <Agenda
+        supabase={supabase}
+        donde={donde}
+        usuario={usuario}
+        tapada={pacientes || personal || eligiendo}
+        agendarA={agendarA}
+        alTerminarDeAgendar={() => setAgendarA(null)}
+        alElegirSucursal={(s) => elegir({ opcion: donde.opcion, sucursal: s })}
+        alAbrirPaciente={(id) => {
+          setPacienteInicial(id);
+          setPacientes(true);
+        }}
+      />
 
-      <footer className="agenda-nota">Clínica ficticia y datos de ejemplo · Accesos con doble factor y pacientes (subfases 1.2 y 1.3) · La agenda llega en 1.4</footer>
+      <footer className="agenda-nota">
+        Clínica ficticia y datos de ejemplo · La agenda, los pacientes y los accesos con doble factor (subfases 1.2 a 1.4) · Cada cambio queda en la bitácora con tu nombre
+      </footer>
 
       <AnimatePresence>
         {eligiendo && (
-          <Pantalla layoutId="donde" titulo="¿Dónde trabajas hoy?" sub="Lo que ves en Hoy es de la sucursal que elijas." alCerrar={() => setEligiendo(false)}>
+          <Pantalla layoutId="donde" titulo="¿Dónde trabajas hoy?" sub="Lo que ves en la agenda es de la sucursal que elijas." alCerrar={() => setEligiendo(false)}>
             <ElegirDonde opciones={opciones} alElegir={elegir} actual={donde} />
           </Pantalla>
         )}
         {personal && yo && <Personal supabase={supabase} opcion={yo} alCerrar={() => setPersonal(false)} />}
         {pacientes && yo && (
-          <Pacientes supabase={supabase} opcion={yo} sucursal={donde.sucursal} puedeImportar={yo.puesto === "dueno"} alCerrar={() => setPacientes(false)} />
+          <Pacientes
+            supabase={supabase}
+            opcion={yo}
+            sucursal={donde.sucursal}
+            puedeImportar={yo.puesto === "dueno"}
+            inicial={pacienteInicial}
+            alAgendar={(p) => {
+              setPacientes(false);
+              setPacienteInicial(null);
+              setAgendarA({ id: p.id, nombre: p.nombre });
+            }}
+            alCerrar={() => {
+              setPacientes(false);
+              setPacienteInicial(null);
+            }}
+          />
         )}
       </AnimatePresence>
     </main>

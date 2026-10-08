@@ -1,4 +1,4 @@
-/* Adentro (subfase 1.2): la barra con la clínica, la sucursal y quién está; Hoy; elegir dónde y Personal.
+/* Adentro (subfase 1.2): la barra con la clínica, la sucursal y quién está; elegir dónde y Personal (la agenda, en agenda.css).
    Pensado primero para la PC de la clínica (Diego, 7-oct-2026) y sin romperse en la tableta ni en el teléfono. */
 
 .barra-lado {
@@ -29,58 +29,6 @@ button.inicio-clinica:not([aria-disabled]):hover {
 }
 button.inicio-clinica[aria-disabled] {
   cursor: default;
-}
-
-/* ── Hoy: las citas del día en renglones sobre línea fina ──────────────────────────────────────────── */
-.hoy {
-  min-height: 0;
-  overflow-y: auto;
-}
-.citas {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: var(--trazo) solid var(--linea);
-}
-.cita {
-  display: grid;
-  grid-template-columns: minmax(9.5em, max-content) minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 2px 20px;
-  padding: 12px 2px;
-  border-bottom: var(--trazo) solid var(--linea);
-}
-.cita-hora {
-  font-size: 16px;
-}
-.cita-quien {
-  font-size: 16px;
-}
-.cita-estado {
-  font-size: 14px;
-  color: var(--tinta-2);
-}
-.cita-detalle {
-  grid-column: 2 / -1;
-  font-size: 14px;
-  color: var(--tinta-2);
-}
-.cita[data-estado="cancelada"] .cita-quien,
-.cita[data-estado="cancelada"] .cita-hora {
-  color: var(--tinta-2);
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-}
-.cita[data-estado="en_sillon"] .cita-estado::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: var(--lima);
-  box-shadow: 0 0 0 1px #a8ba0e;
-  vertical-align: 1px;
 }
 
 /* ── Elegir dónde trabaja hoy ──────────────────────────────────────────────────────────────────────── */

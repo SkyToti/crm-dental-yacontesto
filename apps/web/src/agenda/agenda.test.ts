@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import {
+  ajustar,
+  aplicar,
+  carrilesDe,
+  citaDe,
+  corto,
+  destinoDelArrastre,
+  diaLargo,
+  diasDeLaSemana,
+  diasDeLaVista,
+  diasDelMes,
+  doctorCorto,
+  duracion,
+  escalaDelDia,
+  hh,
+  minutosEnElDia,
+  paso,
+  porHora,
+  resumenDe,
+  textoDelChoque,
+  tituloDe,
+  type Cita,
+  type FilaCita,
+} from "./logica";
+
+const CDMX = "America/Mexico_City";
+
+function fila(id: string, rango: string, extra: Partial<FilaCita> = {}): FilaCita {
+  return {
+    id,
+    version: 1,
+    rango,
+    estado: "agendada",
+    origen: "recepcion",
+    sucursal_id: "norte",
+    doctor_id: "ruiz",
+    sillon_id: "s1",
+    paciente_id: `p-${id}`,
+    servicio_id: null,
+    ...extra,
+  };
+}
+/** Una cita de Cuernavaca (UTC−6), de hora local a hora local */
+const cita = (id: string, desde: string, hasta: string, extra: Partial<FilaCita> = {}): Cita =>
+  citaDe(fila(id, `[${new Date(`${desde}:00-06:00`).toISOString()},${new Date(`${hasta}:00-06:00`).toISOString()})`, extra))!;
+
+describe("de la base a la pantalla", () => {
+  it("lee la fila como llega de la API y de Realtime", () => {
+    const api = citaDe(fila("a", '["2026-10-12 16:00:00+00","2026-10-12 17:00:00+00")'));
+    expect(api?.inicio.toISOString()).toBe("2026-10-12T16:00:00.000Z");
+    expect(api?.fin.toISOString()).toBe("2026-10-12T17:00:00.000Z");
+    expect(api).toMatchObject({ sucursal: "norte", doctor: "ruiz", sillon: "s1", paciente: "p-a", version: 1 });
+    expect(citaDe(fila("b", "[2026-10-12T16:00:00Z,2026-10-12T17:00:00Z)"))?.fin.toISOString()).toBe("2026-10-12T17:00:00.000Z");
+    expect(citaDe(fila("c", "no es un rango"))).toBeNull();
+  });
+
+  it("lo que llega en vivo: no se queda con una versión vieja, entra en orden y sale si ya no se ve", () => {
+    const seVe = (c: Cita) => c.inicio.toISOString().startsWith("2026-10-12");
+    const antes = [cita("a", "2026-10-12T09:00", "2026-10-12T10:00"), cita("b", "2026-10-12T11:00", "2026-10-12T12:00", { version: 3 })];
+    // una nueva, en su lugar por hora
+    const nueva = cita("c", "2026-10-12T10:00", "2026-10-12T10:30");
+    expect(aplicar(antes, nueva, seVe).map((c) => c.id)).toEqual(["a", "c", "b"]);
+    // el eco viejo de un cambio propio no la regresa
+    expect(aplicar(antes, cita("b", "2026-10-12T08:00", "2026-10-12T08:30", { version: 2 }), seVe)).toBe(antes);
+    // la misma versión o una nueva sí
+    expect(aplicar(antes, cita("b", "2026-10-12T08:00", "2026-10-12T08:30", { version: 4 }), seVe).map((c) => c.id)).toEqual(["b", "a"]);
+    // la movieron a otro día: sale
+    expect(aplicar(antes, cita("a", "2026-10-13T09:00", "2026-10-13T10:00", { version: 2 }), seVe).map((c) => c.id)).toEqual(["b"]);
+  });
+});
+
+describe("el día", () => {
+  it("los minutos de una cita, contados desde la medianoche de la sucursal del día que se ve", () => {
+    const c = cita("a", "2026-10-12T10:30", "2026-10-12T11:15");
+    expect(minutosEnElDia(c, "2026-10-12", CDMX)).toEqual({ desde: 630, hasta: 675 });
+    expect(minutosEnElDia(c, "2026-10-11", CDMX)).toEqual({ desde: 630 + 1440, hasta: 675 + 1440 });
+    expect(minutosEnElDia(c, "2026-10-12", "America/Cancun")).toEqual({ desde: 690, hasta: 735 });
+  });
+
+  it("de minutos a píxeles y de vuelta", () => {
+    const e = escalaDelDia({ desde: 540, hasta: 1140 }, 696, 96, 0);
+    expect(e.pxPorMin).toBe(1);
+    expect(e.x(540)).toBe(96);
+    expect(e.x(600)).toBe(156);
+    expect(e.minDe(e.x(777))).toBeCloseTo(777);
+    expect(ajustar(607)).toBe(600);
+    expect(ajustar(608)).toBe(615);
+  });
+
+  it("dónde cae una cita arrastrada: cada 15 minutos, sin salirse del tramo ni de los carriles", () => {
+    const tramo = { desde: 540, hasta: 1140 };
+    const o = { desde: 600, dura: 45, carril: 1 };
+    expect(destinoDelArrastre(o, 31, 0, 1, 100, 3, tramo)).toEqual({ desde: 630, carril: 1 });
+    expect(destinoDelArrastre(o, 22, 0, 1, 100, 3, tramo)).toEqual({ desde: 615, carril: 1 });
+    expect(destinoDelArrastre(o, 0, 160, 1, 100, 3, tramo)).toEqual({ desde: 600, carril: 2 });
+    expect(destinoDelArrastre(o, -500, -400, 1, 100, 3, tramo)).toEqual({ desde: 540, carril: 0 });
+    // no se sale por la derecha: termina, a lo más, cuando termina el tramo
+    expect(destinoDelArrastre(o, 900, 900, 1, 100, 3, tramo)).toEqual({ desde: 1095, carril: 2 });
+  });
+
+  it("los carriles: los sillones en orden, los de baja solo si tienen citas, y «Sin sillón» si hace falta", () => {
+    const sillones = [
+      { id: "s10", nombre: "Sillón 10", activo: true, sucursal_id: "norte" },
+      { id: "s2", nombre: "Sillón 2", activo: true, sucursal_id: "norte" },
+      { id: "baja", nombre: "Sillón 3", activo: false, sucursal_id: "norte" },
+      { id: "otro", nombre: "Sillón 1", activo: true, sucursal_id: "centro" },
+    ];
+    expect(carrilesDe(sillones, "norte", []).map((c) => c.nombre)).toEqual(["Sillón 2", "Sillón 10"]);
+    const citas = [cita("a", "2026-10-12T10:00", "2026-10-12T11:00", { sillon_id: "baja" }), cita("b", "2026-10-12T10:00", "2026-10-12T11:00", { sillon_id: null })];
+    expect(carrilesDe(sillones, "norte", citas).map((c) => c.id)).toEqual(["s2", "baja", "s10", null]);
+    // sin sillón y cancelada: no hace falta el carril
+    expect(carrilesDe(sillones, "norte", [cita("c", "2026-10-12T10:00", "2026-10-12T11:00", { sillon_id: null, estado: "cancelada" })]).map((c) => c.id)).toEqual(["s2", "s10"]);
+  });
+
+  it("la lista del teléfono por hora y el resumen", () => {
+    const citas = [
+      cita("b", "2026-10-12T10:30", "2026-10-12T11:00", { estado: "atendida" }),
+      cita("a", "2026-10-12T10:00", "2026-10-12T10:30", { estado: "en_sillon" }),
+      cita("c", "2026-10-12T12:00", "2026-10-12T12:30", { estado: "cancelada" }),
+    ];
+    expect(porHora(citas, "2026-10-12", CDMX).map(([h, cs]) => [h, cs.map((c) => c.id)])).toEqual([
+      [10, ["a", "b"]],
+      [12, ["c"]],
+    ]);
+    expect(resumenDe(citas)).toEqual({ citas: 2, atendidas: 1, porAtender: 1, fuera: 1 });
+  });
+});
+
+describe("los textos", () => {
+  it("horas, duraciones y nombres cortos", () => {
+    expect(hh(630)).toBe("10:30");
+    expect(hh(540)).toBe("9:00");
+    expect(duracion(45)).toBe("45 min");
+    expect(duracion(60)).toBe("1 h");
+    expect(duracion(90)).toBe("1 h 30 min");
+    expect(corto("Ana González Ruiz")).toBe("Ana G.");
+    expect(corto("Ana")).toBe("Ana");
+    expect(doctorCorto("Dra. Elena Ruiz Campos")).toBe("Dra. Ruiz");
+    expect(doctorCorto("Dr. Tomás Ibarra Lugo")).toBe("Dr. Ibarra");
+    expect(doctorCorto("Ruiz")).toBe("Ruiz");
+  });
+
+  it("el choque dice con quién y por qué; si la otra cita no se ve, lo dice sin decir cuál", () => {
+    const otra = { hora: "10:30", paciente: "Ana González Ruiz", doctor: "Dra. Ruiz", sillon: "Sillón 2" };
+    const propia = { doctor: "Dra. Ruiz", sillon: "Sillón 2", paciente: "Luis Pérez Soto" };
+    expect(textoDelChoque("doctor", otra, propia)).toBe("Choca con Ana G., a las 10:30: Dra. Ruiz ya tiene esa hora.");
+    expect(textoDelChoque("sillon", otra, propia)).toBe("Choca con Ana G., a las 10:30: Sillón 2 ya está ocupado.");
+    expect(textoDelChoque("paciente", otra, propia)).toBe("Ana G. ya tiene cita a las 10:30, con Dra. Ruiz.");
+    expect(textoDelChoque("doctor", null, propia)).toBe("Dra. Ruiz ya tiene otra cita a esa hora, en una sucursal que no ves.");
+    expect(textoDelChoque("paciente", null, propia)).toBe("Luis Pérez Soto ya tiene otra cita a esa hora, en una sucursal que no ves.");
+    expect(textoDelChoque("doctor", { ...otra, paciente: null }, propia)).toBe("Choca con otro paciente, a las 10:30: Dra. Ruiz ya tiene esa hora.");
+  });
+});
+
+describe("las fechas que se ven", () => {
+  it("los títulos del día, la semana y el mes", () => {
+    expect(diaLargo("2026-10-12")).toBe("lunes 12 de octubre");
+    expect(diaLargo("2027-01-04", "2026-10-12")).toBe("lunes 4 de enero de 2027");
+    expect(tituloDe("dia", "2026-10-14")).toBe("miércoles 14 de octubre");
+    expect(tituloDe("semana", "2026-10-14")).toBe("semana del 12 al 18 de octubre");
+    expect(tituloDe("semana", "2026-10-29")).toBe("semana del 26 de octubre al 1 de noviembre");
+    expect(tituloDe("mes", "2026-10-14")).toBe("octubre de 2026");
+  });
+
+  it("la semana, la cuadrícula del mes y los pasos", () => {
+    expect(diasDeLaSemana("2026-10-14")).toEqual(["2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17", "2026-10-18"]);
+    const octubre = diasDelMes("2026-10-14");
+    expect(octubre).toHaveLength(35);
+    expect(octubre[0]).toEqual({ fecha: "2026-09-28", num: 28, fuera: true });
+    expect(octubre[3]).toEqual({ fecha: "2026-10-01", num: 1, fuera: false });
+    expect(octubre[34]).toEqual({ fecha: "2026-11-01", num: 1, fuera: true });
+    expect(diasDelMes("2027-02-10")).toHaveLength(28); // febrero de 2027 empieza en lunes y dura 4 semanas
+    expect(paso("dia", "2026-10-31", 1)).toBe("2026-11-01");
+    expect(paso("semana", "2026-10-14", -1)).toBe("2026-10-07");
+    expect(paso("mes", "2026-12-15", 1)).toBe("2027-01-01");
+    expect(paso("mes", "2026-01-15", -1)).toBe("2025-12-01");
+    expect(diasDeLaVista("dia", "2026-10-14")).toEqual({ desde: "2026-10-14", dias: 1 });
+    expect(diasDeLaVista("semana", "2026-10-14")).toEqual({ desde: "2026-10-12", dias: 7 });
+    expect(diasDeLaVista("mes", "2026-10-14")).toEqual({ desde: "2026-09-28", dias: 35 });
+  });
+});

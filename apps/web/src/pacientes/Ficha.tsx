@@ -53,10 +53,12 @@ interface Props {
   /** el dueño ve las citas de todas las sucursales; los demás, las suyas */
   todasLasSucursales: boolean;
   alEditar: () => void;
+  /** «Agendar cita»: la agenda lo agenda en el hueco que se toque (1.4) */
+  alAgendar?: (() => void) | undefined;
   alVolver?: (() => void) | undefined;
 }
 
-export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucursales, alEditar, alVolver }: Props) {
+export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucursales, alEditar, alAgendar, alVolver }: Props) {
   const [citas, setCitas] = useState<CitaDePaciente[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ahora] = useState(() => new Date());
@@ -135,7 +137,12 @@ export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucurs
       )}
 
       <div className="agenda-ficha-acciones">
-        <button type="button" className="agenda-accion" onClick={alEditar}>
+        {alAgendar && (
+          <button type="button" className="agenda-accion" onClick={alAgendar}>
+            Agendar cita
+          </button>
+        )}
+        <button type="button" className="agenda-accion" data-secundaria={alAgendar ? true : undefined} onClick={alEditar}>
           Editar sus datos
         </button>
       </div>
