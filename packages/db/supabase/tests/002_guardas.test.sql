@@ -84,7 +84,11 @@ select set_eq(
     -- la agenda (1.4): agendar, mover y cambiar de estado, con los permisos de quien llama; lo abierto de cada doctor
     -- (lo usa también la regla por fila del asistente) y con qué cita chocó un cambio
     ('public.agendar_cita'), ('public.mover_cita'), ('public.cambiar_estado_cita'), ('privado.en_horario'),
-    ('privado.con_que_choca')$$,
+    ('privado.con_que_choca'),
+    -- la recepcionista de WhatsApp (1.5): el id del paciente para agendarle y las próximas citas de un teléfono. Las de
+    -- privado corren con privilegios y revisan que quien llama sea el asistente; las de public son su envoltura
+    ('privado.paciente_del_asistente'), ('privado.citas_del_telefono'), ('public.paciente_del_asistente'),
+    ('public.citas_del_telefono')$$,
   'authenticated ejecuta justo las funciones de su lista'
 );
 select set_eq(
@@ -95,7 +99,8 @@ select set_eq(
     -- ayudantes de las funciones del expediente y de los disparadores
     ('privado.puesto_en'), ('privado.doctor_en'), ('privado.abrir_expediente'),
     -- los disparadores
-    ('privado.anotar_en_bitacora'), ('privado.no_se_cambia'), ('privado.cuidar_nota'), ('privado.sellar_cita')$$,
+    ('privado.anotar_en_bitacora'), ('privado.no_se_cambia'), ('privado.cuidar_nota'), ('privado.sellar_cita'),
+    ('privado.revocar_llave')$$,
   'las funciones internas son justo estas: nadie de la API las ejecuta'
 );
 

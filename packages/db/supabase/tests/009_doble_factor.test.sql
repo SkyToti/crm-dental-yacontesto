@@ -10,8 +10,8 @@ select pruebas.escenario();
 -- Las tablas de public, exactas: una tabla nueva hace fallar la primera aserción hasta que alguien la
 -- agregue aquí, y desde ese momento todas las de abajo la revisan solas.
 create function pruebas.tablas() returns text[] language sql immutable as $$
-  select array['bitacora', 'citas', 'consultas', 'doctores', 'empresas', 'horarios_doctor', 'miembro_sucursales',
-               'miembros', 'pacientes', 'servicios', 'sillones', 'sucursales']
+  select array['bitacora', 'citas', 'consultas', 'doctores', 'empresas', 'horarios_doctor', 'llaves_asistente',
+               'miembro_sucursales', 'miembros', 'pacientes', 'servicios', 'sillones', 'sucursales']
 $$;
 -- Cuántas filas ve, en cada tabla, quien esté «del otro lado» en ese momento
 create function pruebas.filas_por_tabla() returns table (tabla text, filas bigint) language plpgsql as $$
@@ -33,7 +33,7 @@ select set_eq(
   'la lista de tablas de public está completa'
 );
 
--- ── Que lo de abajo no pase en vacío: con la sesión completa, la dueña ve filas en las 12 tablas ─────
+-- ── Que lo de abajo no pase en vacío: con la sesión completa, la dueña ve filas en las 13 tablas ─────
 select pruebas.como(pruebas.id('doctor_a_centro'));
 select lives_ok($$select privado.leer_notas(pruebas.id('paciente_a_1'))$$,
   'con aal2, el doctor abre el expediente (y deja su renglón en consultas)');

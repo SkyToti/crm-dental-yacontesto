@@ -3,7 +3,7 @@
 --
 -- Dos empresas ficticias, con un usuario de cada puesto (docs/decisiones/0005-matriz-de-permisos.md):
 --   A: la dueña; un doctor de Centro; una doctora que rota (Centro y Norte); recepción de Norte; el asistente
---      de WhatsApp de Centro; y una recepcionista dada de baja.
+--      de WhatsApp de Centro, con su llave (1.5); y una recepcionista dada de baja.
 --   B: su dueño y su recepcionista, en la sucursal Sur.
 -- Los ids se piden por nombre, pruebas.id('recepcion_a_norte'), para que cada prueba se lea como la matriz.
 
@@ -71,7 +71,7 @@ begin
     ('horario_dr_centro_lun'), ('horario_dra_rota_mar_centro'), ('horario_dra_rota_mie_norte'), ('horario_dr_b_lun'),
     ('limpieza_a'), ('limpieza_b'),
     ('paciente_a_1'), ('paciente_a_2'), ('paciente_b_1'),
-    ('cita_a_centro'), ('cita_a_norte'), ('cita_b_sur'),
+    ('cita_a_centro'), ('cita_a_norte'), ('cita_b_sur'), ('llave_a_centro'),
     ('nota_cerrada'), ('nota_borrador'), ('historia_a_1'), ('diente_a_1'), ('consentimiento_a_1');
 
   insert into auth.users (id, email)
@@ -105,6 +105,11 @@ begin
     (pruebas.id('empresa_a'), pruebas.id('asistente_a_centro'), pruebas.id('a_centro')),
     (pruebas.id('empresa_a'), pruebas.id('baja_a'), pruebas.id('a_centro')),
     (pruebas.id('empresa_b'), pruebas.id('recepcion_b'), pruebas.id('b_sur'));
+
+  -- La llave del asistente de Centro (subfase 1.5): solo su hash y su prefijo, como la emite YaContesto
+  insert into public.llaves_asistente (id, empresa_id, usuario_id, prefijo, hash) values
+    (pruebas.id('llave_a_centro'), pruebas.id('empresa_a'), pruebas.id('asistente_a_centro'),
+     'crm1.' || left(replace(pruebas.id('llave_a_centro')::text, '-', ''), 8), md5('llave de ejemplo') || md5('ficticia'));
 
   -- Los doctores de A tienen usuario: sus notas quedan ligadas a su cédula. El de B no entra al CRM.
   insert into public.doctores (id, empresa_id, usuario_id, nombre, cedula, especialidad) values

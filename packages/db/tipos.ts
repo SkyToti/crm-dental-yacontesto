@@ -293,6 +293,47 @@ export type Database = {
           },
         ]
       }
+      llaves_asistente: {
+        Row: {
+          creada_en: string
+          empresa_id: string
+          hash: string
+          id: string
+          prefijo: string
+          revocada_en: string | null
+          revocada_por: string | null
+          usuario_id: string
+        }
+        Insert: {
+          creada_en?: string
+          empresa_id: string
+          hash: string
+          id: string
+          prefijo: string
+          revocada_en?: string | null
+          revocada_por?: string | null
+          usuario_id: string
+        }
+        Update: {
+          creada_en?: string
+          empresa_id?: string
+          hash?: string
+          id?: string
+          prefijo?: string
+          revocada_en?: string | null
+          revocada_por?: string | null
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "llaves_asistente_empresa_id_usuario_id_fkey"
+            columns: ["empresa_id", "usuario_id"]
+            isOneToOne: true
+            referencedRelation: "miembros"
+            referencedColumns: ["empresa_id", "usuario_id"]
+          },
+        ]
+      }
       miembro_sucursales: {
         Row: {
           creado_en: string
@@ -376,6 +417,7 @@ export type Database = {
           id: string
           nombre: string
           nombre_busqueda: string | null
+          pre_registro: boolean
           telefono: string | null
         }
         Insert: {
@@ -389,6 +431,7 @@ export type Database = {
           id?: string
           nombre: string
           nombre_busqueda?: string | null
+          pre_registro?: boolean
           telefono?: string | null
         }
         Update: {
@@ -402,6 +445,7 @@ export type Database = {
           id?: string
           nombre?: string
           nombre_busqueda?: string | null
+          pre_registro?: boolean
           telefono?: string | null
         }
         Relationships: [
@@ -567,6 +611,7 @@ export type Database = {
           id: string
           nombre: string
           nombre_busqueda: string | null
+          pre_registro: boolean
           telefono: string | null
         }[]
         SetofOptions: {
@@ -590,6 +635,16 @@ export type Database = {
           version: number
         }[]
       }
+      citas_del_telefono: {
+        Args: { p_empresa: string; p_telefono: string }
+        Returns: {
+          cita_id: string
+          fin: string
+          inicio: string
+          servicio: string
+          version: number
+        }[]
+      }
       mover_cita: {
         Args: {
           p_cita: string
@@ -607,6 +662,10 @@ export type Database = {
           resultado: string
           version: number
         }[]
+      }
+      paciente_del_asistente: {
+        Args: { p_empresa: string; p_nombre: string; p_telefono: string }
+        Returns: string
       }
       posibles_duplicados: {
         Args: { p_candidatos: Json; p_empresa: string; p_excepto?: string }
