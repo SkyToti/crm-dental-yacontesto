@@ -529,6 +529,38 @@ export type Database = {
         }
         Returns: undefined
       }
+      buscar_pacientes: {
+        Args: { p_cuantos?: number; p_empresa: string; p_texto: string }
+        Returns: {
+          activo: boolean
+          correo: string | null
+          creado_en: string
+          creado_por: string | null
+          curp: string | null
+          empresa_id: string
+          fecha_nacimiento: string | null
+          id: string
+          nombre: string
+          nombre_busqueda: string | null
+          telefono: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "pacientes"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      posibles_duplicados: {
+        Args: { p_candidatos: Json; p_empresa: string; p_excepto?: string }
+        Returns: {
+          mismo_nombre: boolean
+          n: number
+          nombre: string
+          paciente_id: string
+          por: string
+        }[]
+      }
     }
     Enums: {
       estado_cita:

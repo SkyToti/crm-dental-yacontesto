@@ -76,6 +76,8 @@ select set_eq(
     ('public.alta_de_personal'),
     -- las que usan las restricciones de pacientes (el nombre para buscar y la CURP)
     ('privado.normalizar'), ('privado.curp_valida'),
+    -- buscar pacientes y sus posibles duplicados: con los permisos de quien llama, deciden las reglas por fila
+    ('public.buscar_pacientes'), ('public.posibles_duplicados'),
     -- el expediente: leer (cada lectura queda en consultas) y las notas
     ('privado.leer_historia'), ('privado.leer_notas'), ('privado.leer_odontograma'), ('privado.leer_consentimientos'),
     ('privado.escribir_nota'), ('privado.editar_nota'), ('privado.cerrar_nota')$$,
