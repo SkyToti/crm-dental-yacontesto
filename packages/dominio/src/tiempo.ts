@@ -37,17 +37,25 @@ export function zonaDeSucursal(tz?: string | null): string {
   return limpia;
 }
 
+/** Un formateador por zona (con y sin segundos): crearlo es lo caro, y la agenda convierte horas a cada rato (1.4) */
+const formateadores = new Map<string, Intl.DateTimeFormat>();
+
 function partes(instante: Date, zona: string, conSegundos: boolean): Record<string, string> {
-  const dtf = new Intl.DateTimeFormat("en-US", {
-    timeZone: zona,
-    hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(conSegundos ? { second: "2-digit" as const } : {}),
-  });
+  const clave = `${zona}|${conSegundos}`;
+  let dtf = formateadores.get(clave);
+  if (!dtf) {
+    dtf = new Intl.DateTimeFormat("en-US", {
+      timeZone: zona,
+      hour12: false,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      ...(conSegundos ? { second: "2-digit" as const } : {}),
+    });
+    formateadores.set(clave, dtf);
+  }
   const p: Record<string, string> = {};
   for (const parte of dtf.formatToParts(instante)) p[parte.type] = parte.value;
   if (p.hour === "24") p.hour = "00"; // medianoche puede venir como "24"
