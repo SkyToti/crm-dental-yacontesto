@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.servidor.json",
     "test": "vitest run",
     "build": "vite build",
-    "preview": "vite preview --port 5194"
+    "preview": "vite preview --port 5194",
+    "e2e": "node e2e/accesos.e2e.ts"
   },
   "dependencies": {
     "@crm/db": "workspace:*",

@@ -17,6 +17,7 @@
  * error), los correos @ejemplo.test (dominio reservado, RFC 2606) y las cédulas 000000N.
  */
 import { pathToFileURL } from "node:url";
+import { fechaLocalYMD, instanteLocal } from "@crm/dominio/tiempo";
 
 export const EMPRESA_EJEMPLO = "e1e00000-0000-4000-8000-000000000001";
 const NOMBRE_EMPRESA = "Clínica Dental Ejemplo (ficticia)";
@@ -143,22 +144,8 @@ export interface Conteos {
   citas: number;
 }
 
-/**
- * El SQL de la semilla y cuántas filas pone de cada cosa (para cuadrar contra la base).
- * lunes: «2026-10-12»; por omisión, el lunes de la semana actual en la Ciudad de México.
- * ahora: «2026-10-19T12:00:00-06:00», con su zona; por omisión, now().
- */
-export function semilla(opciones: { lunes?: string; ahora?: string } = {}): { sql: string; conteos: Conteos } {
-  const { lunes, ahora } = opciones;
-  if (lunes !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(lunes) || new Date(`${lunes}T00:00:00Z`).getUTCDay() !== 1)) {
-    throw new Error(`--lunes debe ser un lunes con forma AAAA-MM-DD (llegó «${lunes}»)`);
-  }
-  if (ahora !== undefined && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/.test(ahora)) {
-    throw new Error(`--ahora debe traer su zona, como 2026-10-19T12:00:00-06:00 (llegó «${ahora}»)`);
-  }
-  const lunesSql = lunes ? `date '${lunes}'` : `date_trunc('week', now() at time zone '${ZONA}')::date`;
-  const ahoraSql = ahora ? `timestamptz '${ahora}'` : "now()";
-
+/** Lo que sale del generador, en horas locales y sin zona: el SQL y la carga a la nube parten de aquí */
+function generar() {
   const r = azar(20261007);
   const sucursales = SUCURSALES.map((s) => ({ ...s, id: uuid(r), sillonIds: s.sillones.map(() => uuid(r)) }));
   const doctores = DOCTORES.map((d) => ({ ...d, id: uuid(r) }));
@@ -183,8 +170,22 @@ export function semilla(opciones: { lunes?: string; ahora?: string } = {}): { sq
     pacientes.push({ id: uuid(r), nombre: completo, telefono: `+52000${String(n).padStart(7, "0")}`, correo, nacimiento });
   }
 
-  // Las citas: cada doctor llena su horario, con huecos; luego cada cita toma un sillón libre de su sucursal
-  const citas: string[] = [];
+  // Las citas: cada doctor llena su horario, con huecos; luego cada cita toma un sillón libre de su sucursal.
+  // El orden de las llamadas al azar no se toca: con él, la clínica sale igual en cada corrida.
+  const citas: {
+    id: string;
+    sucursal: string;
+    doctor: string;
+    sillon: string;
+    paciente: string;
+    servicio: string;
+    dia: number;
+    desde: string;
+    hasta: string;
+    siPaso: string;
+    siViene: string;
+    origen: string;
+  }[] = [];
   for (let dia = 0; dia < 14; dia++) {
     const isodow = (dia % 7) + 1;
     if (isodow === 7) continue; // domingo, cerrado
@@ -214,14 +215,65 @@ export function semilla(opciones: { lunes?: string; ahora?: string } = {}): { sq
         const siPaso = sortear(r, [["atendida", 86], ["no_llego", 7], ["cancelada", 7]]);
         const siViene = sortear(r, [["agendada", 94], ["cancelada", 6]]);
         const origen = sortear(r, [["recepcion", 60], ["whatsapp", 25], ["doctor", 15]]);
-        citas.push(
-          `(${[uuid(r), s.id, c.doctor.id, s.sillonIds[sillon]!, elegir(r, pacientes).id, c.servicio.id]
-            .map((x) => `'${x}'`)
-            .join(", ")}, ${dia}, '${hora(c.inicio)}', '${hora(c.fin)}', '${siPaso}', '${siViene}', '${origen}')`,
-        );
+        const id = uuid(r);
+        citas.push({
+          id,
+          sucursal: s.id,
+          doctor: c.doctor.id,
+          sillon: s.sillonIds[sillon]!,
+          paciente: elegir(r, pacientes).id,
+          servicio: c.servicio.id,
+          dia,
+          desde: hora(c.inicio),
+          hasta: hora(c.fin),
+          siPaso,
+          siViene,
+          origen,
+        });
       }
     }
   }
+  return { sucursales, doctores, servicios, horarios, pacientes, citas };
+}
+
+function conteosDe(g: ReturnType<typeof generar>): Conteos {
+  return {
+    sucursales: g.sucursales.length,
+    doctores: g.doctores.length,
+    sillones: g.sucursales.reduce((n, s) => n + s.sillones.length, 0),
+    servicios: g.servicios.length,
+    horarios: g.horarios.length,
+    pacientes: g.pacientes.length,
+    citas: g.citas.length,
+  };
+}
+
+function validarLunes(lunes: string | undefined) {
+  if (lunes !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(lunes) || new Date(`${lunes}T00:00:00Z`).getUTCDay() !== 1)) {
+    throw new Error(`--lunes debe ser un lunes con forma AAAA-MM-DD (llegó «${lunes}»)`);
+  }
+}
+
+/**
+ * El SQL de la semilla y cuántas filas pone de cada cosa (para cuadrar contra la base).
+ * lunes: «2026-10-12»; por omisión, el lunes de la semana actual en la Ciudad de México.
+ * ahora: «2026-10-19T12:00:00-06:00», con su zona; por omisión, now().
+ */
+export function semilla(opciones: { lunes?: string; ahora?: string } = {}): { sql: string; conteos: Conteos } {
+  const { lunes, ahora } = opciones;
+  validarLunes(lunes);
+  if (ahora !== undefined && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/.test(ahora)) {
+    throw new Error(`--ahora debe traer su zona, como 2026-10-19T12:00:00-06:00 (llegó «${ahora}»)`);
+  }
+  const lunesSql = lunes ? `date '${lunes}'` : `date_trunc('week', now() at time zone '${ZONA}')::date`;
+  const ahoraSql = ahora ? `timestamptz '${ahora}'` : "now()";
+
+  const g = generar();
+  const { sucursales, doctores, servicios, horarios, pacientes } = g;
+  const citas = g.citas.map(
+    (c) =>
+      `(${[c.id, c.sucursal, c.doctor, c.sillon, c.paciente, c.servicio].map((x) => `'${x}'`).join(", ")}, ${c.dia}, '${c.desde}', '${c.hasta}', '${c.siPaso}', '${c.siViene}', '${c.origen}')`,
+  );
 
   const valores = (filas: string[]) => filas.join(",\n  ");
   const e = `'${EMPRESA_EJEMPLO}'`;
@@ -269,17 +321,74 @@ join public.sucursales s on s.id = c.sucursal_id::uuid;
 commit;
 `;
 
+  return { sql, conteos: conteosDe(g) };
+}
+
+/** El lunes de la semana de «ahora», en la Ciudad de México (lo mismo que date_trunc('week', …) del SQL) */
+export function lunesDe(ahora: Date): string {
+  const hoy = new Date(`${fechaLocalYMD(ahora, ZONA)}T00:00:00Z`);
+  hoy.setUTCDate(hoy.getUTCDate() - ((hoy.getUTCDay() + 6) % 7));
+  return hoy.toISOString().slice(0, 10);
+}
+
+const masDias = (ymd: string, dias: number) => {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Las mismas filas que el SQL, listas para la API de datos: así la carga a la nube (cargar.ts) no tiene que
+ * pasar 130 KB de SQL por el MCP. Aquí la zona la convierte @crm/dominio/tiempo, como en la app;
+ * pruebas/semilla.test.ts comprueba que sale exactamente lo mismo que con el SQL.
+ */
+export function filasDeSemilla(opciones: { lunes?: string; ahora?: Date } = {}) {
+  const ahora = opciones.ahora ?? new Date();
+  validarLunes(opciones.lunes);
+  const lunes = opciones.lunes ?? lunesDe(ahora);
+  const g = generar();
+  const empresa_id = EMPRESA_EJEMPLO;
   return {
-    sql,
-    conteos: {
-      sucursales: sucursales.length,
-      doctores: doctores.length,
-      sillones: sucursales.reduce((n, s) => n + s.sillones.length, 0),
-      servicios: servicios.length,
-      horarios: horarios.length,
-      pacientes: pacientes.length,
-      citas: citas.length,
-    },
+    conteos: conteosDe(g),
+    empresas: [{ id: empresa_id, nombre: NOMBRE_EMPRESA }],
+    sucursales: g.sucursales.map((s) => ({ id: s.id, empresa_id, nombre: s.nombre, zona_horaria: ZONA })),
+    doctores: g.doctores.map((d) => ({ id: d.id, empresa_id, nombre: d.nombre, cedula: d.cedula, especialidad: d.especialidad })),
+    sillones: g.sucursales.flatMap((s) => s.sillones.map((nombre, i) => ({ id: s.sillonIds[i]!, empresa_id, sucursal_id: s.id, nombre }))),
+    horarios_doctor: g.horarios.map((h) => ({
+      id: h.id,
+      empresa_id,
+      doctor_id: h.doctor.id,
+      sucursal_id: h.sucursal.id,
+      dia: h.dia,
+      abre: h.h.abre,
+      cierra: h.h.cierra,
+    })),
+    servicios: g.servicios.map((s) => ({ id: s.id, empresa_id, nombre: s.nombre, duracion_min: s.min, precio: s.precio })),
+    pacientes: g.pacientes.map((p) => ({
+      id: p.id,
+      empresa_id,
+      nombre: p.nombre,
+      telefono: p.telefono,
+      correo: p.correo,
+      fecha_nacimiento: p.nacimiento,
+    })),
+    citas: g.citas.map((c) => {
+      const fecha = masDias(lunes, c.dia);
+      const inicio = instanteLocal(`${fecha}T${c.desde}:00`, ZONA);
+      const fin = instanteLocal(`${fecha}T${c.hasta}:00`, ZONA);
+      return {
+        id: c.id,
+        empresa_id,
+        sucursal_id: c.sucursal,
+        doctor_id: c.doctor,
+        sillon_id: c.sillon,
+        paciente_id: c.paciente,
+        servicio_id: c.servicio,
+        rango: `[${inicio.toISOString()},${fin.toISOString()})`,
+        estado: fin.getTime() <= ahora.getTime() ? c.siPaso : c.siViene,
+        origen: c.origen,
+      };
+    }),
   };
 }
 

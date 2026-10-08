@@ -12,6 +12,7 @@ dist/
 .vercel/
 
 # Capturas y salidas de las verificaciones
+.pruebas/
 capturas/
 test-results/
 playwright-report/

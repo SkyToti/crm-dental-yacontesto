@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { semilla } from "../semilla/semilla";
+import { filasDeSemilla, lunesDe, semilla } from "../semilla/semilla";
 import { baseNueva } from "./entorno";
 
 /**
@@ -80,6 +80,38 @@ describe("la semilla «Clínica Dental Ejemplo»", () => {
     } finally {
       await db.close();
     }
+  });
+
+  it("lo que carga cargar.ts en la nube es exactamente lo que deja el SQL", async () => {
+    const db = await baseNueva();
+    try {
+      await db.exec(semilla({ lunes: "2026-10-12", ahora: "2026-10-19T12:00:00-06:00" }).sql);
+      const filas = filasDeSemilla({ lunes: "2026-10-12", ahora: new Date("2026-10-19T12:00:00-06:00") });
+
+      const enLaBase = (
+        await db.query<{ id: string; inicio: Date; fin: Date; estado: string; origen: string }>(
+          `select id::text, lower(rango) as inicio, upper(rango) as fin, estado::text, origen::text from public.citas order by id`,
+        )
+      ).rows.map((c) => `${c.id} [${c.inicio.toISOString()},${c.fin.toISOString()}) ${c.estado} ${c.origen}`);
+      const delScript = filas.citas
+        .map((c) => `${c.id} ${c.rango} ${c.estado} ${c.origen}`)
+        .sort((a, b) => (a < b ? -1 : 1));
+      expect(delScript).toEqual(enLaBase);
+
+      const ids = async (tabla: string) =>
+        (await db.query<{ id: string }>(`select id::text from public.${tabla} order by id`)).rows.map((r) => r.id);
+      for (const tabla of ["sucursales", "doctores", "sillones", "horarios_doctor", "servicios", "pacientes"] as const) {
+        expect(filas[tabla].map((f) => f.id).sort(), tabla).toEqual(await ids(tabla));
+      }
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("el lunes de la semana, en la Ciudad de México", () => {
+    expect(lunesDe(new Date("2026-10-08T03:30:00Z"))).toBe("2026-10-05"); // miércoles 7 en la noche
+    expect(lunesDe(new Date("2026-10-12T05:59:00Z"))).toBe("2026-10-05"); // todavía domingo 11
+    expect(lunesDe(new Date("2026-10-12T06:00:00Z"))).toBe("2026-10-12"); // ya lunes 12
   });
 
   it("rechaza fechas que no sirven", () => {

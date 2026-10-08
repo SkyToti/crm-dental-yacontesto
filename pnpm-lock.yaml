@@ -222,6 +222,10 @@ importers:
         version: 5.0.3(@types/node@24.19.1)(vite@8.3.3(@types/node@24.19.1))
 
   packages/db:
+    dependencies:
+      '@crm/dominio':
+        specifier: workspace:*
+        version: link:../dominio
     devDependencies:
       '@electric-sql/pglite':
         specifier: 0.5.8
