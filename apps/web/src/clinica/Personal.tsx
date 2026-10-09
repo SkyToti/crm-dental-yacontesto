@@ -5,7 +5,8 @@
  * Desde 1.5, también las llaves de la recepcionista de WhatsApp: el dueño las ve y las revoca (docs/decisiones/0009).
  */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { esquemaAlta, camposDe, type AltaHecha, type PuestoDeAlta } from "@crm/dominio/accesos";
+import { camposDe, type AltaHecha, type PuestoDeAlta } from "@crm/dominio/accesos";
+import { esquemaAlta } from "@crm/dominio/personal";
 import type { Cliente } from "../supabase";
 import type { Opcion } from "../sesion/donde";
 import { marcarUso } from "../sesion/uso";

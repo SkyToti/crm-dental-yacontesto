@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { LazyMotion, MotionConfig } from "motion/react";
 import { MINUTOS_SIN_USO } from "@crm/dominio/accesos";
 import Clinica from "./clinica/Clinica";
+import { precargar } from "./perezosas";
 import Acceso, { Columna } from "./sesion/Acceso";
 import { useSesion } from "./sesion/useSesion";
 import { useSinUso } from "./sesion/useSinUso";
@@ -10,6 +12,8 @@ import { supabase, type Cliente } from "./supabase";
 const cargarFunciones = () => import("./motor/funciones").then((r) => r.default);
 
 export default function App() {
+  // Lo que baja aparte (perezosas.tsx), en cuanto hay un rato libre: así ya está cuando alguien lo abre
+  useEffect(() => precargar(), []);
   return (
     <LazyMotion features={cargarFunciones} strict>
       <MotionConfig reducedMotion="user">{supabase ? <ConSesion supabase={supabase} /> : <SinConfigurar />}</MotionConfig>

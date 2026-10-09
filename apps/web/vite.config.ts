@@ -73,6 +73,19 @@ export default defineConfig({
   build: {
     target: "es2022",
     reportCompressedSize: false,
+    rolldownOptions: {
+      output: {
+        // React y Supabase van en piezas propias (1.7): las dos bajan al abrir, pero no cambian de una versión a otra
+        // de la app, así que el navegador y el service worker las conservan. Solo lo que baja al abrir: un grupo que
+        // atrapara módulos de una pantalla diferida los traería al principio.
+        codeSplitting: {
+          groups: [
+            { name: "react", test: /[\\/]node_modules[\\/](?:\.pnpm[\\/])?(?:react|react-dom|scheduler)[@\\/]/ },
+            { name: "supabase", test: /[\\/]node_modules[\\/](?:\.pnpm[\\/])?(?:@supabase|iceberg-js|tslib)[+@\\/]/ },
+          ],
+        },
+      },
+    },
   },
   test: {
     include: ["src/**/*.test.ts", "servidor/**/*.test.ts", "e2e/**/*.test.ts"],

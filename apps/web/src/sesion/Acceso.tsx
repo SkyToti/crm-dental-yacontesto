@@ -6,7 +6,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { AuthError } from "@supabase/supabase-js";
-import { esquemaContrasena, LARGO_MINIMO_CONTRASENA } from "@crm/dominio/accesos";
+import { LARGO_MINIMO_CONTRASENA, problemaDeContrasena } from "@crm/dominio/accesos";
 import type { Cliente } from "../supabase";
 import { Arcada, IconoCerrar } from "../ui/iconos";
 import type { Etapa } from "./etapa";
@@ -348,8 +348,8 @@ function NuevaContrasena(props: {
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
-    const valida = esquemaContrasena.safeParse({ nueva });
-    if (!valida.success) return setErrores({ nueva: valida.error.issues[0]?.message });
+    const problema = problemaDeContrasena(nueva);
+    if (problema) return setErrores({ nueva: problema });
     if (nueva !== otraVez) return setErrores({ otraVez: "No es igual a la de arriba." });
     setErrores({});
     setEnviando(true);

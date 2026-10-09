@@ -1,12 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  ALFABETO_TEMPORAL,
-  contrasenaTemporal,
-  esquemaAlta,
-  esquemaContrasena,
-  MINUTOS_SIN_USO,
-  restanteSinUso,
-} from "./accesos";
+import { ALFABETO_TEMPORAL, contrasenaTemporal, MINUTOS_SIN_USO, problemaDeContrasena, restanteSinUso } from "./accesos";
+import { esquemaAlta, esquemaContrasena } from "./personal";
 
 const EMPRESA = "e1e00000-0000-4000-8000-000000000001";
 const CENTRO = "11111111-1111-4111-8111-111111111111";
@@ -59,6 +54,21 @@ describe("la contraseña nueva", () => {
   it("y no pasa de 72 bytes, el límite de bcrypt (una ñ ocupa 2)", () => {
     expect(esquemaContrasena.safeParse({ nueva: "ñ".repeat(36) }).success).toBe(true);
     expect(esquemaContrasena.safeParse({ nueva: "ñ".repeat(37) }).success).toBe(false);
+  });
+
+  // La pantalla de entrar la revisa sin Zod (1.7: así Zod no baja con la primera pantalla) y la función de Vercel con
+  // Zod: tienen que decir lo mismo, con el mismo mensaje
+  it("la pantalla de entrar y la función dicen lo mismo, caso por caso", () => {
+    const casos = ["", "123456789", "1234567890", "una frase corta", "ñ".repeat(36), "ñ".repeat(37), "a".repeat(72), "a".repeat(73), "😀".repeat(18), "😀".repeat(19)];
+    for (const nueva of casos) {
+      const zod = esquemaContrasena.safeParse({ nueva });
+      expect(problemaDeContrasena(nueva), nueva).toBe(zod.success ? null : zod.error.issues[0]?.message);
+    }
+  });
+
+  it("accesos.ts no carga Zod: lo usan la pantalla de entrar y el cierre por falta de uso", () => {
+    const fuente = readFileSync(new URL("./accesos.ts", import.meta.url), "utf8");
+    expect(fuente).not.toMatch(/from\s+["']zod/);
   });
 });
 

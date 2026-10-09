@@ -5,7 +5,8 @@
  * secreta pone la nueva y quita la marca en el mismo paso, así que no hay un momento con contraseña nueva y
  * marca vieja, ni al revés. Después la app refresca su sesión y la base vuelve a darle lo suyo.
  */
-import { camposDe, esquemaContrasena } from "@crm/dominio/accesos";
+import { camposDe } from "@crm/dominio/accesos";
+import { esquemaContrasena } from "@crm/dominio/personal";
 import type { Entorno } from "./entorno";
 import { conContrasenaTemporal, cuerpoJson, fallo, sesionDe } from "./http";
 import { clienteServicio } from "./supabase";

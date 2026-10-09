@@ -13,11 +13,10 @@ import type { Opcion, Sucursal } from "../sesion/donde";
 import { Aviso, type DatosAviso } from "../ui/Aviso";
 import Pantalla from "../ui/PantallaCompleta";
 import { useTelefono } from "../ui/pantalla";
-import Expediente from "../expediente/Expediente";
 import { buscar, guardar, pagina, POR_PAGINA, type Paciente } from "./datos";
 import Ficha from "./Ficha";
 import FormularioPaciente from "./FormularioPaciente";
-import Importar from "./Importar";
+import { Expediente, Importar } from "../perezosas";
 import { consultaUtil } from "./logica";
 
 type Derecha = { tipo: "vacio" } | { tipo: "ficha"; paciente: Paciente } | { tipo: "alta" } | { tipo: "editar"; paciente: Paciente };

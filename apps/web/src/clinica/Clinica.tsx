@@ -12,10 +12,9 @@ import { elegirDonde, opcionesDe, type Donde, type Opcion } from "../sesion/dond
 import { almacenLocal, guardarRecientes, leerRecientes, recordar } from "../sesion/recientes";
 import { Arcada, IconoBuscar, IconoEquipo } from "../ui/iconos";
 import Agenda from "../agenda/Agenda";
-import Pacientes from "../pacientes/Pacientes";
+import { Pacientes, Personal } from "../perezosas";
 import Pantalla from "../ui/PantallaCompleta";
 import { dondeTrabajo, NOMBRE_DEL_PUESTO } from "./datos";
-import Personal from "./Personal";
 
 const claveDonde = (usuario: string) => `crm.donde.${usuario}`;
 

@@ -10,7 +10,8 @@
  * 5. La contraseña temporal vuelve una sola vez, para la pantalla del dueño. No se guarda en ningún otro lado.
  */
 import type { PostgrestError } from "@supabase/supabase-js";
-import { camposDe, contrasenaTemporal, esquemaAlta, type AltaHecha } from "@crm/dominio/accesos";
+import { camposDe, contrasenaTemporal, type AltaHecha } from "@crm/dominio/accesos";
+import { esquemaAlta } from "@crm/dominio/personal";
 import type { Entorno } from "./entorno";
 import { conContrasenaTemporal, cuerpoJson, fallo, json, sesionDe } from "./http";
 import { clienteComo, clienteServicio } from "./supabase";

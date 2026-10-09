@@ -33,7 +33,7 @@ import { Aviso, type DatosAviso } from "../ui/Aviso";
 import { useTelefono } from "../ui/pantalla";
 import Dia, { ESTADO, type Previa, type Textos } from "./Dia";
 import FichaCita from "./FichaCita";
-import FichaNueva from "./FichaNueva";
+import { FichaNueva } from "../perezosas";
 import ListaDia from "./ListaDia";
 import Mes from "./Mes";
 import Semana from "./Semana";

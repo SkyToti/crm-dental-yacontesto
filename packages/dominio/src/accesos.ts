@@ -4,45 +4,22 @@
  * Decide la base: sin la sesión completa (segundo factor y sin la contraseña temporal) no da nada, y el alta
  * la hace public.alta_de_personal con las reglas por fila. Esto valida antes, con las mismas reglas, para que
  * el error se vea junto al campo y no como un 400.
+ *
+ * Sin Zod (1.7): este módulo baja con la primera pantalla (la de entrar y el cierre por falta de uso). Los esquemas de
+ * Zod del alta y de la contraseña viven en personal.ts.
  */
-import { z } from "zod";
 
 /** Los puestos que el dueño da de alta desde la app. A otro dueño y al asistente los da de alta YaContesto. */
 export const PUESTOS_DE_ALTA = ["doctor", "recepcion"] as const;
 export type PuestoDeAlta = (typeof PUESTOS_DE_ALTA)[number];
 
-// z.guid y no z.uuid: el formato basta, y el tipo uuid de la base valida lo demás
-const id = (mensaje: string) => z.guid({ error: mensaje });
-
-export const esquemaAlta = z
-  .object({
-    empresa: id("Falta la empresa."),
-    correo: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .pipe(z.email({ error: "Escribe un correo válido." })),
-    nombre: z
-      .string()
-      .trim()
-      .min(1, { error: "Escribe su nombre." })
-      .max(120, { error: "El nombre va en 120 caracteres o menos." }),
-    puesto: z.enum(PUESTOS_DE_ALTA, { error: "El puesto es doctor o recepción." }),
-    sucursales: z
-      .array(id("Esa sucursal no es válida."))
-      .min(1, { error: "Elige al menos una sucursal." })
-      .max(50)
-      .transform((s) => [...new Set(s)]),
-    doctor: id("Esa ficha de doctor no es válida.").nullish(),
-  })
-  .refine((a) => !a.doctor || a.puesto === "doctor", {
-    error: "La ficha de doctor solo va con el puesto de doctor.",
-    path: ["doctor"],
-  });
-export type Alta = z.output<typeof esquemaAlta>;
+/** Lo que trae un error de Zod (sin cargar Zod para leerlo) */
+interface ErrorDeCampos {
+  issues: readonly { path: readonly PropertyKey[]; message: string }[];
+}
 
 /** El primer mensaje de cada campo, para ponerlo junto a él en la pantalla (o devolverlo en un 400) */
-export function camposDe(error: z.ZodError): Record<string, string> {
+export function camposDe(error: ErrorDeCampos): Record<string, string> {
   const campos: Record<string, string> = {};
   for (const i of error.issues) campos[String(i.path[0] ?? "general")] ??= i.message;
   return campos;
@@ -57,15 +34,15 @@ export interface AltaHecha {
 
 export const LARGO_MINIMO_CONTRASENA = 10;
 
-// bcrypt, con el que Supabase Auth guarda las contraseñas, solo toma los primeros 72 bytes
-export const esquemaContrasena = z.object({
-  nueva: z
-    .string()
-    .min(LARGO_MINIMO_CONTRASENA, { error: `Usa al menos ${LARGO_MINIMO_CONTRASENA} caracteres.` })
-    .refine((s) => new TextEncoder().encode(s).length <= 72, {
-      error: "Es demasiado larga: usa menos de 72 letras (las letras con acento cuentan doble).",
-    }),
-});
+/**
+ * Lo que le falta a una contraseña nueva, o null si sirve. bcrypt, con el que Supabase Auth guarda las contraseñas,
+ * solo toma los primeros 72 bytes. La usan la pantalla de entrar y, dentro de Zod, la función de Vercel (personal.ts).
+ */
+export function problemaDeContrasena(nueva: string): string | null {
+  if (nueva.length < LARGO_MINIMO_CONTRASENA) return `Usa al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`;
+  if (new TextEncoder().encode(nueva).length > 72) return "Es demasiado larga: usa menos de 72 letras (las letras con acento cuentan doble).";
+  return null;
+}
 
 /** Minúsculas y dígitos sin 0, o, 1, l ni i: no se confunden al dictarla en voz alta o leerla en la pantalla */
 export const ALFABETO_TEMPORAL = "abcdefghjkmnpqrstuvwxyz23456789";
