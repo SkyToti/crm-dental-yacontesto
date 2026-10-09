@@ -61,8 +61,11 @@ button.inicio-clinica[aria-disabled] {
   min-height: 0;
   overflow-y: auto;
 }
+/* En el teléfono se desplaza la hoja entera: el cuerpo crece con su contenido (con min-height: 0 se quedaba del alto
+   que le sobraba y la nota al pie se le encimaba; el recorrido de 1.7 en el iPhone, como el expediente en 1.6) */
 .agenda[data-telefono] .personal {
   grid-template-columns: minmax(0, 1fr);
+  min-height: auto;
   overflow: visible;
 }
 .equipo,
@@ -72,13 +75,24 @@ button.inicio-clinica[aria-disabled] {
   padding: 0;
   border-top: var(--trazo) solid var(--linea);
 }
+/* El puesto va a la derecha y se parte en su columna, con tope: en 834 px, «Asistente de WhatsApp · dado de baja»
+   en un solo renglón dejaba al nombre sin lugar y se le encimaba (1.7, el recorrido en el iPad vertical) */
 .persona,
 .llave {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   gap: 2px 16px;
   padding: 12px 2px;
   border-bottom: var(--trazo) solid var(--linea);
+}
+.persona-nombre,
+.llave-nombre {
+  overflow-wrap: break-word;
+}
+.persona-puesto,
+.llave-sucursal {
+  max-width: 22ch;
+  text-align: right;
 }
 .persona[data-baja],
 .llave[data-baja] {

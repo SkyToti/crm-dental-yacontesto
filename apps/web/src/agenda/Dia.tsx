@@ -12,7 +12,7 @@ import type { Bloque } from "@crm/dominio/agenda";
 import { CRECER } from "../motor/movimiento";
 import { GRIS_CALIDO, fondoDeCarril } from "../ui/color";
 import { granoURL, useMedida } from "../ui/medida";
-import { destinoDelArrastre, escalaDelDia, hh, limitar, type Carril, type Cita } from "./logica";
+import { destinoDelArrastre, escalaDelDia, hh, iniciales, limitar, tamDelBloque, tapadaPorAhora, type Carril, type Cita } from "./logica";
 
 export const ESTADO: Record<Cita["estado"], string> = {
   agendada: "Agendada",
@@ -56,6 +56,8 @@ interface Props {
   alAbrir: (c: Cita) => void;
   alMover: (c: Cita, desde: number, carril: number) => void;
   alHueco: (carril: number, desde: number) => void;
+  /** sin internet (1.7): se ve, pero no se arrastra ni se agenda en un hueco */
+  soloLectura?: boolean;
 }
 
 const IZQ = 96;
@@ -93,13 +95,17 @@ export default function Dia(p: Props) {
     setPrevia(null);
   };
 
+  // la línea de ahora, si cae en lo que se ve; su pastilla tapa la etiqueta de la hora vecina, que entonces no se pinta
+  const ahoraSeVe = p.ahora !== null && p.ahora >= p.tramo.desde && p.ahora <= p.tramo.hasta;
+  const xAhora = ahoraSeVe && p.ahora !== null ? e.x(p.ahora) : null;
+
   return (
-    <div className="agenda-lienzo" ref={ref} data-filtro={p.filtro ?? undefined}>
+    <div className="agenda-lienzo" ref={ref} data-filtro={p.filtro ?? undefined} data-solo-lectura={p.soloLectura || undefined}>
       {m.w > 0 && (
         <div className="agenda-lienzo-adentro" style={{ height: ARRIBA + n * pasoCarril }}>
           <div className="agenda-horas" aria-hidden="true">
             {horas.map((h) => (
-              <span key={h} className="agenda-hora" style={{ left: e.x(h) }}>
+              <span key={h} className="agenda-hora" style={{ left: e.x(h) }} data-tapada={tapadaPorAhora(e.x(h), xAhora) || undefined}>
                 {hh(h)}
               </span>
             ))}
@@ -222,7 +228,7 @@ export default function Dia(p: Props) {
               <span className="agenda-previa-texto">{previa.texto}</span>
             </div>
           )}
-          {p.ahora !== null && p.ahora >= p.tramo.desde && p.ahora <= p.tramo.hasta && (
+          {ahoraSeVe && p.ahora !== null && (
             <div className="agenda-ahora" style={{ left: e.x(p.ahora), height: ARRIBA + n * pasoCarril }} aria-hidden="true">
               {tramosDeAhora(p, n, alto, pasoCarril, carrilDe).map(([a, b]) => (
                 <span key={a} className="agenda-ahora-tramo" style={{ top: a, height: Math.max(0, b - a) }} />
@@ -289,12 +295,16 @@ interface PropsBloque {
   onPointerCancel: () => void;
 }
 
-/** Una cita en su carril: la hora, el paciente y el servicio, según lo que quepa (nunca en vertical) */
+/**
+ * Una cita en su carril: la hora, el paciente y el servicio, según lo que quepa (logica.ts, tamDelBloque; nunca en
+ * vertical). El bloque es alto aunque sea angosto: el angosto lleva la hora (en dos renglones si no cabe) y las iniciales
+ * del paciente, y el punto de WhatsApp. Donde algo no cabe, en la PC el ratón encima lo dice completo.
+ */
 function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendiente, atenuada, alAbrir, ...puntero }: PropsBloque) {
-  const tam = w >= 118 ? "ancha" : w >= 56 ? "media" : "angosta";
-  const partida = tam === "angosta" && w < 40;
+  const { tam, partida, estrecha } = tamDelBloque(w);
   const [horas, minutos] = hh(desde).split(":");
   const servicio = textos.servicio(c);
+  const dura = Math.round((c.fin.getTime() - c.inicio.getTime()) / 60_000);
   return (
     <motion.button
       layoutId={`cita-${c.id}`}
@@ -306,6 +316,7 @@ function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendien
       data-estado={c.estado}
       data-origen={c.origen}
       data-tam={tam}
+      data-estrecha={estrecha || undefined}
       data-abierta={abierta || undefined}
       data-choque={choque || undefined}
       data-moviendo={moviendo || undefined}
@@ -318,16 +329,18 @@ function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendien
       onPointerCancel={puntero.onPointerCancel}
       style={{ left: x + 1.5, width: Math.max(8, w - 3) }}
       aria-label={`${hh(desde)}, ${textos.paciente(c)}${servicio ? `, ${servicio}` : ""}, ${ESTADO[c.estado].toLowerCase()}${c.origen === "whatsapp" ? ", agendada por WhatsApp" : ""}${choque ? ", choca con otra cita" : ""}. Arrástrala, o ábrela para cambiarla`}
+      title={tam === "ancha" ? undefined : `${hh(desde)}–${hh(desde + dura)} · ${textos.paciente(c)}${servicio ? ` · ${servicio}` : ""}`}
     >
       <span className="agenda-cita-hora" data-partida={partida || undefined}>
         {horas}
         <span className="agenda-cita-min">:{minutos}</span>
       </span>
+      {tam === "angosta" && <span className="agenda-cita-iniciales">{iniciales(textos.paciente(c)).slice(0, estrecha ? 1 : 2)}</span>}
       {tam !== "angosta" && <span className="agenda-cita-quien">{tam === "media" ? textos.pacienteCorto(c) : textos.paciente(c)}</span>}
       {tam === "ancha" && servicio && <span className="agenda-cita-que">{servicio}</span>}
       {tam === "media" && servicio && <span className="agenda-cita-que">{servicio.split(" ")[0]}</span>}
       {c.estado === "en_sillon" && <span className="agenda-cita-ahora" aria-hidden="true" />}
-      {c.origen === "whatsapp" && tam !== "angosta" && <span className="agenda-cita-whatsapp" aria-hidden="true" />}
+      {c.origen === "whatsapp" && <span className="agenda-cita-whatsapp" aria-hidden="true" />}
     </motion.button>
   );
 }

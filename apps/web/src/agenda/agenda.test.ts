@@ -14,10 +14,13 @@ import {
   duracion,
   escalaDelDia,
   hh,
+  iniciales,
   minutosEnElDia,
   paso,
   porHora,
   resumenDe,
+  tamDelBloque,
+  tapadaPorAhora,
   textoDelChoque,
   tituloDe,
   type Cita,
@@ -111,6 +114,35 @@ describe("el día", () => {
     expect(carrilesDe(sillones, "norte", citas).map((c) => c.id)).toEqual(["s2", "baja", "s10", null]);
     // sin sillón y cancelada: no hace falta el carril
     expect(carrilesDe(sillones, "norte", [cita("c", "2026-10-12T10:00", "2026-10-12T11:00", { sillon_id: null, estado: "cancelada" })]).map((c) => c.id)).toEqual(["s2", "s10"]);
+  });
+
+  // 1.7: el recorrido encontró la pastilla de la hora de ahora («12:53») pintada encima de la etiqueta «13:00» de la regla
+  it("la etiqueta de una hora que la pastilla de ahora taparía no se pinta; las demás, sí", () => {
+    expect(tapadaPorAhora(453, 453)).toBe(true);
+    expect(tapadaPorAhora(463, 453)).toBe(true); // «13:00» a 10 px de «12:53»: la de la captura
+    expect(tapadaPorAhora(453 + 42, 453)).toBe(true);
+    expect(tapadaPorAhora(453 + 44, 453)).toBe(false);
+    expect(tapadaPorAhora(453 - 44, 453)).toBe(false);
+    expect(tapadaPorAhora(463, null)).toBe(false); // otro día: no hay pastilla
+  });
+
+  // 1.7 (D3): lo que enseña un bloque según su ancho. En 1280, una cita de 15 min mide ~31 px (2.06 px por minuto)
+  it("el tamaño de un bloque y si la hora se parte en dos renglones", () => {
+    expect(tamDelBloque(140)).toEqual({ tam: "ancha", partida: false, estrecha: false });
+    expect(tamDelBloque(62)).toEqual({ tam: "media", partida: false, estrecha: false });
+    expect(tamDelBloque(52)).toEqual({ tam: "angosta", partida: false, estrecha: false });
+    expect(tamDelBloque(31)).toEqual({ tam: "angosta", partida: true, estrecha: false });
+    // 15 min en un día de 9 a 22 en 1280 (1.43 px por minuto): una sola inicial, con menos margen
+    expect(tamDelBloque(21)).toEqual({ tam: "angosta", partida: true, estrecha: true });
+  });
+
+  it("las iniciales del paciente, para el bloque angosto: sin «de», «del», «la» ni «los»", () => {
+    expect(iniciales("María González López")).toBe("MG");
+    expect(iniciales("José de la Cruz")).toBe("JC");
+    expect(iniciales("Paciente del expediente (ficticio)")).toBe("PE");
+    expect(iniciales("ana")).toBe("A");
+    expect(iniciales("Mateo M.")).toBe("MM");
+    expect(iniciales("   ")).toBe("");
   });
 
   it("la lista del teléfono por hora y el resumen", () => {

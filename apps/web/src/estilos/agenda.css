@@ -207,6 +207,10 @@
   font-size: 12px;
   color: var(--tinta-2);
 }
+/* la pastilla de la hora de ahora le cae encima: no se pinta (1.7) */
+.agenda-hora[data-tapada] {
+  visibility: hidden;
+}
 .agenda-carril {
   position: absolute;
   left: 0;
@@ -330,6 +334,10 @@
   border-radius: 50%;
   background: var(--lima);
 }
+/* el punto de WhatsApp tiene su lugar abajo: el texto no llega ahí (con el nombre en dos renglones lo pisaba; 1.7) */
+.agenda-cita[data-origen="whatsapp"][data-tam] {
+  padding-bottom: 20px;
+}
 /* la agendó la recepcionista de WhatsApp: un punto blanco abajo (la etiqueta lo dice para quien lee la pantalla) */
 .agenda-cita-whatsapp {
   position: absolute;
@@ -343,8 +351,26 @@
 .agenda-cita[data-tam="media"] {
   padding: 7px 6px;
 }
+/* el bloque es alto: el nombre corto se parte en dos renglones en vez de cortarse («Gerar…»; 1.7) */
 .agenda-cita[data-tam="media"] .agenda-cita-quien {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: 13px;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.agenda-cita[data-tam="angosta"][data-estrecha] {
+  padding: 7px 2px;
+}
+/* el angosto, bajo la hora: las iniciales del paciente («MG»; 1.7, D3) */
+.agenda-cita-iniciales {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
 }
 .agenda-cita[data-tam="angosta"] {
   padding: 7px 4px;

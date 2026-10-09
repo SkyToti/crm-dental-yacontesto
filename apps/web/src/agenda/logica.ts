@@ -163,6 +163,35 @@ export function corto(nombre: string): string {
   return segundo ? `${primero} ${segundo[0]!.toUpperCase()}.` : (primero ?? nombre);
 }
 
+/** «María González López» → «MG»: quién es, en un bloque donde no cabe ni el nombre corto (1.7). Sin «de», «la»… */
+export function iniciales(nombre: string): string {
+  const palabras = nombre
+    .trim()
+    .split(/\s+/)
+    .filter((p) => p && !/^(de|del|la|las|los|y)$/i.test(p) && /\p{L}/u.test(p));
+  return palabras
+    .slice(0, 2)
+    .map((p) => p.match(/\p{L}/u)![0].toUpperCase())
+    .join("");
+}
+
+/**
+ * Lo que cabe en un bloque de la agenda según su ancho (1.7, D3): «ancha» lleva la hora, el nombre y el servicio;
+ * «media», la hora, el nombre corto en hasta dos renglones y la primera palabra del servicio; «angosta», la hora y las
+ * iniciales. Debajo de 40 px la hora va en dos renglones («16» y «:00»), nunca en vertical; debajo de 26 px
+ * («estrecha»), con menos margen y una sola inicial.
+ */
+export function tamDelBloque(ancho: number): { tam: "ancha" | "media" | "angosta"; partida: boolean; estrecha: boolean } {
+  const tam = ancho >= 118 ? "ancha" : ancho >= 56 ? "media" : "angosta";
+  return { tam, partida: tam === "angosta" && ancho < 40, estrecha: ancho < 26 };
+}
+
+/**
+ * ¿La pastilla de la hora de ahora («12:53») taparía la etiqueta de esta hora en la regla? Mide unos 46 px y la
+ * etiqueta unos 32: si sus centros quedan a menos de 43 px, la etiqueta no se pinta (1.7: el recorrido las vio encimadas).
+ */
+export const tapadaPorAhora = (xHora: number, xAhora: number | null) => xAhora !== null && Math.abs(xHora - xAhora) < 43;
+
 /** El nombre de un doctor sin su segundo apellido: «Dra. Elena Ruiz Campos» → «Dra. Ruiz» */
 export function doctorCorto(nombre: string): string {
   const m = nombre.match(/^(Dra?\.)\s+\S+\s+(\S+)/);
