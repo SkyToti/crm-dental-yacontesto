@@ -94,33 +94,42 @@ export async function esperarAgenda(pagina: Page) {
 }
 
 /**
- * Sin desborde a lo ancho y nada escrito bajo 11 px (DISENO.md §3, regla 10). Si algo se sale, dice qué.
+ * Sin desborde a lo ancho, nada escrito bajo 11 px ni en vertical (DISENO.md §3, regla 10) y sin dos textos visibles
+ * uno encima del otro. Si algo se sale, dice qué.
  *
- * Con `encimados` (un selector), revisa además que dentro de él no haya dos textos visibles uno encima del otro. La
- * medida de ancho no lo ve: así se escaparon dos en 1.6 (la nota al pie en 390 y la lista de «Quién lo abrió»). Lo que
- * corta un contenedor no se ve y no cuenta, salvo que los dos textos se desplacen juntos dentro de él: entonces se
- * comparan donde de verdad quedan. El aviso flotante se encima a propósito y tampoco cuenta.
+ * Los textos encimados se revisan en toda la pantalla desde 1.7 (en 1.6, solo dentro del expediente); `encimados`
+ * (un selector) lo limita a un contenedor. La medida de ancho no los ve: así se escaparon dos en 1.6 (la nota al pie
+ * en 390 y la lista de «Quién lo abrió»). Lo que corta un contenedor no se ve y no cuenta, salvo que los dos textos
+ * se desplacen juntos dentro de él: entonces se comparan donde de verdad quedan. Tampoco cuenta lo que tapa otra capa
+ * (la agenda debajo de una pantalla abierta): se cuenta solo si lo que se ve en ese punto es uno de los dos textos. El
+ * aviso flotante se encima a propósito y no cuenta.
  */
 export async function medidas(pagina: Page, donde: string, opciones: { encimados?: string } = {}) {
   const m = await pagina.evaluate((raiz) => {
     let minimo = Infinity;
     const salen: string[] = [];
+    const verticales: string[] = [];
     for (const el of document.querySelectorAll("body *")) {
       const visible = (el as HTMLElement).offsetParent !== null;
       const derecha = el.getBoundingClientRect().right;
       if (visible && derecha > window.innerWidth + 1) salen.push(`${el.tagName.toLowerCase()}.${[...el.classList].join(".")} hasta ${Math.round(derecha)} px`);
       const texto = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
       if (!texto || !visible || el.closest(".sr-only")) continue;
-      minimo = Math.min(minimo, parseFloat(getComputedStyle(el).fontSize));
+      const estilo = getComputedStyle(el);
+      minimo = Math.min(minimo, parseFloat(estilo.fontSize));
+      // nunca en vertical (DISENO.md): ni con writing-mode ni girado un cuarto de vuelta
+      if (!el.closest("svg") && (estilo.writingMode.startsWith("vertical") || /rotate\((90|-90|270)/.test(estilo.transform)))
+        verticales.push(el.textContent?.trim().slice(0, 30) ?? "");
     }
 
     // Los textos encimados: cada texto con sus cajas (una por renglón) y los contenedores que lo cortan, del más cercano
     // al más lejano. Dos textos se comparan cortados por lo que no comparten; lo que comparten y se desplaza los mueve
     // juntos, así que ahí se deja de cortar.
     type Caja = { x1: number; y1: number; x2: number; y2: number };
-    const contenedor = raiz ? document.querySelector(raiz) : null;
+    const contenedor = document.querySelector(raiz);
     const cortes: { el: Element; caja: Caja; desplaza: boolean }[] = [];
-    const textos: { texto: string; cajas: Caja[]; cadena: number[]; propios: Set<number> }[] = [];
+    // la capa de cada texto: la ventana abierta en que vive (una ficha, una pantalla completa) o la página
+    const textos: { texto: string; el: Element; capa: Element | null; cajas: Caja[]; cadena: number[]; propios: Set<number> }[] = [];
     const recorrido = contenedor ? document.createTreeWalker(contenedor, NodeFilter.SHOW_TEXT) : null;
     for (let n = recorrido?.nextNode(); n; n = recorrido!.nextNode()) {
       const texto = n.textContent?.trim();
@@ -142,7 +151,7 @@ export async function medidas(pagina: Page, donde: string, opciones: { encimados
       const rango = document.createRange();
       rango.selectNodeContents(n);
       const cajas = [...rango.getClientRects()].filter((r) => r.width > 1 && r.height > 1).map((r) => ({ x1: r.left, y1: r.top, x2: r.right, y2: r.bottom }));
-      if (cajas.length) textos.push({ texto, cajas, cadena, propios: new Set(cadena) });
+      if (cajas.length) textos.push({ texto, el: padre, capa: padre.closest("[role='dialog']"), cajas, cadena, propios: new Set(cadena) });
     }
     const cortar = (c: Caja, cadena: number[], delOtro: Set<number>) => {
       for (const i of cadena) {
@@ -156,27 +165,45 @@ export async function medidas(pagina: Page, donde: string, opciones: { encimados
     // encimados: al menos 4 px a lo ancho y un 30 % del alto del más bajo (dos renglones apretados no cuentan)
     const pisa = (a: Caja, b: Caja) =>
       Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) >= 4 && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) >= 0.3 * Math.min(a.y2 - a.y1, b.y2 - b.y1);
+    // lo que se ve en el centro de lo que se pisan: si es otra cosa (una pantalla encima), ninguno de los dos se ve ahí
+    const seVe = (a: Caja, b: Caja, t: Element, u: Element) => {
+      const x = (Math.max(a.x1, b.x1) + Math.min(a.x2, b.x2)) / 2;
+      const y = (Math.max(a.y1, b.y1) + Math.min(a.y2, b.y2)) / 2;
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return true; // fuera de la ventana no se puede saber: cuenta
+      const arriba = document.elementFromPoint(x, y);
+      return !arriba || [t, u].some((e) => e.contains(arriba) || arriba.contains(e));
+    };
     const encimados = new Set<string>();
     for (const [i, t] of textos.entries())
-      for (const u of textos.slice(i + 1))
+      for (const u of textos.slice(i + 1)) {
+        // una ventana abierta tapa a propósito lo de abajo: solo se comparan textos de la misma capa
+        if (t.capa !== u.capa) continue;
         for (const a of t.cajas)
-          for (const b of u.cajas)
-            if (pisa(a, b) && pisa(cortar(a, t.cadena, u.propios), cortar(b, u.cadena, t.propios)))
-              encimados.add(`«${t.texto.slice(0, 48)}» con «${u.texto.slice(0, 48)}»`);
+          for (const b of u.cajas) {
+            if (!pisa(a, b)) continue;
+            const ca = cortar(a, t.cadena, u.propios);
+            const cb = cortar(b, u.cadena, t.propios);
+            if (pisa(ca, cb) && seVe(ca, cb, t.el, u.el)) encimados.add(`«${t.texto.slice(0, 48)}» con «${u.texto.slice(0, 48)}»`);
+          }
+      }
     return {
       ancho: document.documentElement.scrollWidth,
       ventana: window.innerWidth,
       minimo,
       salen: salen.slice(0, 5),
-      revisados: raiz ? textos.length : null,
+      verticales: verticales.slice(0, 5),
+      revisados: textos.length,
       encimados: [...encimados].slice(0, 5),
     };
-  }, opciones.encimados ?? null);
-  const detalle = [m.salen.length ? `se salen: ${m.salen.join(" · ")}` : "", m.encimados.length ? `encimados: ${m.encimados.join(" · ")}` : ""];
+  }, opciones.encimados ?? "body");
+  const detalle = [
+    m.salen.length ? `se salen: ${m.salen.join(" · ")}` : "",
+    m.encimados.length ? `encimados: ${m.encimados.join(" · ")}` : "",
+    m.verticales.length ? `en vertical: ${m.verticales.join(" · ")}` : "",
+  ];
   exigir(
-    m.ancho <= m.ventana && m.minimo >= 11 && m.encimados.length === 0 && m.revisados !== 0,
-    `${donde}: sin desborde (${m.ancho} de ${m.ventana} px) y letra mínima de ${m.minimo} px` +
-      (m.revisados === null ? "" : `, sin textos encimados (${m.revisados} textos)`),
-    detalle.filter(Boolean).join(" · ") || (m.revisados === 0 ? `no encontré textos en ${opciones.encimados}` : ""),
+    m.ancho <= m.ventana && m.minimo >= 11 && m.encimados.length === 0 && m.verticales.length === 0 && m.revisados !== 0,
+    `${donde}: sin desborde (${m.ancho} de ${m.ventana} px), letra mínima de ${m.minimo} px y sin textos encimados (${m.revisados} textos)`,
+    detalle.filter(Boolean).join(" · ") || (m.revisados === 0 ? `no encontré textos en ${opciones.encimados ?? "la pantalla"}` : ""),
   );
 }
