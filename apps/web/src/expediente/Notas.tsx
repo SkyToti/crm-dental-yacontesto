@@ -16,7 +16,11 @@ import Firmante, { type DatosFirmante } from "./Firmante";
 import ImagenFirma from "./ImagenFirma";
 import { enOrden, fechaHora, nombreDeDoctor, resumenDeNota } from "./logica";
 
-type Elegida = { tipo: "nota"; id: string } | { tipo: "nueva"; adendaDe: string | null } | null;
+/**
+ * Lo que se ve a la derecha. `clave` es la del editor que la escribió: una nota nueva se queda con la suya al guardarse
+ * por primera vez, para que React no cambie de editor cuando llega la lista (ver «El editor», abajo).
+ */
+type Elegida = { tipo: "nota"; id: string; clave?: string } | { tipo: "nueva"; adendaDe: string | null } | null;
 
 export default function Notas({ ctx }: { ctx: ContextoExpediente }) {
   const [notas, setNotas] = useState<NotaLeida[] | null>(null);
@@ -24,14 +28,20 @@ export default function Notas({ ctx }: { ctx: ContextoExpediente }) {
   const [elegida, setElegida] = useState<Elegida>(null);
   const zona = ctx.sucursal.zona_horaria;
 
+  // Solo vale la lectura más reciente: una que salió antes y llega después (con la red de la clínica) no pisa a la nueva,
+  // ni revive como borrador una nota que ya se cerró
+  const vuelta = useRef(0);
   const cargar = useCallback(
-    async (enfocar?: string | null) => {
+    async (enfocar?: string | null, clave?: string) => {
+      const esta = ++vuelta.current;
       try {
-        setNotas(await leerNotas(ctx.supabase, ctx.paciente.id));
+        const leidas = await leerNotas(ctx.supabase, ctx.paciente.id);
+        if (esta !== vuelta.current) return;
+        setNotas(leidas);
         setError(null);
-        if (enfocar !== undefined) setElegida(enfocar ? { tipo: "nota", id: enfocar } : null);
+        if (enfocar !== undefined) setElegida(enfocar ? { tipo: "nota", id: enfocar, ...(clave && { clave }) } : null);
       } catch (e) {
-        setError((e as Error).message);
+        if (esta === vuelta.current) setError((e as Error).message);
       }
     },
     [ctx.supabase, ctx.paciente.id],
@@ -45,13 +55,24 @@ export default function Notas({ ctx }: { ctx: ContextoExpediente }) {
   const notaDe = (id: string | null) => (id ? (notas?.find((n) => n.id === id) ?? null) : null);
   const cerradas = notas?.filter((n) => n.estado === "cerrada").length ?? 0;
 
+  // El editor: uno solo, en un solo lugar, con una clave que no cambia cuando la nota nueva se guarda por primera vez.
+  // Si cambiara (antes eran dos editores, el de la nueva y el del borrador), al llegar la lista React montaría otro y se
+  // perdería lo que la doctora hizo mientras llegaba: abrir «Cerrar la nota…», la firma a medio trazo, lo tecleado. Lo
+  // encontró el guion del día (1.7) contra la vista previa.
+  const editor =
+    elegida?.tipo === "nueva"
+      ? { clave: `nueva-${elegida.adendaDe ?? ""}`, nota: null, adendaDe: notaDe(elegida.adendaDe) }
+      : nota?.estado === "borrador"
+        ? { clave: (elegida?.tipo === "nota" && elegida.clave) || nota.id, nota, adendaDe: notaDe(nota.adenda_de) }
+        : null;
+
   const fila = (n: NotaLeida, adenda: boolean) => (
     <button
       type="button"
       className="exp-fila"
       data-abierta={(elegida?.tipo === "nota" && elegida.id === n.id) || undefined}
       data-borrador={n.estado === "borrador" || undefined}
-      onClick={() => setElegida({ tipo: "nota", id: n.id })}
+      onClick={() => setElegida((e) => (e?.tipo === "nota" && e.id === n.id ? e : { tipo: "nota", id: n.id }))}
     >
       <span className="exp-fila-titulo">
         {adenda && "Adenda · "}
@@ -104,18 +125,15 @@ export default function Notas({ ctx }: { ctx: ContextoExpediente }) {
             <p>{ctx.miFicha ? "Elige una nota para leerla, o empieza una nueva." : "Elige una nota para leerla."}</p>
           </div>
         )}
-        {elegida?.tipo === "nueva" && (
+        {editor && (
           <EditorNota
-            key={`nueva-${elegida.adendaDe ?? ""}`}
+            key={editor.clave}
             ctx={ctx}
-            nota={null}
-            adendaDe={notaDe(elegida.adendaDe)}
-            alGuardar={(id) => void cargar(id)}
-            alSalir={() => setElegida(null)}
+            nota={editor.nota}
+            adendaDe={editor.adendaDe}
+            alGuardar={(id) => void cargar(id, editor.clave)}
+            alSalir={(habiaBorrador) => (habiaBorrador ? void cargar(null) : setElegida(null))}
           />
-        )}
-        {nota && nota.estado === "borrador" && (
-          <EditorNota key={nota.id} ctx={ctx} nota={nota} adendaDe={notaDe(nota.adenda_de)} alGuardar={(id) => void cargar(id)} alSalir={() => void cargar(null)} />
         )}
         {nota && nota.estado === "cerrada" && (
           <VerNota key={nota.id} ctx={ctx} nota={nota} adendaDe={notaDe(nota.adenda_de)} alAdenda={() => setElegida({ tipo: "nueva", adendaDe: nota.id })} />
@@ -199,7 +217,8 @@ interface PropsEditor {
   /** si es una adenda, la nota cerrada que corrige */
   adendaDe: NotaLeida | null;
   alGuardar: (id: string) => void;
-  alSalir: () => void;
+  /** al descartar o cancelar; `habiaBorrador`: ya se había guardado, así que hay que volver a leer la lista */
+  alSalir: (habiaBorrador: boolean) => void;
 }
 
 function EditorNota({ ctx, nota, adendaDe, alGuardar, alSalir }: PropsEditor) {
@@ -307,12 +326,12 @@ function EditorNota({ ctx, nota, adendaDe, alGuardar, alSalir }: PropsEditor) {
   }
 
   async function descartar() {
-    if (!id) return alSalir();
+    if (!id) return alSalir(false);
     setEnviando(true);
     try {
       await descartarNota(ctx.supabase, id);
       ctx.avisar({ texto: "Se descartó el borrador." });
-      alSalir();
+      alSalir(true);
     } catch (e) {
       setGeneral((e as Error).message);
     } finally {

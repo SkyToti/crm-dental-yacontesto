@@ -21,13 +21,13 @@
  * así ninguna limpieza de las otras pruebas lo toca. No va dentro de `pnpm check`: necesita la nube y la llave secreta.
  */
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Locator, type Page } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { createServer } from "vite";
 import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { guardarCredenciales, prepararUsuariosDeEjemplo, type Credencial } from "@crm/db/semilla/usuarios";
 import { rutaDeFirma } from "@crm/dominio/expediente";
-import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
+import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, firmarEn, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
 
 const CAPTURAS = new URL("../../../capturas/1.6/", import.meta.url);
 const { captura, seguir, dejarConstancia } = capturas(CAPTURAS);
@@ -73,22 +73,18 @@ async function volverAIdentificarse(cliente: ClienteApi, clave: string) {
   if (v.error) throw new Error(`${clave} no pasa su código: ${v.error.message}`);
 }
 
+/** Un código que vale al menos 10 s más (si su paso de 30 s está por acabar, espera al siguiente) */
+async function codigoQueDura(clave: string, quien: string): Promise<string> {
+  const resta = 30 - ((Date.now() / 1000) % 30);
+  if (resta < 10) await espera(resta * 1000 + 200);
+  return codigoDe(clave, quien);
+}
+
 const tokenDe = async (cliente: ClienteApi) => (await cliente.auth.getSession()).data.session!.access_token;
 
 /** Un PNG de 1 × 1 (una firma de mentira para las pruebas de Storage por la API) */
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const blobPng = () => new Blob([PNG], { type: "image/png" });
-
-/** Firma con el ratón en un lienzo: un trazo ondulado de izquierda a derecha */
-async function firmarEn(p: Page, lienzo: Locator) {
-  await lienzo.scrollIntoViewIfNeeded();
-  const caja = (await lienzo.boundingBox())!;
-  const y = caja.y + caja.height * 0.55;
-  await p.mouse.move(caja.x + 24, y);
-  await p.mouse.down();
-  for (let i = 1; i <= 16; i++) await p.mouse.move(caja.x + 24 + i * 16, y + Math.sin(i * 0.9) * 22, { steps: 2 });
-  await p.mouse.up();
-}
 
 /** Desde la agenda: Pacientes → buscar al paciente de la prueba → su ficha */
 async function abrirFicha(p: Page) {
@@ -181,14 +177,47 @@ async function main() {
     await pR.getByLabel("Actividad realizada (9.3.1)").fill(actividad);
     await pR.getByLabel("Evolución y actualización del cuadro clínico (9.3.2)").fill("Sin dolor después de la restauración. Control en seis meses (ficticio).");
     await pR.getByLabel("Tensión arterial (9.3.3)").fill("120/80");
+    // Después de guardar, la lista de notas tarda en llegar (en el iPad, con la red de la clínica). Aquí la respuesta de la
+    // lectura que sigue a un guardado se entrega tarde a propósito (el servidor contesta enseguida) y la doctora no la
+    // espera:
+    //  - si llega con el panel de cerrar abierto, el panel y la firma a medio trazo se quedan (hasta 1.7, el editor de la
+    //    nota nueva se cambiaba por el del borrador y se los llevaba);
+    //  - si llega cuando la nota ya se cerró, no la revive como borrador: solo vale la lectura más reciente.
+    let frenada = null as { ms: number; llego: () => void } | null;
+    const frenarLaSiguiente = (ms: number) => new Promise<void>((llego) => (frenada = { ms, llego }));
+    const lecturaDeNotas = "**/rest/v1/rpc/leer_notas*";
+    await pR.route(lecturaDeNotas, async (r) => {
+      const f = frenada;
+      frenada = null;
+      if (!f) return r.continue();
+      const respuesta = await r.fetch();
+      await espera(f.ms);
+      await r.fulfill({ response: respuesta });
+      f.llego();
+    });
+    const primera = frenarLaSiguiente(1500);
     await pR.getByRole("button", { name: "Guardar borrador" }).click();
     await pR.locator(".agenda-aviso", { hasText: "Se guardó el borrador" }).waitFor();
-    await pR.locator(".exp-fila", { hasText: actividad }).waitFor();
-    bien("guarda el borrador: «solo tú lo ves hasta que lo cierres»");
     await pR.getByRole("button", { name: "Cerrar la nota…" }).click();
     exigir((await pR.getByLabel("Nombre completo").inputValue()) === PACIENTE, "para cerrarla propone que firme el paciente, con su nombre");
     await firmarEn(pR, pR.locator(".exp-cerrar .firma-lienzo"));
-    await pR.getByLabel("Tu código, para cerrar la nota").fill(await codigoDe(claves.ruiz, "ruiz"));
+    await primera;
+    await pR.locator(".exp-fila", { hasText: actividad }).waitFor();
+    await pR.waitForTimeout(500);
+    exigir(
+      await pR.locator(".exp-cerrar .firma-caja:not([data-vacia])").isVisible(),
+      "guarda el borrador y, sin esperar la lista (llega 1.5 s tarde), abre «Cerrar la nota…» y el paciente firma: cuando la lista llega, el panel y la firma siguen ahí",
+    );
+    // Sigue escribiendo, guarda otra vez (esa respuesta llega 8 s tarde) y cierra sin esperarla. El código se saca antes,
+    // con tiempo de sobra en su paso de 30 s, para que el cierre quepa en esos 8 s
+    await pR.getByRole("button", { name: "Seguir escribiendo" }).click();
+    await pR.getByLabel("Tensión arterial (9.3.3)").fill("118/76");
+    const codigo = await codigoQueDura(claves.ruiz!, "ruiz");
+    const segunda = frenarLaSiguiente(8000);
+    await pR.getByRole("button", { name: "Guardar borrador" }).click();
+    await pR.getByRole("button", { name: "Cerrar la nota…" }).click();
+    await firmarEn(pR, pR.locator(".exp-cerrar .firma-lienzo"));
+    await pR.getByLabel("Tu código, para cerrar la nota").fill(codigo);
     await captura(pR, "4-cerrar-nota-1280.png", { mask: [pR.locator(".campo-codigo")] });
     await pR.getByRole("button", { name: "Cerrar la nota", exact: true }).click();
     await pR.locator(".agenda-aviso", { hasText: "Se cerró la nota" }).waitFor({ timeout: 20_000 });
@@ -196,7 +225,29 @@ async function main() {
     await hoja.locator(".exp-cierre", { hasText: "se identificó con su código" }).waitFor();
     await hoja.locator(".exp-firma-huella", { hasText: "huella comprobada" }).waitFor({ timeout: 15_000 });
     exigir((await hoja.locator("input, textarea").count()) === 0, "cerrada, la nota ya no tiene dónde escribir: trae la firma del paciente con su huella comprobada");
+    await segunda;
+    await pR.waitForTimeout(800);
+    exigir(
+      (await hoja.locator(".exp-cierre").isVisible()) && (await pR.locator("form.exp-editor").count()) === 0,
+      "y la lectura de antes de cerrar, que llega 8 s tarde, no la revive como borrador",
+    );
     await captura(pR, "5-nota-cerrada-1280.png");
+
+    // Una nota que se guarda y se descarta enseguida: la lectura de su guardado, que llega 5 s tarde, no la revive
+    await pR.getByRole("button", { name: "Nueva nota" }).click();
+    await pR.getByLabel("Actividad realizada (9.3.1)").fill(`Para descartar enseguida (ficticia, ${inicio.toISOString().slice(11, 19)})`);
+    await pR.getByLabel("Evolución y actualización del cuadro clínico (9.3.2)").fill("Se descarta sin esperar la lista (ficticio).");
+    const tercera = frenarLaSiguiente(5000);
+    await pR.getByRole("button", { name: "Guardar borrador" }).click();
+    await pR.getByRole("button", { name: "Descartar el borrador" }).click();
+    await pR.locator(".agenda-aviso", { hasText: "Se descartó el borrador" }).waitFor();
+    await tercera;
+    await pR.waitForTimeout(800);
+    await pR.unroute(lecturaDeNotas);
+    exigir(
+      (await pR.locator("form.exp-editor").count()) === 0 && (await pR.locator(".exp-fila", { hasText: "Para descartar enseguida" }).count()) === 0,
+      "un borrador guardado y descartado enseguida no regresa cuando llega tarde (5 s) la lectura de su guardado",
+    );
 
     // Consentimiento: el paciente y un testigo firman; el doctor, con su código
     await pR.getByRole("tab", { name: "Consentimientos" }).click();

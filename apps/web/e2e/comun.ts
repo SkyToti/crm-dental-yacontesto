@@ -87,6 +87,17 @@ export async function inscribir(pagina: Page, quien: string, captura: Captura): 
   return clave;
 }
 
+/** Firma con el ratón en un lienzo: un trazo ondulado de izquierda a derecha (el expediente, 1.6) */
+export async function firmarEn(p: Page, lienzo: Locator) {
+  await lienzo.scrollIntoViewIfNeeded();
+  const caja = (await lienzo.boundingBox())!;
+  const y = caja.y + caja.height * 0.55;
+  await p.mouse.move(caja.x + 24, y);
+  await p.mouse.down();
+  for (let i = 1; i <= 16; i++) await p.mouse.move(caja.x + 24 + i * 16, y + Math.sin(i * 0.9) * 22, { steps: 2 });
+  await p.mouse.up();
+}
+
 /** La agenda (1.4) es lo primero que se ve adentro: su título, y lo que pidió a la base ya cargado */
 export async function esperarAgenda(pagina: Page) {
   await pagina.getByRole("heading", { name: "Agenda", exact: true }).waitFor();
