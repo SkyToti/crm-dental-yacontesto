@@ -233,16 +233,19 @@ export type Database = {
       empresas: {
         Row: {
           creada_en: string
+          demostracion: boolean
           id: string
           nombre: string
         }
         Insert: {
           creada_en?: string
+          demostracion?: boolean
           id?: string
           nombre: string
         }
         Update: {
           creada_en?: string
+          demostracion?: boolean
           id?: string
           nombre?: string
         }
@@ -782,6 +785,7 @@ export type Database = {
           por: string
         }[]
       }
+      reiniciar_la_demostracion: { Args: never; Returns: string }
     }
     Enums: {
       estado_cita:

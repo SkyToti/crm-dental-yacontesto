@@ -288,10 +288,12 @@ export function semilla(opciones: { lunes?: string; ahora?: string } = {}): { sq
   const sql = `-- Semilla «${NOMBRE_EMPRESA}». La escribió packages/db/semilla/semilla.ts: no se edita a mano.
 begin;
 
--- La de antes, fuera, con todo lo suyo (la bitácora lo anota)
+-- La de antes, fuera, con todo lo suyo (la bitácora lo anota). Solo sin expediente, como en una base nueva de las
+-- pruebas: en la nube, con expediente, la reinicia semilla/reiniciar.ts por su puerta (1.7)
 delete from public.empresas where id = ${e};
 
-insert into public.empresas (id, nombre) values (${e}, ${texto(NOMBRE_EMPRESA)});
+-- la empresa de demostración: la única que se reinicia entera, con su expediente (1.7)
+insert into public.empresas (id, nombre, demostracion) values (${e}, ${texto(NOMBRE_EMPRESA)}, true);
 
 insert into public.sucursales (id, empresa_id, nombre, zona_horaria) values
   ${valores(sucursales.map((s) => `('${s.id}', ${e}, ${texto(s.nombre)}, '${ZONA}')`))};
@@ -358,7 +360,7 @@ export function filasDeSemilla(opciones: { lunes?: string; ahora?: Date } = {}) 
   const empresa_id = EMPRESA_EJEMPLO;
   return {
     conteos: conteosDe(g),
-    empresas: [{ id: empresa_id, nombre: NOMBRE_EMPRESA }],
+    empresas: [{ id: empresa_id, nombre: NOMBRE_EMPRESA, demostracion: true }],
     sucursales: g.sucursales.map((s) => ({ id: s.id, empresa_id, nombre: s.nombre, zona_horaria: ZONA })),
     doctores: g.doctores.map((d) => ({ id: d.id, empresa_id, nombre: d.nombre, cedula: d.cedula, especialidad: d.especialidad })),
     sillones: g.sucursales.flatMap((s) => s.sillones.map((nombre, i) => ({ id: s.sillonIds[i]!, empresa_id, sucursal_id: s.id, nombre }))),

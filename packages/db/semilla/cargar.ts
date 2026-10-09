@@ -7,6 +7,9 @@
  * Son las mismas filas que el SQL de semilla.ts (pruebas/semilla.test.ts lo comprueba), por la API de datos:
  * así no hay que pasar 130 KB de SQL por el MCP. Primero borra la empresa de ejemplo con todo lo suyo, también
  * sus miembros: después hay que volver a correr usuarios.ts. Al final cuadra cada tabla contra el generador.
+ *
+ * Desde 1.7 la borra por su puerta, public.reiniciar_la_demostracion(): es la empresa de demostración, la única que
+ * se borra entera con su expediente. Para no perder a quien trabaja en ella (la cuenta de Diego), mejor reiniciar.ts.
  */
 import { pathToFileURL } from "node:url";
 import { EMPRESA_EJEMPLO, filasDeSemilla } from "./semilla.ts";
@@ -16,7 +19,9 @@ const TABLAS = ["empresas", "sucursales", "doctores", "sillones", "horarios_doct
 
 export async function cargarSemilla(n: Nube = nube(), lunes?: string) {
   const filas = filasDeSemilla(lunes ? { lunes } : {});
-  await n.borrar("empresas", `id=eq.${EMPRESA_EJEMPLO}`);
+  // La de antes, por su puerta (solo la llave secreta; con su expediente): si no es la de demostración, no la toca y la
+  // carga choca con ella
+  await n.rpc("reiniciar_la_demostracion");
   for (const tabla of TABLAS) await n.insertar(tabla, filas[tabla]);
 
   const cuadre: { tabla: string; esperadas: number; en_la_nube: number }[] = [];

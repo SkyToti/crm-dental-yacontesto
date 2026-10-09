@@ -112,7 +112,11 @@ select set_eq(
     ('privado.identificado_hace_poco'), ('privado.guardar_firmas'),
     -- los disparadores
     ('privado.anotar_en_bitacora'), ('privado.no_se_cambia'), ('privado.cuidar_nota'), ('privado.sellar_cita'),
-    ('privado.revocar_llave'), ('privado.cuidar_firma'), ('privado.archivo_del_expediente_no_cambia')$$,
+    ('privado.revocar_llave'), ('privado.cuidar_firma'), ('privado.archivo_del_expediente_no_cambia'),
+    -- (1.7) la empresa de demostración: su sello, lo del expediente que solo crece salvo el reinicio de la demo, sus dos
+    -- ayudantes (los ejecuta la llave secreta) y la puerta del reinicio, que solo ejecuta la llave secreta
+    ('privado.sello_de_demostracion_no_cambia'), ('privado.solo_crece'), ('privado.se_borra_la_demostracion'),
+    ('privado.es_de_demostracion'), ('public.reiniciar_la_demostracion')$$,
   'las funciones internas son justo estas: nadie de la API las ejecuta'
 );
 

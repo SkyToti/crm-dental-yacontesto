@@ -54,11 +54,14 @@ describe("tipos.ts está al día con las migraciones", () => {
       for (const tabla in columnas) columnas[tabla]!.sort();
       expect(tipos.columnas, "tablas y columnas de public").toEqual(columnas);
 
-      // Las funciones que la API ofrece por /rest/v1/rpc: las de public que ejecuta authenticated
+      // Las funciones que la API ofrece por /rest/v1/rpc: las de public que ejecuta authenticated, o solo la llave secreta
+      // (desde 1.7: public.reiniciar_la_demostracion)
       const funciones = (
         await db.query<{ f: string }>(
           `select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute') order by 1`,
+           where n.nspname = 'public'
+             and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('service_role', p.oid, 'execute'))
+           order by 1`,
         )
       ).rows.map((r) => r.f);
       expect(tipos.funciones, "funciones de public").toEqual(funciones);

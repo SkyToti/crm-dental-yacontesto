@@ -62,14 +62,16 @@ describe("la semilla «Clínica Dental Ejemplo»", () => {
           from public.citas`),
       ).toEqual({ pasadas_pendientes: 0, futuras_atendidas: 0, origenes: 3 });
 
-      // Ficticia y marcada
+      // Ficticia y marcada; y es la empresa de demostración (1.7): la única que se reinicia entera
       expect(
         await uno(`select
           (select bool_and(nombre ilike '%ejemplo%' and nombre ilike '%ficticia%') from public.empresas) as empresa,
+          (select bool_and(demostracion) from public.empresas) as demostracion,
           (select bool_and(telefono like '+52000%') from public.pacientes) as telefonos,
           (select bool_and(correo like '%@ejemplo.test') from public.pacientes where correo is not null) as correos,
           (select bool_and(cedula like '000000_') from public.doctores) as cedulas`),
-      ).toEqual({ empresa: true, telefonos: true, correos: true, cedulas: true });
+      ).toEqual({ empresa: true, demostracion: true, telefonos: true, correos: true, cedulas: true });
+      expect(filasDeSemilla().empresas, "y lo mismo en la carga a la nube").toEqual([expect.objectContaining({ demostracion: true })]);
 
       // La base anotó la carga en la bitácora, como del sistema (sin usuario)
       expect(

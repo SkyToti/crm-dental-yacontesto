@@ -51,6 +51,37 @@ export function nube() {
       const { respuesta } = await pedir(`/rest/v1/${tabla}?select=*&${filtro}`, { method: "HEAD", headers: { prefer: "count=exact" } });
       return Number(respuesta.headers.get("content-range")?.split("/")[1] ?? Number.NaN);
     },
+    /** Una función de la base por la API (POST /rest/v1/rpc/<nombre>), con la llave secreta */
+    rpc: async <T>(funcion: string, args: object = {}) =>
+      (await pedir<T>(`/rest/v1/rpc/${funcion}`, { method: "POST", body: JSON.stringify(args) })).datos,
+    storage: {
+      /** Los nombres de todos los archivos bajo una carpeta de una cubeta, recorriendo sus subcarpetas (1.7) */
+      todos: async (cubeta: string, carpeta: string): Promise<string[]> => {
+        const nombres: string[] = [];
+        const pendientes = [carpeta.replace(/\/?$/, "/")];
+        while (pendientes.length) {
+          const prefijo = pendientes.shift()!;
+          for (let desde = 0; ; desde += 1000) {
+            const lista = (
+              await pedir<{ name: string; id: string | null }[]>(`/storage/v1/object/list/${cubeta}`, {
+                method: "POST",
+                body: JSON.stringify({ prefix: prefijo, limit: 1000, offset: desde }),
+              })
+            ).datos;
+            // las carpetas vienen sin id; los archivos, con el suyo
+            for (const x of lista) (x.id ? nombres : pendientes).push(x.id ? `${prefijo}${x.name}` : `${prefijo}${x.name}/`);
+            if (lista.length < 1000) break;
+          }
+        }
+        return nombres;
+      },
+      /** Borra estos archivos de una cubeta (de 100 en 100) */
+      borrar: async (cubeta: string, nombres: string[]) => {
+        for (let i = 0; i < nombres.length; i += 100) {
+          await pedir(`/storage/v1/object/${cubeta}`, { method: "DELETE", body: JSON.stringify({ prefixes: nombres.slice(i, i + 100) }) });
+        }
+      },
+    },
     auth: {
       usuarios: async () => (await pedir<{ users: UsuarioAuth[] }>("/auth/v1/admin/users?page=1&per_page=1000")).datos.users,
       crear: async (datos: object) => (await pedir<UsuarioAuth>("/auth/v1/admin/users", { method: "POST", body: JSON.stringify(datos) })).datos,
