@@ -98,7 +98,9 @@ select set_eq(
     -- la recepcionista de WhatsApp (1.5): el id del paciente para agendarle y las próximas citas de un teléfono. Las de
     -- privado corren con privilegios y revisan que quien llama sea el asistente; las de public son su envoltura
     ('privado.paciente_del_asistente'), ('privado.citas_del_telefono'), ('public.paciente_del_asistente'),
-    ('public.citas_del_telefono')$$,
+    ('public.citas_del_telefono'),
+    -- la bitácora del dueño (1.7): de qué paciente es cada renglón del expediente, sin su contenido; solo el dueño
+    ('privado.pacientes_de_la_bitacora'), ('public.pacientes_de_la_bitacora')$$,
   'authenticated ejecuta justo las funciones de su lista'
 );
 select set_eq(

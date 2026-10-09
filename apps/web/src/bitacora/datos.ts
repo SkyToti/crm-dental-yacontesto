@@ -57,6 +57,21 @@ export async function nombresDeLaClinica(
   };
 }
 
+/**
+ * De qué paciente es cada renglón del expediente (D2): public.pacientes_de_la_bitacora da, de los ids de filas clínicas,
+ * su paciente; nunca el contenido, y solo al dueño (lo decide la base). De 500 en 500, su tope.
+ */
+export async function pacientesDeLoClinico(supabase: Cliente, empresa: string, filas: FilaBitacora[]): Promise<Map<string, string>> {
+  const ids = [...new Set(filas.filter((f) => f.tabla.startsWith("clinico.") && f.fila_id).map((f) => f.fila_id!))];
+  const mapa = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const { data, error } = await supabase.rpc("pacientes_de_la_bitacora", { p_empresa: empresa, p_filas: ids.slice(i, i + 500) });
+    if (error) throw falla("de quién es cada renglón del expediente");
+    for (const r of data) mapa.set(r.fila_id, r.paciente_id);
+  }
+  return mapa;
+}
+
 /** Los nombres de unos pacientes, de 100 en 100 (para que la dirección de la petición no crezca de más) */
 export async function nombresDePacientes(supabase: Cliente, ids: string[]): Promise<Map<string, string>> {
   const nombres = new Map<string, string>();

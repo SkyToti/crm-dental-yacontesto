@@ -775,6 +775,13 @@ export type Database = {
         Args: { p_empresa: string; p_nombre: string; p_telefono: string }
         Returns: string
       }
+      pacientes_de_la_bitacora: {
+        Args: { p_empresa: string; p_filas: string[] }
+        Returns: {
+          fila_id: string
+          paciente_id: string
+        }[]
+      }
       posibles_duplicados: {
         Args: { p_candidatos: Json; p_empresa: string; p_excepto?: string }
         Returns: {

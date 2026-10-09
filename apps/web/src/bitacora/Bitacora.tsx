@@ -13,7 +13,7 @@ import type { Opcion } from "../sesion/donde";
 import { marcarUso } from "../sesion/uso";
 import Pantalla from "../ui/PantallaCompleta";
 import { paso, tituloDe } from "../agenda/logica";
-import { leerBitacora, nombresDeLaClinica, nombresDePacientes, type Filtro } from "./datos";
+import { leerBitacora, nombresDeLaClinica, nombresDePacientes, pacientesDeLoClinico, type Filtro } from "./datos";
 import { agrupar, cambiosDe, frase, pacientesQueNombran, quienEs, rangoDelDia, TEMAS, type FilaBitacora, type Nombres, type Tema } from "./logica";
 
 interface Props {
@@ -32,7 +32,9 @@ export default function Bitacora({ supabase, opcion, alCerrar }: Props) {
   const [clinica, setClinica] = useState<Nombres | null>(null);
   // los pacientes que nombran las citas de lo que ya se vio (llegan con cada página, aparte de los de la clínica)
   const [pacientes, setPacientes] = useState<Map<string, string>>(() => new Map());
-  const nombres = useMemo(() => clinica && { ...clinica, pacientes }, [clinica, pacientes]);
+  // de qué paciente es cada renglón del expediente (D2): lo da la base, sin el contenido
+  const [deLoClinico, setDeLoClinico] = useState<Map<string, string>>(() => new Map());
+  const nombres = useMemo(() => clinica && { ...clinica, pacientes, pacienteDeLoClinico: deLoClinico }, [clinica, pacientes, deLoClinico]);
   const [filas, setFilas] = useState<FilaBitacora[] | null>(null);
   const [hayMas, setHayMas] = useState(false);
   const [cargandoMas, setCargandoMas] = useState(false);
@@ -44,9 +46,11 @@ export default function Bitacora({ supabase, opcion, alCerrar }: Props) {
       .catch((e: Error) => setError(e.message));
   }, [supabase, opcion.empresa_id, opcion.sucursales, zona]);
 
-  /** Los nombres de los pacientes de estas filas que todavía no se tienen */
+  /** Los nombres de los pacientes de estas filas que todavía no se tienen: los de las citas y los del expediente */
   async function nombrar(nuevas: FilaBitacora[]) {
-    const faltan = pacientesQueNombran(nuevas).filter((id) => !pacientes.has(id));
+    const clinicos = await pacientesDeLoClinico(supabase, opcion.empresa_id, nuevas);
+    if (clinicos.size) setDeLoClinico((d) => new Map([...d, ...clinicos]));
+    const faltan = [...new Set([...pacientesQueNombran(nuevas), ...clinicos.values()])].filter((id) => !pacientes.has(id));
     if (!faltan.length) return;
     const m = await nombresDePacientes(supabase, faltan);
     setPacientes((p) => new Map([...p, ...m]));
@@ -200,8 +204,8 @@ export default function Bitacora({ supabase, opcion, alCerrar }: Props) {
         )}
       </div>
       <p className="agenda-nota">
-        Lo del expediente se anota sin su contenido. Lo que cada quien leyó del expediente está en «Quién lo abrió», dentro del expediente de
-        cada paciente.
+        Lo del expediente se anota sin su contenido: quién, cuándo y de qué paciente. Lo que cada quien leyó del expediente está en «Quién lo
+        abrió», dentro del expediente de cada paciente.
       </p>
     </Pantalla>
   );
