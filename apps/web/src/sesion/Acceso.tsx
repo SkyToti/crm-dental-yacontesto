@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import type { AuthError } from "@supabase/supabase-js";
 import { LARGO_MINIMO_CONTRASENA, problemaDeContrasena } from "@crm/dominio/accesos";
 import type { Cliente } from "../supabase";
+import { useEnLinea } from "../sinRed/useEnLinea";
 import { Arcada, IconoCerrar } from "../ui/iconos";
 import type { Etapa } from "./etapa";
 import { almacenLocal, guardarRecientes, leerRecientes, olvidar, type Reciente } from "./recientes";
@@ -31,6 +32,7 @@ function mensajeDe(e: AuthError | null): string {
 }
 
 export function Columna({ titulo, que, children, pie }: { titulo: string; que?: ReactNode; children: ReactNode; pie?: ReactNode }) {
+  const enLinea = useEnLinea();
   return (
     <main className="acceso">
       <header className="inicio-barra">
@@ -46,9 +48,14 @@ export function Columna({ titulo, que, children, pie }: { titulo: string; que?: 
           </h1>
           {que && <p className="acceso-que">{que}</p>}
         </div>
+        {!enLinea && (
+          <p className="acceso-sin-red" role="status">
+            <strong>Sin internet.</strong> Para entrar hace falta conexión: cuando vuelva, entra como siempre.
+          </p>
+        )}
         {children}
       </section>
-      <footer className="agenda-nota">{pie ?? "Clínica ficticia y datos de ejemplo · Accesos con doble factor (subfase 1.2)"}</footer>
+      <footer className="agenda-nota">{pie ?? "Clínica ficticia y datos de ejemplo · Accesos con doble factor"}</footer>
     </main>
   );
 }
@@ -411,7 +418,7 @@ function NuevaContrasena(props: {
 /** El paso que le toca a quien entra, mientras la sesión no está completa */
 export default function Acceso(props: {
   supabase: Cliente;
-  etapa: Exclude<Etapa, { tipo: "lista" }>;
+  etapa: Exclude<Etapa, { tipo: "lista" } | { tipo: "sin_red" }>;
   motivo: string | null;
   alSalir: () => void;
   alEntrarConLaNueva: (correo: string, contrasena: string) => Promise<void>;

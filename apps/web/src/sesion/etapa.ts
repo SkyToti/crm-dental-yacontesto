@@ -2,13 +2,16 @@
  * En qué paso va quien entra (subfase 1.2). La base no da nada sin la sesión completa (aal2 y sin contraseña
  * temporal), así que la app lleva a cada quien al paso que le falta, en este orden:
  *   sin sesión → quién eres · sin factor → inscribirlo · con factor → el código · con la temporal → la suya.
+ * «sin_red» (1.7): la sesión guardada sigue viva, pero sin internet no se puede revisar con Supabase Auth; se ve la
+ * agenda del día guardada, si la hay, y nada más.
  */
 export type Etapa =
   | { tipo: "quien" }
   | { tipo: "inscribir" }
   | { tipo: "codigo"; factor: string }
   | { tipo: "contrasena" }
-  | { tipo: "lista" };
+  | { tipo: "lista" }
+  | { tipo: "sin_red" };
 
 export interface DatosDeSesion {
   /** el nivel actual del token (getAuthenticatorAssuranceLevel().currentLevel) */

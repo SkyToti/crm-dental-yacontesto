@@ -121,7 +121,7 @@ export default function Dia(p: Props) {
                 style={{ top: ARRIBA + i * pasoCarril, height: alto }}
                 aria-label={k.nombre}
                 onClick={(ev) => {
-                  if ((ev.target as HTMLElement).closest(".agenda-cita")) return;
+                  if (p.soloLectura || (ev.target as HTMLElement).closest(".agenda-cita")) return;
                   const r = ev.currentTarget.getBoundingClientRect();
                   const minuto = Math.floor(e.minDe(ev.clientX - r.left) / 15) * 15;
                   p.alHueco(i, limitar(minuto, p.tramo.desde, p.tramo.hasta - 15));
@@ -166,7 +166,7 @@ export default function Dia(p: Props) {
                       pendiente={p.pendientes.has(c.id)}
                       atenuada={!!p.filtro && c.doctor !== p.filtro}
                       onPointerDown={(ev) => {
-                        if (ev.button !== 0 || p.moviendo) return;
+                        if (ev.button !== 0 || p.moviendo || p.soloLectura) return;
                         arrastre.current = { c, x0: ev.clientX, y0: ev.clientY, desde: min.desde, dura, carril: i, movio: false, el: ev.currentTarget };
                         try {
                           ev.currentTarget.setPointerCapture(ev.pointerId);

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { VitePWA } from "vite-plugin-pwa";
 
 // Las variables viven en un solo .env.local, en la raíz del repo (CRM-DENTAL/.env.local): ahí las leen también
 // los scripts. A la app solo le llegan las que empiezan con VITE_ (las públicas); la llave secreta no.
@@ -66,9 +67,51 @@ function comoRequest(req: IncomingMessage): Request {
   } as RequestInit);
 }
 
+/**
+ * Instalable (subfase 1.7; vite-plugin-pwa y Workbox, como decía la sección 13 del estudio). El service worker guarda la
+ * app (su HTML, su JS, su CSS, la letra y los íconos) para que abra sin internet, y nada más: lo de la base (la API,
+ * Auth, Realtime y Storage) no pasa por él, así que ningún dato de pacientes queda en su caché. La agenda del día que se
+ * ve sin internet la guarda la app (src/sinRed/copia.ts) y se borra al cerrar la sesión. Una versión nueva se instala
+ * cuando la persona toca «Actualizar» (registerType «prompt»): así nadie pierde un formulario a medias por una recarga.
+ */
+const instalable = VitePWA({
+  registerType: "prompt",
+  injectRegister: false,
+  // los íconos ya entran por globPatterns: sin esto saldrían dos veces en la lista
+  includeManifestIcons: false,
+  manifest: {
+    id: "/",
+    name: "CRM YaContesto",
+    short_name: "CRM",
+    description: "El CRM dental de YaContesto: la agenda, los pacientes y el expediente.",
+    lang: "es-MX",
+    dir: "ltr",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    orientation: "any",
+    background_color: "#f6f6f6",
+    theme_color: "#f6f6f6",
+    icons: [
+      { src: "/iconos/icono-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/iconos/icono-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/iconos/icono-mascara-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  },
+  workbox: {
+    globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],
+    // la app es de una sola página: cualquier ruta abre index.html, también sin internet; las funciones, nunca
+    navigateFallback: "/index.html",
+    navigateFallbackDenylist: [/^\/api\//],
+    cleanupOutdatedCaches: true,
+    runtimeCaching: [],
+  },
+  devOptions: { enabled: false },
+});
+
 // Producción son solo archivos estáticos: el servidor de desarrollo nunca se expone (REVISION-STACK §3, Vite)
 export default defineConfig({
-  plugins: [react(), tailwindcss(), funcionesDeVercel()],
+  plugins: [react(), tailwindcss(), funcionesDeVercel(), instalable],
   envDir: RAIZ_DEL_REPO,
   build: {
     target: "es2022",

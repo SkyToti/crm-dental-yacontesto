@@ -5,13 +5,16 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Cliente } from "../supabase";
+import type { CopiaDelDia } from "../sinRed/copia";
 import { catalogo as leerCatalogo, citasEntre, escucharCitas, nombresDe, type Catalogo, type EstadoDelCanal } from "./datos";
 import { aplicar, quitar, type Cita } from "./logica";
 
-export function useCatalogo(supabase: Cliente, empresa: string) {
-  const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
+/** Los doctores, sillones, servicios y horarios; sin internet, los de la copia del día (`guardado`) y no se piden */
+export function useCatalogo(supabase: Cliente, empresa: string, guardado: Catalogo | null = null) {
+  const [catalogo, setCatalogo] = useState<Catalogo | null>(guardado);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    if (guardado) return;
     let vigente = true;
     setCatalogo(null);
     leerCatalogo(supabase, empresa)
@@ -20,11 +23,15 @@ export function useCatalogo(supabase: Cliente, empresa: string) {
     return () => {
       vigente = false;
     };
-  }, [supabase, empresa]);
+  }, [supabase, empresa, guardado]);
   return { catalogo, error };
 }
 
-export function useCitas(supabase: Cliente, sucursales: readonly string[], ventana: { desde: Date; hasta: Date }) {
+/**
+ * Las citas de la ventana, al día y en vivo. Con `copia` (sin internet desde que se abrió la app, 1.7) son las de la
+ * agenda guardada del día: no se piden ni se escuchan, y el canal se queda «sin conexión».
+ */
+export function useCitas(supabase: Cliente, sucursales: readonly string[], ventana: { desde: Date; hasta: Date }, copia: CopiaDelDia | null = null) {
   const [citas, setCitas] = useState<Cita[] | null>(null);
   const [nombres, setNombres] = useState<Map<string, string>>(() => new Map());
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +46,11 @@ export function useCitas(supabase: Cliente, sucursales: readonly string[], venta
   const leer = useCallback(async () => {
     const v = ++version.current;
     setError(null);
+    if (copia) {
+      setCitas(copia.citas.filter((c) => c.inicio.getTime() >= desde && c.inicio.getTime() < hasta && clave.split(",").includes(c.sucursal)));
+      setNombres(new Map(copia.nombres));
+      return;
+    }
     try {
       const r = await citasEntre(supabase, clave.split(","), new Date(desde), new Date(hasta));
       if (v !== version.current) return;
@@ -47,7 +59,7 @@ export function useCitas(supabase: Cliente, sucursales: readonly string[], venta
     } catch (e) {
       if (v === version.current) setError((e as Error).message);
     }
-  }, [supabase, clave, desde, hasta]);
+  }, [supabase, clave, desde, hasta, copia]);
 
   useEffect(() => {
     setCitas(null);
@@ -77,6 +89,10 @@ export function useCitas(supabase: Cliente, sucursales: readonly string[], venta
   const nombresRef = useRef(nombres);
   nombresRef.current = nombres;
   useEffect(() => {
+    if (copia) {
+      setCanal("sin_conexion");
+      return;
+    }
     let caido = false;
     setCanal("conectando");
     const dejar = escucharCitas(
@@ -101,7 +117,7 @@ export function useCitas(supabase: Cliente, sucursales: readonly string[], venta
       if (pedirNombres.current !== null) window.clearTimeout(pedirNombres.current);
       pedirNombres.current = null;
     };
-  }, [supabase, clave, nombrar, leer]);
+  }, [supabase, clave, nombrar, leer, copia]);
 
   /** Lo que contestó la base a un cambio de esta pantalla (o lo que se pinta antes de que conteste) */
   const poner = useCallback((c: Cita) => setCitas((cs) => cs && aplicar(cs, c, seVeRef.current)), []);

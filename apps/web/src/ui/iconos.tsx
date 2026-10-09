@@ -43,6 +43,14 @@ export const IconoEquipo = (p: P) => (
   </Base>
 );
 
+/** La bitácora (1.7): renglones con su hora, como un registro */
+export const IconoBitacora = (p: P) => (
+  <Base {...p}>
+    <path d="M6 4.5h12v15H6Z" />
+    <path d="M9 8.5h6M9 12h6M9 15.5h3.5" opacity=".75" />
+  </Base>
+);
+
 /** Hoy: el día como un reloj */
 export const IconoHoy = (p: P) => (
   <Base {...p}>

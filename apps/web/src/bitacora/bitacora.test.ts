@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { agrupar, cambiosDe, frase, quienEs, rangoDelDia, type FilaBitacora, type Nombres } from "./logica";
+
+const ZONA = "America/Mexico_City";
+const RECEPCION = "u-recepcion";
+const DOCTORA = "u-doctora";
+const ASISTENTE = "u-asistente";
+const ANA = "p-ana";
+const RUIZ = "d-ruiz";
+
+const nombres: Nombres = {
+  zona: ZONA,
+  personas: new Map([
+    [RECEPCION, { nombre: "Recepción Norte (ficticia)", puesto: "recepcion" }],
+    [DOCTORA, { nombre: "Dra. Elena Ruiz (ficticia)", puesto: "doctor" }],
+    [ASISTENTE, { nombre: "Asistente de WhatsApp (ficticio)", puesto: "asistente" }],
+  ]),
+  pacientes: new Map([[ANA, "Ana López Ruiz"]]),
+  doctores: new Map([[RUIZ, "Dra. Elena Ruiz Campos"]]),
+  sillones: new Map([["s-1", "Sillón 1"]]),
+  sucursales: new Map([["suc-norte", "Norte"]]),
+  servicios: new Map([["srv-limpieza", "Limpieza"]]),
+};
+
+let id = 0;
+function fila(tabla: string, operacion: "alta" | "cambio" | "baja", extra: Partial<FilaBitacora> = {}): FilaBitacora {
+  return { id: ++id, empresa_id: "e", tabla, operacion, fila_id: "f", usuario_id: RECEPCION, campos: null, antes: null, despues: null, en: "2026-10-09T18:05:00Z", ...extra };
+}
+
+const cita = (rango: string, extra: Record<string, unknown> = {}) => ({
+  id: "c-1",
+  paciente_id: ANA,
+  doctor_id: RUIZ,
+  sillon_id: "s-1",
+  sucursal_id: "suc-norte",
+  servicio_id: "srv-limpieza",
+  rango,
+  estado: "agendada",
+  origen: "recepcion",
+  version: 1,
+  ...extra,
+});
+
+describe("la bitácora, en frases", () => {
+  it("la agenda: agendar, pasar al sillón, mover y cancelar, con el paciente, el día, la hora y el doctor", () => {
+    // 15 de octubre de 2026, 10:00 a 10:45 en la Ciudad de México (UTC−6)
+    const rango = '["2026-10-15 16:00:00+00","2026-10-15 16:45:00+00")';
+    expect(frase(fila("public.citas", "alta", { despues: cita(rango) }), nombres)).toBe("Agendó a Ana López Ruiz el jueves 15 de octubre a las 10:00, con la Dra. Ruiz");
+    const enSillon = fila("public.citas", "cambio", { antes: cita(rango), despues: cita(rango, { estado: "en_sillon", version: 2 }), campos: ["estado", "version"] });
+    expect(frase(enSillon, nombres)).toBe("Pasó al sillón a Ana López Ruiz (cita de las 10:00)");
+    const movida = fila("public.citas", "cambio", {
+      antes: cita(rango),
+      despues: cita('["2026-10-15 17:30:00+00","2026-10-15 18:15:00+00")', { version: 2, inicio: "2026-10-15T17:30:00+00:00" }),
+      campos: ["inicio", "rango", "version"],
+    });
+    expect(frase(movida, nombres)).toBe("Movió la cita de Ana López Ruiz de las 10:00 a las 11:30 del jueves 15 de octubre");
+    const otroDia = fila("public.citas", "cambio", {
+      antes: cita(rango),
+      despues: cita('["2026-10-16 16:00:00+00","2026-10-16 16:45:00+00")', { version: 2 }),
+      campos: ["inicio", "rango", "version"],
+    });
+    expect(frase(otroDia, nombres)).toBe("Movió la cita de Ana López Ruiz del jueves 15 de octubre a las 10:00 al viernes 16 de octubre a las 10:00");
+    const cancelada = fila("public.citas", "cambio", { antes: cita(rango), despues: cita(rango, { estado: "cancelada" }), campos: ["estado", "version"] });
+    expect(frase(cancelada, nombres)).toBe("Canceló la cita de Ana López Ruiz (cita de las 10:00)");
+    // la recepcionista de WhatsApp agenda igual; quién la hizo lo dice la columna de quién
+    expect(frase(fila("public.citas", "alta", { usuario_id: ASISTENTE, despues: cita(rango, { origen: "whatsapp" }) }), nombres)).toBe(
+      "Agendó a Ana López Ruiz el jueves 15 de octubre a las 10:00, con la Dra. Ruiz, por WhatsApp",
+    );
+  });
+
+  it("los pacientes: el alta, el pre-registro de WhatsApp y qué datos corrigió", () => {
+    const paciente = { id: ANA, nombre: "Ana López Ruiz", telefono: "+525500000001", pre_registro: false };
+    expect(frase(fila("public.pacientes", "alta", { despues: paciente }), nombres)).toBe("Dio de alta a Ana López Ruiz");
+    expect(frase(fila("public.pacientes", "alta", { usuario_id: ASISTENTE, despues: { ...paciente, pre_registro: true } }), nombres)).toBe(
+      "Dio de alta a Ana López Ruiz como pre-registro (por WhatsApp; recepción lo completa)",
+    );
+    const corregido = fila("public.pacientes", "cambio", {
+      antes: paciente,
+      despues: { ...paciente, telefono: "+525500000002", nombre_busqueda: "x" },
+      campos: ["nombre_busqueda", "telefono"],
+    });
+    expect(frase(corregido, nombres)).toBe("Corrigió los datos de Ana López Ruiz: teléfono");
+  });
+
+  it("el expediente, sin su contenido: escribir, cerrar y descartar una nota, la historia, el odontograma y el consentimiento", () => {
+    const conPaciente: Nombres = { ...nombres, pacienteDeLoClinico: new Map([["nota-1", ANA]]) };
+    const nota = (op: "alta" | "cambio" | "baja", campos: string[] | null = null) => fila("clinico.notas", op, { usuario_id: DOCTORA, fila_id: "nota-1", campos });
+    expect(frase(nota("alta"), nombres)).toBe("Escribió el borrador de una nota del expediente");
+    expect(frase(nota("alta"), conPaciente)).toBe("Escribió el borrador de una nota del expediente de Ana López Ruiz");
+    expect(frase(nota("cambio", ["cerrada_en", "estado", "identificado_en"]), nombres)).toBe("Cerró una nota del expediente");
+    expect(frase(nota("cambio", ["texto"]), nombres)).toBe("Corrigió el borrador de una nota del expediente");
+    expect(frase(nota("baja"), nombres)).toBe("Descartó el borrador de una nota del expediente");
+    expect(frase(fila("clinico.historia_clinica", "alta"), nombres)).toBe("Guardó una sección de la historia clínica");
+    expect(frase(fila("clinico.odontograma", "alta"), nombres)).toBe("Anotó en el odontograma");
+    expect(frase(fila("clinico.consentimientos", "alta"), nombres)).toBe("Guardó un consentimiento firmado");
+    expect(frase(fila("clinico.firmas", "alta"), nombres)).toBe("Guardó una firma");
+    // y nunca enseña valores: no los hay, y aunque los hubiera no se leen
+    expect(cambiosDe(nota("cambio", ["texto"]), nombres)).toEqual([]);
+  });
+
+  it("el equipo y la clínica", () => {
+    const miembro = { usuario_id: "u-nueva", nombre: "Recepción Nueva (ficticia)", puesto: "recepcion", activo: true };
+    expect(frase(fila("public.miembros", "alta", { despues: miembro }), nombres)).toBe("Dio de alta a Recepción Nueva (ficticia) como recepción");
+    expect(frase(fila("public.miembros", "cambio", { antes: miembro, despues: { ...miembro, activo: false }, campos: ["activo"] }), nombres)).toBe(
+      "Dio de baja a Recepción Nueva (ficticia)",
+    );
+    expect(frase(fila("public.llaves_asistente", "cambio", { antes: { prefijo: "crm1.ab12" }, despues: { prefijo: "crm1.ab12", revocada_en: "x" }, campos: ["revocada_en", "revocada_por"] }), nombres)).toBe(
+      "Revocó la llave crm1.ab12… de la recepcionista de WhatsApp",
+    );
+  });
+
+  it("qué cambió, con nombres y horas en vez de ids, y sin los campos que pone la base", () => {
+    const rango = '["2026-10-15 16:00:00+00","2026-10-15 16:45:00+00")';
+    const cambio = fila("public.citas", "cambio", {
+      antes: cita(rango),
+      despues: cita(rango, { estado: "en_sillon", sillon_id: null, version: 2 }),
+      campos: ["estado", "sillon_id", "version"],
+    });
+    expect(cambiosDe(cambio, nombres)).toEqual([
+      { campo: "Estado", antes: "Agendada", despues: "En el sillón" },
+      { campo: "Sillón", antes: "Sillón 1", despues: "Sin sillón" },
+    ]);
+  });
+
+  it("quién: la persona con su puesto; sin usuario, el sistema; si ya no está en el equipo, lo dice", () => {
+    expect(quienEs(RECEPCION, nombres)).toBe("Recepción Norte (ficticia) · Recepción");
+    expect(quienEs(null, nombres)).toBe("YaContesto (el sistema)");
+    expect(quienEs("u-otra", nombres)).toBe("Alguien que ya no está en el equipo");
+  });
+});
+
+describe("la bitácora, junta", () => {
+  it("lo que el sistema dio de alta de golpe va en un renglón; lo de las personas, uno por uno", () => {
+    const sistema = Array.from({ length: 5 }, (_, i) => fila("public.pacientes", "alta", { usuario_id: null, en: `2026-10-09T18:00:0${i}Z`, despues: { nombre: `P${i}` } }));
+    const persona = [fila("public.citas", "alta", { en: "2026-10-09T18:10:00Z" }), fila("public.citas", "alta", { en: "2026-10-09T18:10:05Z" })];
+    const renglones = agrupar([...persona, ...sistema].sort((a, b) => b.en.localeCompare(a.en)));
+    expect(renglones.map((r) => r.filas.length)).toEqual([1, 1, 5]);
+    expect(renglones[2]!.resumen).toBe("Dio de alta a 5 pacientes");
+  });
+
+  it("las marcas del odontograma de una misma vez van juntas", () => {
+    const marcas = Array.from({ length: 3 }, () => fila("clinico.odontograma", "alta", { usuario_id: DOCTORA, en: "2026-10-09T18:20:00Z" }));
+    const renglones = agrupar(marcas);
+    expect(renglones).toHaveLength(1);
+    expect(renglones[0]!.resumen).toBe("Anotó 3 marcas en el odontograma");
+  });
+
+  it("el día que se ve, en la hora de la sucursal", () => {
+    const { desde, hasta } = rangoDelDia("2026-10-09", ZONA);
+    expect(desde.toISOString()).toBe("2026-10-09T06:00:00.000Z");
+    expect(hasta.toISOString()).toBe("2026-10-10T06:00:00.000Z");
+  });
+});

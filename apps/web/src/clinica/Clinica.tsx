@@ -10,9 +10,11 @@ import type { Session } from "@supabase/supabase-js";
 import type { Cliente } from "../supabase";
 import { elegirDonde, opcionesDe, type Donde, type Opcion } from "../sesion/donde";
 import { almacenLocal, guardarRecientes, leerRecientes, recordar } from "../sesion/recientes";
-import { Arcada, IconoBuscar, IconoEquipo } from "../ui/iconos";
+import type { CopiaDelDia } from "../sinRed/copia";
+import { useEnLinea } from "../sinRed/useEnLinea";
+import { Arcada, IconoBitacora, IconoBuscar, IconoEquipo } from "../ui/iconos";
 import Agenda from "../agenda/Agenda";
-import { Pacientes, Personal } from "../perezosas";
+import { Bitacora, Pacientes, Personal } from "../perezosas";
 import Pantalla from "../ui/PantallaCompleta";
 import { dondeTrabajo, NOMBRE_DEL_PUESTO } from "./datos";
 
@@ -35,19 +37,40 @@ function guardarDonde(usuario: string, d: Donde) {
   }
 }
 
-export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supabase: Cliente; sesion: Session; alCambiarUsuario: () => void }) {
+export default function Clinica({
+  supabase,
+  sesion,
+  alCambiarUsuario,
+  copia = null,
+}: {
+  supabase: Cliente;
+  sesion: Session;
+  alCambiarUsuario: () => void;
+  /** sin internet desde que se abrió la app (1.7): la agenda guardada del día, y nada que pida internet */
+  copia?: CopiaDelDia | null;
+}) {
   const usuario = sesion.user.id;
   const [opciones, setOpciones] = useState<Opcion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [donde, setDonde] = useState<Donde | null>(null);
   const [eligiendo, setEligiendo] = useState(false);
   const [personal, setPersonal] = useState(false);
+  const [bitacora, setBitacora] = useState(false);
   const [pacientes, setPacientes] = useState(false);
   // desde una cita: abrir la ficha de su paciente; desde la ficha de un paciente: agendarlo en la agenda
   const [pacienteInicial, setPacienteInicial] = useState<string | null>(null);
   const [agendarA, setAgendarA] = useState<{ id: string; nombre: string } | null>(null);
 
+  const enLinea = useEnLinea();
+  // Pacientes, Personal y la bitácora piden internet: con la copia guardada no se ofrecen; si se va, se apagan
+  const sinRed = copia ? "oculto" : enLinea ? null : "apagado";
+
   useEffect(() => {
+    if (copia) {
+      setOpciones([copia.donde.opcion]);
+      setDonde(copia.donde);
+      return;
+    }
     dondeTrabajo(supabase, usuario)
       .then(({ membresias, sucursales, misSucursales }) => {
         const o = opcionesDe(membresias, sucursales, misSucursales);
@@ -61,7 +84,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
         }
       })
       .catch((e: Error) => setError(e.message));
-  }, [supabase, usuario, sesion.user.email]);
+  }, [supabase, usuario, sesion.user.email, copia]);
 
   const elegir = (d: Donde) => {
     setDonde(d);
@@ -69,14 +92,15 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
     setEligiendo(false);
   };
 
-  const varias = useMemo(() => (opciones ?? []).reduce((n, o) => n + o.sucursales.length, 0) > 1, [opciones]);
+  // con la copia guardada solo está la agenda de su sucursal: no se cambia de sucursal
+  const varias = useMemo(() => !copia && (opciones ?? []).reduce((n, o) => n + o.sucursales.length, 0) > 1, [opciones, copia]);
   const yo = donde?.opcion;
   // El asistente de WhatsApp no ve la lista de pacientes (docs/decisiones/0005): ni el botón, ni la base se la da
   const vePacientes = !!yo && yo.puesto !== "asistente";
 
   // «/» abre Pacientes desde Hoy, como la búsqueda del prototipo (ya abierta, «/» lleva a su campo)
   useEffect(() => {
-    if (!vePacientes || pacientes || personal || eligiendo) return;
+    if (!vePacientes || sinRed || pacientes || personal || bitacora || eligiendo) return;
     const tecla = (e: KeyboardEvent) => {
       const en = e.target as HTMLElement | null;
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || en?.closest("input, textarea, select, [contenteditable]")) return;
@@ -85,7 +109,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [vePacientes, pacientes, personal, eligiendo]);
+  }, [vePacientes, sinRed, pacientes, personal, bitacora, eligiendo]);
 
   if (error) {
     return (
@@ -131,16 +155,30 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
         >
           {donde.opcion.empresa} · {donde.sucursal.nombre}
         </motion.button>
-        {vePacientes && (
-          <motion.button layoutId="pacientes" type="button" className="boton barra-boton" onClick={() => setPacientes(true)} aria-keyshortcuts="/" title="Pacientes (tecla /)">
+        {vePacientes && sinRed !== "oculto" && (
+          <motion.button
+            layoutId="pacientes"
+            type="button"
+            className="boton barra-boton"
+            onClick={() => setPacientes(true)}
+            disabled={sinRed === "apagado"}
+            aria-keyshortcuts="/"
+            title={sinRed ? "Pacientes necesita internet" : "Pacientes (tecla /)"}
+          >
             <IconoBuscar tam={20} />
             Pacientes
           </motion.button>
         )}
-        {yo?.puesto === "dueno" && (
-          <motion.button layoutId="personal" type="button" className="boton barra-boton" onClick={() => setPersonal(true)}>
+        {yo?.puesto === "dueno" && sinRed !== "oculto" && (
+          <motion.button layoutId="personal" type="button" className="boton barra-boton" onClick={() => setPersonal(true)} disabled={sinRed === "apagado"}>
             <IconoEquipo tam={20} />
             Personal
+          </motion.button>
+        )}
+        {yo?.puesto === "dueno" && sinRed !== "oculto" && (
+          <motion.button layoutId="bitacora" type="button" className="boton barra-boton" onClick={() => setBitacora(true)} disabled={sinRed === "apagado"}>
+            <IconoBitacora tam={20} />
+            Bitácora
           </motion.button>
         )}
       </Barra>
@@ -149,7 +187,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
         supabase={supabase}
         donde={donde}
         usuario={usuario}
-        tapada={pacientes || personal || eligiendo}
+        tapada={pacientes || personal || bitacora || eligiendo}
         agendarA={agendarA}
         alTerminarDeAgendar={() => setAgendarA(null)}
         alElegirSucursal={(s) => elegir({ opcion: donde.opcion, sucursal: s })}
@@ -157,10 +195,11 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
           setPacienteInicial(id);
           setPacientes(true);
         }}
+        copia={copia}
       />
 
       <footer className="agenda-nota">
-        Clínica ficticia y datos de ejemplo · La agenda, los pacientes, los accesos con doble factor y la recepcionista de WhatsApp (subfases 1.2 a 1.5) · Cada cambio queda en la bitácora con tu nombre
+        Clínica ficticia y datos de ejemplo · Cada cambio queda en la bitácora con tu nombre
       </footer>
 
       <AnimatePresence>
@@ -170,6 +209,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
           </Pantalla>
         )}
         {personal && yo && <Personal supabase={supabase} opcion={yo} alCerrar={() => setPersonal(false)} />}
+        {bitacora && yo && <Bitacora supabase={supabase} opcion={yo} alCerrar={() => setBitacora(false)} />}
         {pacientes && yo && (
           <Pacientes
             supabase={supabase}

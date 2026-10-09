@@ -6,7 +6,9 @@
  *     con qué, y el aviso en ámbar lo dice (también si alguien ganó el hueco en el mismo segundo);
  *   - cada cambio viaja en vivo (Realtime): lo que mueve otra pantalla se desliza a su lugar aquí;
  *   - solo se ofrece lo abierto de cada doctor en la sucursal; fuera de horario, el personal agenda marcándolo;
- *   - todo en la hora de la sucursal, aunque la computadora esté en otra zona.
+ *   - todo en la hora de la sucursal, aunque la computadora esté en otra zona;
+ *   - sin internet (1.7) se ve la agenda del día y no se edita: lo dice un aviso, y arrastrar, los huecos y las acciones
+ *     de la ficha se apagan. Mientras hay internet, la del día se guarda en este aparato (sinRed/copia.ts).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
@@ -29,6 +31,9 @@ import {
 import { instanteLocal } from "@crm/dominio/tiempo";
 import type { Cliente } from "../supabase";
 import type { Donde, Sucursal } from "../sesion/donde";
+import { almacenLocal } from "../sesion/recientes";
+import { guardarCopia, type CopiaDelDia } from "../sinRed/copia";
+import { useEnLinea } from "../sinRed/useEnLinea";
 import { Aviso, type DatosAviso } from "../ui/Aviso";
 import { useTelefono } from "../ui/pantalla";
 import Dia, { ESTADO, type Previa, type Textos } from "./Dia";
@@ -79,6 +84,8 @@ interface Props {
   alTerminarDeAgendar: () => void;
   alElegirSucursal: (s: Sucursal) => void;
   alAbrirPaciente: (id: string) => void;
+  /** sin internet desde que se abrió la app: la agenda guardada del día, solo para ver (1.7) */
+  copia?: CopiaDelDia | null;
 }
 
 const VISTAS: [Vista, string][] = [
@@ -87,7 +94,7 @@ const VISTAS: [Vista, string][] = [
   ["mes", "Mes"],
 ];
 
-export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alTerminarDeAgendar, alElegirSucursal, alAbrirPaciente }: Props) {
+export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alTerminarDeAgendar, alElegirSucursal, alAbrirPaciente, copia = null }: Props) {
   const telefono = useTelefono();
   const sucursal = donde.sucursal;
   const zona = sucursal.zona_horaria;
@@ -96,10 +103,15 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
   const puedeFuera = puesto !== "asistente";
   const ahora = useAhora();
   const hoy = enLaSucursal(ahora, zona).fecha;
+  // sin internet no se edita nada: ni lo que se ve desde la copia guardada ni lo que ya estaba en pantalla
+  const enLinea = useEnLinea();
+  const soloLectura = !!copia || !enLinea;
+  const ultimaEnLinea = useRef(Date.now());
+  if (enLinea && !copia) ultimaEnLinea.current = Date.now();
 
   const [vista, setVista] = useState<Vista>("dia");
-  const [fecha, setFecha] = useState(hoy);
-  const { catalogo, error: errorCatalogo } = useCatalogo(supabase, donde.opcion.empresa_id);
+  const [fecha, setFecha] = useState(copia?.dia ?? hoy);
+  const { catalogo, error: errorCatalogo } = useCatalogo(supabase, donde.opcion.empresa_id, copia?.catalogo ?? null);
 
   // Lo que se pide: el día y el mes, de la sucursal activa; la semana, de todas las suyas
   const sucursalesVista = useMemo(() => (vista === "semana" ? misSucursales.map((s) => s.id) : [sucursal.id]), [vista, misSucursales, sucursal.id]);
@@ -109,7 +121,25 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
     // la semana junta sucursales que podrían estar en otra zona: unas horas de más por si acaso
     return { desde: v.desde, hasta: new Date(v.hasta.getTime() + (vista === "semana" ? 12 * 3600_000 : 0)) };
   }, [primerDia, dias, zona, vista]);
-  const { citas, nombres, error, canal, recargar, poner, nombre } = useCitas(supabase, sucursalesVista, ventana);
+  const { citas, nombres, error, canal, recargar, poner, nombre } = useCitas(supabase, sucursalesVista, ventana, copia);
+
+  // La agenda de hoy, guardada en el aparato para verla sin internet (sinRed/copia.ts): cada vez que llega o cambia
+  useEffect(() => {
+    if (copia || !enLinea || vista !== "dia" || fecha !== hoy || !catalogo || !citas) return;
+    const t = window.setTimeout(() => {
+      guardarCopia(almacenLocal(), {
+        version: 1,
+        usuario,
+        guardada: Date.now(),
+        dia: hoy,
+        donde,
+        catalogo,
+        citas: citas.filter((c) => c.sucursal === sucursal.id),
+        nombres: [...nombres],
+      });
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [copia, enLinea, vista, fecha, hoy, catalogo, citas, nombres, usuario, donde, sucursal.id]);
 
   // El filtro por doctor: el doctor que entra ve, de entrada, lo suyo
   const miDoctor = catalogo?.doctores.find((d) => d.usuario_id === usuario)?.id ?? null;
@@ -259,6 +289,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
 
   // ── Un hueco: la cita nueva ──
   function abrirHueco(carril: number, desde: number) {
+    if (soloLectura) return;
     const k = carriles[carril];
     const abiertos = abiertosEn(bloques, desde, desde + 15);
     if (abiertos.length === 0 && !puedeFuera) {
@@ -358,7 +389,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
       <div className="agenda-cabeza">
         <div>
           <h1 className="agenda-titulo">Agenda</h1>
-          {varias && vista !== "semana" ? (
+          {varias && vista !== "semana" && !copia ? (
             <div className="agenda-unidades" role="tablist" aria-label="Sucursal">
               {misSucursales.map((s) => (
                 <button
@@ -377,6 +408,9 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
             <p className="agenda-que">{vista === "semana" ? "Tus doctores y dónde está cada uno" : sucursal.nombre}</p>
           )}
         </div>
+        {copia ? (
+          <p className="agenda-fecha">{tituloDe("dia", fecha, hoy)}</p>
+        ) : (
         <div className="agenda-controles">
           <div className="agenda-vistas" role="tablist" aria-label="Vista de la agenda">
             {VISTAS.map(([id, nombreVista]) => (
@@ -409,7 +443,18 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
             </button>
           </div>
         </div>
+        )}
       </div>
+
+      {soloLectura && (
+        <p className="agenda-sin-red" role="status">
+          <strong>Sin internet.</strong>{" "}
+          {copia
+            ? `Ves la agenda de hoy guardada en este aparato a las ${hh(minutoLocal(new Date(copia.guardada), zona))}.`
+            : `Ves la agenda como estaba a las ${hh(minutoLocal(new Date(ultimaEnLinea.current), zona))}.`}{" "}
+          No se puede cambiar nada hasta que vuelva la conexión.
+        </p>
+      )}
 
       {agendarA && (
         <p className="agenda-agendando" role="status">
@@ -467,7 +512,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
                 })}
               </div>
             )}
-            {telefono && (
+            {telefono && !soloLectura && (
               <button type="button" className="agenda-accion agenda-nueva-boton" onClick={nuevaEnElTelefono}>
                 Nueva cita
               </button>
@@ -505,6 +550,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
               alAbrir={(c) => setFicha(c.id)}
               alMover={(c, desde, carril) => void moverCita(c, desde, carriles[carril]?.id ?? null)}
               alHueco={abrirHueco}
+              soloLectura={soloLectura}
             />
           )}
           {!telefono && apartadas.length > 0 && (
@@ -583,6 +629,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
             ocupada={pendientes.has(abierta.id)}
             puedeMover={!telefono && vista === "dia"}
             puedeVerPaciente={puesto !== "asistente"}
+            soloLectura={soloLectura}
             alCerrar={() => setFicha(null)}
             alEstado={(e) => void cambiarA(abierta, e)}
             alMover={() => {

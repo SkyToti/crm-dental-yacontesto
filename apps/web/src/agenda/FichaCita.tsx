@@ -33,19 +33,21 @@ interface Props {
   puedeMover: boolean;
   /** el asistente no ve pacientes: no hay ficha que abrir */
   puedeVerPaciente: boolean;
+  /** sin internet (1.7): se lee, pero no se cambia nada */
+  soloLectura?: boolean;
   alCerrar: () => void;
   alEstado: (estado: EstadoCita) => void;
   alMover: () => void;
   alAbrirPaciente: () => void;
 }
 
-export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupada, puedeMover, puedeVerPaciente, alCerrar, alEstado, alMover, alAbrirPaciente }: Props) {
+export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupada, puedeMover, puedeVerPaciente, soloLectura = false, alCerrar, alEstado, alMover, alAbrirPaciente }: Props) {
   const cerrar = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const r = requestAnimationFrame(() => cerrar.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(r);
   }, []);
-  const cambios = cambiosDeEstado(c.estado, cuando);
+  const cambios = soloLectura ? [] : cambiosDeEstado(c.estado, cuando);
   const viva = c.estado === "agendada" || c.estado === "en_sillon" || c.estado === "atendida";
   return (
     <>
@@ -95,12 +97,12 @@ export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupa
                 {nombreDelCambio(c.estado, a)}
               </button>
             ))}
-            {puedeMover && viva && c.estado !== "atendida" && (
+            {puedeMover && !soloLectura && viva && c.estado !== "atendida" && (
               <button type="button" className="agenda-accion" data-secundaria data-accion-cita="mover" disabled={ocupada} onClick={alMover}>
                 Mover con el teclado
               </button>
             )}
-            {puedeVerPaciente && (
+            {puedeVerPaciente && !soloLectura && (
               <button type="button" className="agenda-accion" data-secundaria onClick={alAbrirPaciente}>
                 Abrir su ficha
               </button>
@@ -109,7 +111,9 @@ export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupa
               Cerrar
             </button>
           </div>
-          <p className="agenda-nota">Paciente ficticio · cada cambio queda en la bitácora con tu nombre</p>
+          <p className="agenda-nota">
+            {soloLectura ? "Sin internet: esta cita se puede ver, pero no cambiar." : "Paciente ficticio · cada cambio queda en la bitácora con tu nombre"}
+          </p>
         </div>
       </motion.div>
     </>

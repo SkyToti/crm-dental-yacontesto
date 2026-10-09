@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import type { Cliente } from "../supabase";
+import { borrarCopias } from "../sinRed/copia";
 import { etapaDe, type Etapa } from "./etapa";
 import { almacenLocal } from "./recientes";
 import { marcarUso, sesionVencida } from "./uso";
+
+/** ¿El error es porque no hay internet? supabase-js lo marca como reintentable (status 0) cuando la petición no salió */
+export function sinRed(error: { name?: string; status?: number }): boolean {
+  return (typeof navigator !== "undefined" && !navigator.onLine) || error.name === "AuthRetryableFetchError" || error.status === 0;
+}
 
 export interface EstadoSesion {
   cargando: boolean;
@@ -36,6 +42,8 @@ export function useSesion(supabase: Cliente) {
       } catch {
         // sin almacén no hay nada guardado que borrar
       }
+      // y la agenda del día guardada para verla sin internet: no sobrevive a la sesión (1.7)
+      borrarCopias(almacenLocal());
       setEstado({ cargando: false, sesion: null, etapa: { tipo: "quien" }, motivo });
     },
     [supabase],
@@ -57,6 +65,12 @@ export function useSesion(supabase: Cliente) {
         supabase.auth.mfa.listFactors(),
       ]);
       if (esta !== vuelta.current) return; // llegó otro aviso mientras tanto: manda el más nuevo
+      // Sin internet, Supabase Auth no contesta (listFactors pregunta por el usuario): la sesión sigue viva por la regla de
+      // los minutos sin uso, pero no se puede revisar. Se ve la agenda guardada, si la hay (1.7)
+      if (factores.error && sinRed(factores.error)) {
+        setEstado({ cargando: false, sesion, etapa: { tipo: "sin_red" }, motivo: null });
+        return;
+      }
       const etapa = etapaDe({
         aal: aal.data?.currentLevel ?? null,
         factores: (factores.data?.all ?? [])

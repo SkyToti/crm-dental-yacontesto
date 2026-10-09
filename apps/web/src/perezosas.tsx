@@ -78,13 +78,15 @@ const expediente = perezosa(() => import("./expediente/Expediente"));
 const importar = perezosa(() => import("./pacientes/Importar"));
 const personal = perezosa(() => import("./clinica/Personal"));
 const fichaNueva = perezosa(() => import("./agenda/FichaNueva"));
-const todas = [pacientes, expediente, importar, personal, fichaNueva];
+const bitacora = perezosa(() => import("./bitacora/Bitacora"));
+const todas = [pacientes, expediente, importar, personal, fichaNueva, bitacora];
 
 export const Pacientes = pacientes.Componente;
 export const Expediente = expediente.Componente;
 export const Importar = importar.Componente;
 export const Personal = personal.Componente;
 export const FichaNueva = fichaNueva.Componente;
+export const Bitacora = bitacora.Componente;
 
 let pedidas = false;
 /**
