@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NotaLeida } from "./datos";
-import { diaSinHora, enOrden, fechaHora, nombreDeDoctor, resumenDeNota } from "./logica";
+import { diaSinHora, enOrden, fechaHora, firmasEnOrden, nombreDeDoctor, resumenDeNota } from "./logica";
 
 const nota = (id: string, creada: string, adenda_de: string | null = null, datos: Record<string, string> = {}): NotaLeida => ({
   id,
@@ -29,6 +29,14 @@ describe("el expediente en la pantalla", () => {
       ["b", []],
       ["a", ["a1", "a2"]],
     ]);
+  });
+
+  it("las firmas van como en el papel: primero el paciente o su representante, después los testigos en su orden", () => {
+    // las de un consentimiento se guardan en la misma transacción: la base las da en el orden de su id, que es al azar
+    const f = (id: string, quien: "paciente" | "representante" | "testigo") => ({ id, quien });
+    expect(firmasEnOrden([f("1", "testigo"), f("2", "paciente")]).map((x) => x.id)).toEqual(["2", "1"]);
+    expect(firmasEnOrden([f("1", "testigo"), f("2", "representante"), f("3", "testigo")]).map((x) => x.id)).toEqual(["2", "1", "3"]);
+    expect(firmasEnOrden([f("1", "paciente")]).map((x) => x.id)).toEqual(["1"]);
   });
 
   it("el renglón de una nota dice su actividad o, si no, el principio de su evolución", () => {

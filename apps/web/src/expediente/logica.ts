@@ -43,6 +43,16 @@ export function enOrden(notas: readonly NotaLeida[]): { nota: NotaLeida; adendas
     .map((nota) => ({ nota, adendas: notas.filter((n) => n.adenda_de === nota.id).sort(despues) }));
 }
 
+/**
+ * Las firmas de un documento como en el papel (el modelo del apéndice B de la NOM-013): primero el paciente o su
+ * representante, después los testigos. La base las da por hora y por id, y las de un consentimiento se guardan en la
+ * misma transacción, con la misma hora: su orden lo decidía el id, que es al azar. Entre iguales queda el de la base.
+ */
+export function firmasEnOrden<T extends { quien: string }>(firmas: readonly T[]): T[] {
+  const lugar = (quien: string) => (quien === "testigo" ? 1 : 0);
+  return [...firmas].sort((a, b) => lugar(a.quien) - lugar(b.quien));
+}
+
 /** Lo que se lee de una nota en su renglón: su actividad, o el principio de su evolución */
 export function resumenDeNota(nota: Pick<NotaLeida, "texto" | "datos">): string {
   const actividad = nota.datos.actividad?.trim();

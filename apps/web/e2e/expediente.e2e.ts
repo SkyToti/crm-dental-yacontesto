@@ -219,7 +219,13 @@ async function main() {
     const carta = pR.locator("article.exp-carta", { hasText: tratamiento });
     await carta.waitFor();
     await carta.locator(".exp-firma-huella", { hasText: "huella comprobada" }).nth(1).waitFor({ timeout: 15_000 });
-    exigir((await carta.locator(".exp-firma").count()) === 2, "guarda el consentimiento: la carta trae las cláusulas y las dos firmas, con su huella comprobada");
+    // la base las da en el orden de su id, al azar: la pantalla pone primero al paciente (firmasEnOrden)
+    const firmantes = await carta.locator(".exp-firma-nombre").allInnerTexts();
+    exigir(
+      firmantes.length === 2 && firmantes[0] === PACIENTE && firmantes[1] === "Testigo de la prueba (ficticio)",
+      "guarda el consentimiento: la carta trae las cláusulas y las dos firmas, con su huella comprobada, primero la del paciente",
+      `las firmas, en este orden: ${firmantes.join(" · ")}`,
+    );
     await captura(pR, "6-consentimiento-1280.png");
 
     // ── Las medidas de cada pestaña, ya con lo de esta corrida (y antes de los 5 minutos sin uso que cierran la sesión) ──

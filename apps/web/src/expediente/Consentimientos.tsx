@@ -21,7 +21,7 @@ import { firmarConsentimiento, identificarse, leerConsentimientos, subirFirma, t
 import type { ContextoExpediente } from "./Expediente";
 import Firmante, { type DatosFirmante } from "./Firmante";
 import ImagenFirma from "./ImagenFirma";
-import { fecha, fechaHora, nombreDeDoctor } from "./logica";
+import { fecha, fechaHora, firmasEnOrden, nombreDeDoctor } from "./logica";
 
 type Vista = { tipo: "lista" } | { tipo: "ver"; id: string } | { tipo: "nuevo" };
 
@@ -124,7 +124,7 @@ function Carta({ ctx, c }: { ctx: ContextoExpediente; c: ConsentimientoLeido }) 
         ))}
       </ol>
       <div className="exp-firmas">
-        {c.firmas.map((f) => (
+        {firmasEnOrden(c.firmas).map((f) => (
           <ImagenFirma key={f.id} supabase={ctx.supabase} firma={f} />
         ))}
       </div>
