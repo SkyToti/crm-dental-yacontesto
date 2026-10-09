@@ -39,7 +39,7 @@ select throws_ok($$select * from privado.leer_notas('00000000-0000-4000-8000-000
 select set_eq($$select id from privado.leer_notas(pruebas.id('paciente_a_1'))$$,
   array[pruebas.id('nota_cerrada'), pruebas.id('nota_borrador')],
   'el doctor lee las notas cerradas y su propio borrador');
-select set_eq($$select seccion from privado.leer_historia(pruebas.id('paciente_a_1'))$$, array['antecedentes'],
+select set_eq($$select seccion from privado.leer_historia(pruebas.id('paciente_a_1'))$$, array['patologicos'],
   'y la historia clínica');
 select set_eq($$select id from privado.leer_odontograma(pruebas.id('paciente_a_1'))$$, array[pruebas.id('diente_a_1')],
   'y el odontograma');
@@ -53,7 +53,8 @@ select set_eq($$select id from privado.leer_notas(pruebas.id('paciente_a_1'))$$,
   'la dueña lee el expediente, sin borradores ajenos');
 
 -- ── Una nota cerrada no cambia ───────────────────────────────────────────────────────────────────────
-select pruebas.como(pruebas.id('doctor_a_centro'));
+-- (cerrar pide el código recién tecleado desde 1.6: aquí lo trae, para que lo que se pruebe sea que ya estaba cerrada)
+select pruebas.recien_identificado(pruebas.id('doctor_a_centro'));
 select throws_ok($$select privado.editar_nota(pruebas.id('nota_cerrada'), 'Otro texto')$$, 'P0001', null,
   'ni su autor la cambia');
 select throws_ok($$select privado.cerrar_nota(pruebas.id('nota_cerrada'))$$, 'P0001', null, 'ni la vuelve a cerrar');
@@ -67,7 +68,7 @@ select is((select texto from clinico.notas where id = pruebas.id('nota_cerrada')
   'su texto sigue igual');
 
 -- ── El ciclo: borrador → cerrada, y la adenda ────────────────────────────────────────────────────────
-select pruebas.como(pruebas.id('doctor_a_centro'));
+select pruebas.recien_identificado(pruebas.id('doctor_a_centro'));
 select lives_ok($$select privado.editar_nota(pruebas.id('nota_borrador'), 'Borrador corregido (ficticio).')$$,
   'el autor corrige su borrador');
 select lives_ok($$select privado.cerrar_nota(pruebas.id('nota_borrador'))$$, 'y lo cierra');
@@ -112,7 +113,7 @@ select throws_ok($$update clinico.historia_clinica set datos = '{}' where id = p
   'la historia clínica no se sobrescribe: cada cambio es una versión nueva');
 select throws_ok($$delete from clinico.odontograma where id = pruebas.id('diente_a_1')$$, 'P0001', null,
   'un evento del odontograma no se borra');
-select throws_ok('truncate clinico.consentimientos', 'P0001', null, 'ni se vacían los consentimientos');
+select throws_ok('truncate clinico.consentimientos cascade', 'P0001', null, 'ni se vacían los consentimientos');
 
 select * from finish();
 rollback;

@@ -3,7 +3,7 @@
 -- «Nuestros esquemas»: public (el que expone la API), privado (funciones, fuera de la API) y clinico (el
 -- expediente, fuera de la API).
 begin;
-select plan(14);
+select plan(15);
 
 select is_empty(
   $$select n.nspname || '.' || c.relname
@@ -81,6 +81,16 @@ select set_eq(
     -- el expediente: leer (cada lectura queda en consultas) y las notas
     ('privado.leer_historia'), ('privado.leer_notas'), ('privado.leer_odontograma'), ('privado.leer_consentimientos'),
     ('privado.escribir_nota'), ('privado.editar_nota'), ('privado.cerrar_nota'),
+    -- el expediente se escribe (1.6): la historia por secciones, el odontograma, descartar un borrador y el
+    -- consentimiento. Las de privado corren con privilegios y revisan el puesto; las de public son su envoltura, la
+    -- puerta de la app (la API no alcanza privado)
+    ('privado.guardar_historia'), ('privado.anotar_odontograma'), ('privado.descartar_nota'),
+    ('privado.firmar_consentimiento'),
+    ('public.leer_historia'), ('public.leer_notas'), ('public.leer_odontograma'), ('public.leer_consentimientos'),
+    ('public.guardar_historia'), ('public.anotar_odontograma'), ('public.escribir_nota'), ('public.editar_nota'),
+    ('public.descartar_nota'), ('public.cerrar_nota'), ('public.firmar_consentimiento'),
+    -- las reglas de Storage de los archivos del expediente (1.6): quién sube y quién baja una firma
+    ('privado.puede_subir_al_expediente'), ('privado.puede_ver_del_expediente'),
     -- la agenda (1.4): agendar, mover y cambiar de estado, con los permisos de quien llama; lo abierto de cada doctor
     -- (lo usa también la regla por fila del asistente) y con qué cita chocó un cambio
     ('public.agendar_cita'), ('public.mover_cita'), ('public.cambiar_estado_cita'), ('privado.en_horario'),
@@ -98,13 +108,22 @@ select set_eq(
   $$values
     -- ayudantes de las funciones del expediente y de los disparadores
     ('privado.puesto_en'), ('privado.doctor_en'), ('privado.abrir_expediente'),
+    -- (1.6) la hora del código recién tecleado y guardar las firmas de un documento
+    ('privado.identificado_hace_poco'), ('privado.guardar_firmas'),
     -- los disparadores
     ('privado.anotar_en_bitacora'), ('privado.no_se_cambia'), ('privado.cuidar_nota'), ('privado.sellar_cita'),
-    ('privado.revocar_llave')$$,
+    ('privado.revocar_llave'), ('privado.cuidar_firma'), ('privado.archivo_del_expediente_no_cambia')$$,
   'las funciones internas son justo estas: nadie de la API las ejecuta'
 );
 
 select ok(not has_schema_privilege('anon', 'privado', 'usage'), 'sin sesión no se entra al esquema privado');
+
+-- Storage (1.6): las reglas de storage.objects son justo las de los archivos del expediente, subir y bajar. Ninguna deja
+-- cambiar ni borrar; una nueva hace fallar esto hasta que alguien la agregue aquí, a propósito.
+select set_eq(
+  $$select p.polname::text || ' (' || p.polcmd::text || ')' from pg_policy p where p.polrelid = 'storage.objects'::regclass$$,
+  $$values ('el doctor sube firmas al expediente de sus pacientes (a)'), ('quien abrió el expediente ve sus firmas (r)')$$,
+  'en Storage, las reglas son justo subir (a) y bajar (r) los archivos del expediente: nadie los cambia ni los borra');
 
 -- Realtime (1.4): solo viajan en vivo las tablas de esta lista, y cada pantalla recibe lo que sus reglas por fila le
 -- dejan ver. Una tabla nueva en la publicación hace fallar esto hasta que alguien la agregue aquí, a propósito.

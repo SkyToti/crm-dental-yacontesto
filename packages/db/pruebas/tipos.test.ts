@@ -30,7 +30,8 @@ function leerTipos() {
 
   const funciones: string[] = [];
   for (let i = desde("    Functions: {"); renglones[i] !== "    }"; i++) {
-    const f = renglones[i]!.match(/^ {6}(\w+): \{$/);
+    // las cortas salen en un renglón: «cerrar_nota: { Args: { … }; Returns: string }»
+    const f = renglones[i]!.match(/^ {6}(\w+): \{/);
     if (f) funciones.push(f[1]!);
   }
   return { columnas, funciones: funciones.sort() };

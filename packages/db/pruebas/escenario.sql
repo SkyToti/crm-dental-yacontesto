@@ -152,21 +152,28 @@ begin
      tstzrange('2026-10-12 10:00-06', '2026-10-12 11:00-06'));
 
   -- El expediente de Ana (A): una nota cerrada y un borrador del Dr. Centro, su historia, un diente y un
-  -- consentimiento. Se carga directo, como postgres: escribir historia, odontograma y consentimientos
-  -- llega en la subfase 1.6.
-  insert into clinico.notas (id, empresa_id, paciente_id, sucursal_id, doctor_id, autor_id, texto, estado, cerrada_en) values
+  -- consentimiento. Se carga directo, como postgres; las pruebas de 1.6 escriben con las funciones.
+  insert into clinico.notas (id, empresa_id, paciente_id, sucursal_id, doctor_id, autor_id, texto, estado, cerrada_en,
+                             identificado_en) values
     (pruebas.id('nota_cerrada'), pruebas.id('empresa_a'), pruebas.id('paciente_a_1'), pruebas.id('a_centro'),
-     pruebas.id('dr_centro'), pruebas.id('doctor_a_centro'), 'Revisión de ejemplo (ficticia).', 'cerrada', now()),
+     pruebas.id('dr_centro'), pruebas.id('doctor_a_centro'), 'Revisión de ejemplo (ficticia).', 'cerrada', now(), now()),
     (pruebas.id('nota_borrador'), pruebas.id('empresa_a'), pruebas.id('paciente_a_1'), pruebas.id('a_centro'),
-     pruebas.id('dr_centro'), pruebas.id('doctor_a_centro'), 'Borrador de ejemplo (ficticio).', 'borrador', null);
+     pruebas.id('dr_centro'), pruebas.id('doctor_a_centro'), 'Borrador de ejemplo (ficticio).', 'borrador', null, null);
   insert into clinico.historia_clinica (id, empresa_id, paciente_id, seccion, version, datos, escrita_por) values
-    (pruebas.id('historia_a_1'), pruebas.id('empresa_a'), pruebas.id('paciente_a_1'), 'antecedentes', 1,
+    (pruebas.id('historia_a_1'), pruebas.id('empresa_a'), pruebas.id('paciente_a_1'), 'patologicos', 1,
      '{"alergias": "ninguna (ejemplo)"}', pruebas.id('doctor_a_centro'));
   insert into clinico.odontograma (id, empresa_id, paciente_id, sucursal_id, doctor_id, autor_id, pieza, cara, hallazgo, estado) values
     (pruebas.id('diente_a_1'), pruebas.id('empresa_a'), pruebas.id('paciente_a_1'), pruebas.id('a_centro'),
      pruebas.id('dr_centro'), pruebas.id('doctor_a_centro'), 16, 'oclusal', 'caries', 'por_tratar');
-  insert into clinico.consentimientos (id, empresa_id, paciente_id, sucursal_id, doctor_id, autor_id, tratamiento) values
+  insert into clinico.consentimientos (id, empresa_id, paciente_id, sucursal_id, doctor_id, autor_id, tratamiento,
+                                       contenido, identificado_en) values
     (pruebas.id('consentimiento_a_1'), pruebas.id('empresa_a'), pruebas.id('paciente_a_1'), pruebas.id('a_centro'),
-     pruebas.id('dr_centro'), pruebas.id('doctor_a_centro'), 'Extracción (ejemplo)');
+     pruebas.id('dr_centro'), pruebas.id('doctor_a_centro'), 'Extracción (ejemplo)', '{"lugar": "Centro (ejemplo)"}', now());
 end
 $$;
+
+-- La ruta de una firma en la cubeta del expediente: <empresa>/<paciente>/<firma>.png (subfase 1.6)
+create function pruebas.ruta(p_empresa text, p_paciente text, p_firma text) returns text language sql stable as $$
+  select pruebas.id(p_empresa) || '/' || pruebas.id(p_paciente) || '/' || pruebas.id(p_firma) || '.png'
+$$;
+grant execute on function pruebas.ruta(text, text, text) to anon, authenticated, service_role;

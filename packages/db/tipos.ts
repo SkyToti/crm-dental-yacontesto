@@ -598,6 +598,19 @@ export type Database = {
         }
         Returns: undefined
       }
+      anotar_odontograma: {
+        Args: { p_marcas: Json; p_paciente: string; p_sucursal: string }
+        Returns: {
+          accion: string
+          cara: string
+          estado: string
+          hallazgo: string
+          id: string
+          orden: number
+          pieza: number
+          registrado_en: string
+        }[]
+      }
       buscar_pacientes: {
         Args: { p_cuantos?: number; p_empresa: string; p_texto: string }
         Returns: {
@@ -635,6 +648,7 @@ export type Database = {
           version: number
         }[]
       }
+      cerrar_nota: { Args: { p_firma?: Json; p_nota: string }; Returns: string }
       citas_del_telefono: {
         Args: { p_empresa: string; p_telefono: string }
         Returns: {
@@ -643,6 +657,97 @@ export type Database = {
           inicio: string
           servicio: string
           version: number
+        }[]
+      }
+      descartar_nota: { Args: { p_nota: string }; Returns: undefined }
+      editar_nota: {
+        Args: { p_datos?: Json; p_nota: string; p_texto: string }
+        Returns: undefined
+      }
+      escribir_nota: {
+        Args: {
+          p_adenda_de?: string
+          p_datos?: Json
+          p_paciente: string
+          p_sucursal: string
+          p_texto: string
+        }
+        Returns: string
+      }
+      firmar_consentimiento: {
+        Args: {
+          p_contenido: Json
+          p_firmas: Json
+          p_paciente: string
+          p_sucursal: string
+          p_tratamiento: string
+        }
+        Returns: string
+      }
+      guardar_historia: {
+        Args: {
+          p_datos: Json
+          p_paciente: string
+          p_seccion: string
+          p_version_vista: number
+        }
+        Returns: number
+      }
+      leer_consentimientos: {
+        Args: { p_paciente: string }
+        Returns: {
+          autor_id: string
+          contenido: Json
+          doctor_id: string
+          firmado_en: string
+          firmas: Json
+          id: string
+          identificado_en: string
+          sucursal_id: string
+          tratamiento: string
+        }[]
+      }
+      leer_historia: {
+        Args: { p_hasta?: string; p_paciente: string }
+        Returns: {
+          datos: Json
+          escrita_en: string
+          escrita_por: string
+          seccion: string
+          version: number
+        }[]
+      }
+      leer_notas: {
+        Args: { p_paciente: string }
+        Returns: {
+          adenda_de: string
+          autor_id: string
+          cerrada_en: string
+          creada_en: string
+          datos: Json
+          doctor_id: string
+          estado: string
+          firmas: Json
+          id: string
+          identificado_en: string
+          sucursal_id: string
+          texto: string
+        }[]
+      }
+      leer_odontograma: {
+        Args: { p_hasta?: string; p_paciente: string }
+        Returns: {
+          accion: string
+          autor_id: string
+          cara: string
+          doctor_id: string
+          estado: string
+          hallazgo: string
+          id: string
+          orden: number
+          pieza: number
+          registrado_en: string
+          sucursal_id: string
         }[]
       }
       mover_cita: {
