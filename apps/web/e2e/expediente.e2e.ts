@@ -239,7 +239,7 @@ async function main() {
       ] as const) {
         await pR.getByRole("tab", { name: pestana }).click();
         await pR.waitForTimeout(300);
-        await medidas(pR, `${pestana} en ${ancho}`);
+        await medidas(pR, `${pestana} en ${ancho}`, { encimados: ".pantalla.expediente" });
         if (ancho !== 1280) await captura(pR, `8-${archivo}-${ancho}.png`);
       }
     }
@@ -333,7 +333,7 @@ async function main() {
       ["notas", "historia clínica", "odontograma", "consentimientos"].every((x) => texto.includes(x)),
       `ve quién abrió el expediente: «${texto.replace(/\s+/g, " ").trim()}»`,
     );
-    await medidas(pD, "«Quién lo abrió» en 1280");
+    await medidas(pD, "«Quién lo abrió» en 1280", { encimados: ".pantalla.expediente" });
     await captura(pD, "7-quien-lo-abrio-1280.png");
     for (const [ancho, alto] of [
       [1194, 834],
@@ -341,7 +341,7 @@ async function main() {
     ] as const) {
       await pD.setViewportSize({ width: ancho, height: alto });
       await pD.waitForTimeout(400);
-      await medidas(pD, `«Quién lo abrió» en ${ancho}`);
+      await medidas(pD, `«Quién lo abrió» en ${ancho}`, { encimados: ".pantalla.expediente" });
       await captura(pD, `7-quien-lo-abrio-${ancho}.png`);
     }
 

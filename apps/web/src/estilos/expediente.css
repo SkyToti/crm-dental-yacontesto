@@ -676,9 +676,16 @@
 .agenda[data-telefono] .exp-consultas {
   height: auto;
 }
+/* La lista de visitas no se desplaza sola: se desplaza el panel entero. Heredaba de .exp-lista el min-height: 0 (y, en
+   el teléfono, el tope de 40vh); sin su desplazamiento, la rejilla le daba menos alto que su contenido y la nota de abajo
+   se le encimaba (capturas de «Quién lo abrió» en 1280, 1194 y 390, 8-oct). Lo vigila la medida de textos encimados. */
 .exp-visitas {
   flex: none;
+  min-height: auto;
   overflow: visible;
+}
+.agenda[data-telefono] .exp-visitas {
+  max-height: none;
 }
 .exp-visita {
   display: grid;

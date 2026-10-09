@@ -1,7 +1,8 @@
 /**
  * Lo que comparten las pruebas de punta a punta (accesos.e2e.ts, de 1.2, y pacientes.e2e.ts, de 1.3): cómo se
  * anota cada comprobación, cómo entra una persona e inscribe su factor como lo haría con la app de su celular, las
- * capturas y las medidas (sin desborde a lo ancho y nada escrito bajo 11 px). Cada prueba corre en su proceso.
+ * capturas y las medidas (sin desborde a lo ancho, nada escrito bajo 11 px y, si se pide, sin textos encimados). Cada
+ * prueba corre en su proceso.
  */
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -92,9 +93,16 @@ export async function esperarAgenda(pagina: Page) {
   await pagina.locator(".agenda-pagina [aria-busy='true']").waitFor({ state: "detached" });
 }
 
-/** Sin desborde a lo ancho y nada escrito bajo 11 px (DISENO.md §3, regla 10). Si algo se sale, dice qué. */
-export async function medidas(pagina: Page, donde: string) {
-  const m = await pagina.evaluate(() => {
+/**
+ * Sin desborde a lo ancho y nada escrito bajo 11 px (DISENO.md §3, regla 10). Si algo se sale, dice qué.
+ *
+ * Con `encimados` (un selector), revisa además que dentro de él no haya dos textos visibles uno encima del otro. La
+ * medida de ancho no lo ve: así se escaparon dos en 1.6 (la nota al pie en 390 y la lista de «Quién lo abrió»). Lo que
+ * corta un contenedor no se ve y no cuenta, salvo que los dos textos se desplacen juntos dentro de él: entonces se
+ * comparan donde de verdad quedan. El aviso flotante se encima a propósito y tampoco cuenta.
+ */
+export async function medidas(pagina: Page, donde: string, opciones: { encimados?: string } = {}) {
+  const m = await pagina.evaluate((raiz) => {
     let minimo = Infinity;
     const salen: string[] = [];
     for (const el of document.querySelectorAll("body *")) {
@@ -105,11 +113,70 @@ export async function medidas(pagina: Page, donde: string) {
       if (!texto || !visible || el.closest(".sr-only")) continue;
       minimo = Math.min(minimo, parseFloat(getComputedStyle(el).fontSize));
     }
-    return { ancho: document.documentElement.scrollWidth, ventana: window.innerWidth, minimo, salen: salen.slice(0, 5) };
-  });
+
+    // Los textos encimados: cada texto con sus cajas (una por renglón) y los contenedores que lo cortan, del más cercano
+    // al más lejano. Dos textos se comparan cortados por lo que no comparten; lo que comparten y se desplaza los mueve
+    // juntos, así que ahí se deja de cortar.
+    type Caja = { x1: number; y1: number; x2: number; y2: number };
+    const contenedor = raiz ? document.querySelector(raiz) : null;
+    const cortes: { el: Element; caja: Caja; desplaza: boolean }[] = [];
+    const textos: { texto: string; cajas: Caja[]; cadena: number[]; propios: Set<number> }[] = [];
+    const recorrido = contenedor ? document.createTreeWalker(contenedor, NodeFilter.SHOW_TEXT) : null;
+    for (let n = recorrido?.nextNode(); n; n = recorrido!.nextNode()) {
+      const texto = n.textContent?.trim();
+      const padre = n.parentElement;
+      if (!texto || !padre || padre.closest("svg, select, textarea, .sr-only, .agenda-aviso")) continue;
+      if (!padre.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const cadena: number[] = [];
+      for (let a: Element | null = padre; a && a !== document.documentElement; a = a.parentElement) {
+        const e = getComputedStyle(a);
+        if (e.overflowX === "visible" && e.overflowY === "visible") continue;
+        let i = cortes.findIndex((c) => c.el === a);
+        if (i < 0) {
+          const r = a.getBoundingClientRect();
+          const desplaza = [e.overflowX, e.overflowY].some((o) => o === "auto" || o === "scroll");
+          i = cortes.push({ el: a, caja: { x1: r.left, y1: r.top, x2: r.right, y2: r.bottom }, desplaza }) - 1;
+        }
+        cadena.push(i);
+      }
+      const rango = document.createRange();
+      rango.selectNodeContents(n);
+      const cajas = [...rango.getClientRects()].filter((r) => r.width > 1 && r.height > 1).map((r) => ({ x1: r.left, y1: r.top, x2: r.right, y2: r.bottom }));
+      if (cajas.length) textos.push({ texto, cajas, cadena, propios: new Set(cadena) });
+    }
+    const cortar = (c: Caja, cadena: number[], delOtro: Set<number>) => {
+      for (const i of cadena) {
+        const corte = cortes[i];
+        if (!corte || (delOtro.has(i) && corte.desplaza)) break;
+        const k = corte.caja;
+        c = { x1: Math.max(c.x1, k.x1), y1: Math.max(c.y1, k.y1), x2: Math.min(c.x2, k.x2), y2: Math.min(c.y2, k.y2) };
+      }
+      return c;
+    };
+    // encimados: al menos 4 px a lo ancho y un 30 % del alto del más bajo (dos renglones apretados no cuentan)
+    const pisa = (a: Caja, b: Caja) =>
+      Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) >= 4 && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) >= 0.3 * Math.min(a.y2 - a.y1, b.y2 - b.y1);
+    const encimados = new Set<string>();
+    for (const [i, t] of textos.entries())
+      for (const u of textos.slice(i + 1))
+        for (const a of t.cajas)
+          for (const b of u.cajas)
+            if (pisa(a, b) && pisa(cortar(a, t.cadena, u.propios), cortar(b, u.cadena, t.propios)))
+              encimados.add(`«${t.texto.slice(0, 48)}» con «${u.texto.slice(0, 48)}»`);
+    return {
+      ancho: document.documentElement.scrollWidth,
+      ventana: window.innerWidth,
+      minimo,
+      salen: salen.slice(0, 5),
+      revisados: raiz ? textos.length : null,
+      encimados: [...encimados].slice(0, 5),
+    };
+  }, opciones.encimados ?? null);
+  const detalle = [m.salen.length ? `se salen: ${m.salen.join(" · ")}` : "", m.encimados.length ? `encimados: ${m.encimados.join(" · ")}` : ""];
   exigir(
-    m.ancho <= m.ventana && m.minimo >= 11,
-    `${donde}: sin desborde (${m.ancho} de ${m.ventana} px) y letra mínima de ${m.minimo} px`,
-    m.salen.length ? `se salen: ${m.salen.join(" · ")}` : "",
+    m.ancho <= m.ventana && m.minimo >= 11 && m.encimados.length === 0 && m.revisados !== 0,
+    `${donde}: sin desborde (${m.ancho} de ${m.ventana} px) y letra mínima de ${m.minimo} px` +
+      (m.revisados === null ? "" : `, sin textos encimados (${m.revisados} textos)`),
+    detalle.filter(Boolean).join(" · ") || (m.revisados === 0 ? `no encontré textos en ${opciones.encimados}` : ""),
   );
 }
