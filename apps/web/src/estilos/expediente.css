@@ -1,0 +1,688 @@
+/* El expediente (subfase 1.6): crece desde «Expediente» en la ficha del paciente. Lo que se lee como documento (una nota,
+   un consentimiento) va en el papel de tarjeta; las listas, en renglones sobre línea fina (DISENO.md §3). El rojo y el
+   azul solo aparecen con su significado clínico: por tratar y realizado. Pensado primero para la PC de la clínica. */
+
+.exp-cuerpo {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--e3);
+  min-height: 0;
+}
+.exp-pestanas {
+  margin-top: -6px;
+}
+/* En el teléfono se desplaza la hoja entera y todo crece con su contenido. Con la rejilla, el cuerpo (min-height: 0)
+   se quedaba del alto que le sobraba a la pantalla y la nota al pie se le encimaba (captura de 390 px, 8-oct). */
+.agenda[data-telefono] .exp-cuerpo {
+  display: block;
+  min-height: auto;
+}
+.agenda[data-telefono] .exp-cuerpo > * + * {
+  margin-top: var(--e3);
+}
+.exp-panel {
+  height: 100%;
+  min-height: 0;
+}
+.exp-panel[hidden] {
+  display: none;
+}
+.agenda[data-telefono] .exp-panel {
+  height: auto;
+}
+
+/* ── Dos columnas: la lista y lo que se lee ─────────────────────────────────────────────────────────── */
+.exp-dos {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: var(--e5);
+  height: 100%;
+  min-height: 0;
+}
+.agenda[data-telefono] .exp-dos {
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+}
+.exp-lista-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  min-height: 0;
+}
+.exp-lista-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e2) var(--e3);
+}
+.exp-cuenta {
+  margin: 0;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.exp-lista {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0 4px 0 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.agenda[data-telefono] .exp-lista {
+  max-height: 40vh;
+}
+.exp-fila {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 12px;
+  border-bottom: var(--trazo) solid var(--linea);
+  text-align: left;
+  transition: background-color 0.2s;
+}
+.exp-fila:hover {
+  background: rgba(24, 25, 25, 0.06);
+}
+.exp-fila[data-abierta] {
+  border-radius: 10px;
+  border-bottom-color: transparent;
+  background: var(--tinta);
+  color: #fff;
+}
+.exp-fila-titulo {
+  font-size: 15.5px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.exp-fila-meta {
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+.exp-fila[data-abierta] .exp-fila-meta {
+  color: rgba(255, 255, 255, 0.86);
+}
+.exp-adendas {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 18px;
+}
+.exp-derecha {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ── El documento: una nota, una carta ───────────────────────────────────────────────────────────────── */
+.exp-hoja {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 22px 26px;
+  border-radius: var(--r-tarjeta);
+  background: var(--papel-tarjeta);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.07);
+}
+.agenda[data-telefono] .exp-hoja {
+  padding: 18px 16px;
+}
+.exp-hoja-vacia {
+  place-items: center;
+  align-content: center;
+  text-align: center;
+  font-size: 16px;
+  color: var(--tinta-2);
+}
+.exp-hoja-vacia p {
+  max-width: 34ch;
+  margin: 0;
+}
+.exp-hoja-cabeza {
+  display: grid;
+  gap: 6px;
+}
+.exp-hoja-titulo {
+  margin: 0;
+  font-size: clamp(1.5rem, 1.2rem + 0.7vw, 2rem);
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.exp-hoja-meta {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--tinta-2);
+}
+.exp-carta-clinica {
+  margin: 0;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.exp-campos {
+  margin: 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.exp-campos > div {
+  display: grid;
+  grid-template-columns: 13em minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: var(--trazo) solid var(--linea);
+}
+.agenda[data-telefono] .exp-campos > div {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.exp-campos dt {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.exp-campos dd {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.exp-cierre {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--tinta-2);
+}
+.exp-clausulas {
+  margin: 0;
+  padding-left: 1.3em;
+  display: grid;
+  gap: 6px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* ── Escribir: la nota, la sección, el consentimiento ─────────────────────────────────────────────── */
+.exp-editor {
+  gap: var(--e4);
+}
+.exp-parrafo {
+  min-height: 0;
+  padding: 12px 14px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.exp-signos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--e3);
+}
+@media (max-width: 1100px) {
+  .exp-signos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.exp-cerrar {
+  display: grid;
+  gap: var(--e4);
+  padding-top: var(--e4);
+  border-top: var(--trazo) solid var(--linea);
+}
+.exp-cerrar-titulo {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+}
+.exp-cerrar-que {
+  margin: 0;
+  font-size: 15px;
+  color: var(--tinta-2);
+}
+.exp-firmante {
+  display: grid;
+  gap: var(--e3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--e4) 0 0;
+  border: 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.exp-firmante-titulo {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--e2);
+  padding: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.exp-firmante-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--e3);
+}
+.exp-quien {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--e5);
+}
+.exp-otro-testigo {
+  justify-self: start;
+}
+.exp-faltan {
+  display: grid;
+  gap: 4px;
+  padding-left: 1.2em;
+}
+.exp-lee {
+  display: grid;
+  gap: var(--e3);
+}
+
+/* ── La firma con el dedo ──────────────────────────────────────────────────────────────────────────── */
+.firma {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.firma-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e3);
+}
+.firma-borrar {
+  margin: 0 -10px 0 0;
+}
+.firma-caja {
+  position: relative;
+  width: 100%;
+  border-radius: var(--r-control);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.22);
+}
+/* la línea donde se firma, como en papel */
+.firma-caja::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 34px;
+  border-bottom: var(--trazo) solid rgba(24, 25, 25, 0.3);
+  pointer-events: none;
+}
+.firma-lienzo {
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+.firma-guia {
+  position: absolute;
+  left: 20px;
+  bottom: 42px;
+  font-size: 15px;
+  color: var(--tinta-3);
+  pointer-events: none;
+}
+.exp-firmas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--e4);
+}
+.exp-firma {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.exp-firma-imagen {
+  display: grid;
+  place-items: center;
+  height: 110px;
+  padding: 8px;
+  border-radius: var(--r-control);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.12);
+}
+.exp-firma-imagen img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.exp-firma-pie {
+  display: grid;
+  gap: 2px;
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+.exp-firma-nombre {
+  font-size: 15px;
+  color: var(--tinta);
+}
+.exp-firma[data-huella="mal"] .exp-firma-huella {
+  color: var(--error);
+}
+
+/* ── La historia clínica, por secciones ────────────────────────────────────────────────────────────── */
+.exp-historia {
+  display: grid;
+  align-content: start;
+  gap: var(--e3);
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+.agenda[data-telefono] .exp-historia {
+  height: auto;
+}
+.exp-secciones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.exp-seccion {
+  display: grid;
+  gap: 6px;
+  padding: 14px 4px;
+  border-bottom: var(--trazo) solid var(--linea);
+}
+.exp-seccion[data-abierta] {
+  padding: 18px 20px 20px;
+  border-radius: var(--r-tarjeta);
+  border-bottom-color: transparent;
+  background: var(--papel-tarjeta);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.07);
+}
+.exp-seccion-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e3);
+}
+.exp-seccion-titulo {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 500;
+}
+.exp-numeral {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--tinta-2);
+  white-space: nowrap;
+}
+.exp-seccion-boton {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+.exp-seccion-resumen {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.exp-seccion-meta {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+.exp-seccion-editor {
+  display: grid;
+  gap: var(--e4);
+}
+.exp-seccion-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--e3) var(--e4);
+}
+
+/* ── El odontograma: una tarjeta clara, como en papel, para que el rojo y el azul se lean ──────────── */
+.exp-odonto {
+  display: grid;
+  align-content: start;
+  gap: var(--e3);
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+.agenda[data-telefono] .exp-odonto {
+  height: auto;
+}
+.exp-odonto-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--e2) var(--e4);
+}
+.exp-cuando {
+  display: grid;
+  gap: 4px;
+  min-width: 200px;
+}
+.exp-odonto-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: var(--e5);
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .exp-odonto-cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* se mide aquí, no en el dibujo: si no, el SVG ensancha a su contenedor y se persiguen */
+.odo-medida {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.odontograma {
+  padding: 10px 10px 12px;
+  border-radius: 12px;
+  background: var(--papel-tarjeta);
+  color: var(--tinta);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.07);
+}
+.odontograma svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+.odo-eje {
+  stroke: rgba(24, 25, 25, 0.14);
+  stroke-width: 1;
+}
+.odo-cara {
+  stroke: rgba(24, 25, 25, 0.42);
+  stroke-width: 0.8;
+  transition: stroke 0.2s;
+}
+.odo-pieza {
+  cursor: pointer;
+  outline: none;
+}
+.odo-pieza:hover .odo-cara {
+  stroke: rgba(24, 25, 25, 0.85);
+}
+.odo-pieza:focus-visible .odo-cara {
+  stroke: var(--tinta);
+  stroke-width: 1.5;
+}
+.odo-numero {
+  font-size: 11px;
+  fill: rgba(24, 25, 25, 0.8);
+}
+.odo-pieza[data-marcada] .odo-numero,
+.odo-pieza[data-elegida] .odo-numero {
+  fill: var(--tinta);
+  font-weight: 600;
+}
+.odo-halo {
+  fill: rgba(223, 244, 28, 0.62);
+  stroke: #a8ba0e;
+  stroke-width: 1;
+}
+.odo-leyenda {
+  list-style: none;
+  margin: 8px 2px 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  color: rgba(24, 25, 25, 0.8);
+}
+.odo-leyenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.odo-muestra {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.odo-muestra-anillo {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.8px var(--tinta-2);
+}
+.odo-muestra-lima {
+  border-radius: 50%;
+  background: rgba(223, 244, 28, 0.7);
+  box-shadow: inset 0 0 0 1px #a8ba0e;
+}
+.exp-pieza {
+  display: grid;
+  gap: var(--e3);
+}
+.exp-pieza-titulo {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--tinta-2);
+}
+.exp-pieza-n {
+  margin-right: 4px;
+  font-size: 1.6rem;
+  font-weight: 300;
+  color: var(--tinta);
+}
+.exp-pista {
+  margin: 0;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.exp-marcas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.exp-marca {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 8px 0 8px 18px;
+  border-bottom: var(--trazo) solid var(--linea);
+  position: relative;
+}
+/* el punto: rojo = por tratar, azul = realizado (los mismos del dibujo) */
+.exp-marca::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 15px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #c4412f;
+}
+.exp-marca[data-estado="realizado"]::before {
+  background: #2f5fb3;
+}
+.exp-marca-que {
+  font-size: 15px;
+}
+.exp-marca-meta {
+  grid-column: 1;
+  font-size: 13px;
+  color: var(--tinta-2);
+}
+.exp-marca .boton-texto {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+}
+.exp-anotar {
+  display: grid;
+  gap: var(--e3);
+  padding: var(--e4);
+  border-radius: var(--r-tarjeta);
+  background: var(--papel-tarjeta);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.07);
+}
+.exp-estado {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--e4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.exp-estado > legend {
+  margin-bottom: 2px;
+  padding: 0;
+}
+.exp-historial {
+  font-size: 14px;
+}
+.exp-historial > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--tinta-2);
+}
+.exp-eventos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--trazo) solid var(--linea);
+}
+.exp-evento {
+  display: grid;
+  grid-template-columns: 11em minmax(0, 1fr) minmax(0, 14em);
+  gap: 4px 12px;
+  padding: 8px 2px;
+  border-bottom: var(--trazo) solid var(--linea);
+  color: var(--tinta-2);
+}
+.agenda[data-telefono] .exp-evento {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ── Quién lo abrió (el dueño) ─────────────────────────────────────────────────────────────────────── */
+.exp-consultas {
+  display: grid;
+  align-content: start;
+  gap: var(--e3);
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+.agenda[data-telefono] .exp-consultas {
+  height: auto;
+}
+.exp-visitas {
+  flex: none;
+  overflow: visible;
+}
+.exp-visita {
+  display: grid;
+  gap: 2px;
+  padding: 11px 12px;
+  border-bottom: var(--trazo) solid var(--linea);
+}

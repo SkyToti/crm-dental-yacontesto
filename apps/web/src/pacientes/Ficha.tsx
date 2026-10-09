@@ -3,6 +3,7 @@
  * citas son de cada sucursal (docs/decisiones/0005): quien no es dueño ve las de sus sucursales, y la ficha lo dice.
  */
 import { useEffect, useState } from "react";
+import { m as motion } from "motion/react";
 import { edad, telefonoLegible } from "@crm/dominio/pacientes";
 import { horaLegible } from "@crm/dominio/tiempo";
 import type { Cliente } from "../supabase";
@@ -55,10 +56,12 @@ interface Props {
   alEditar: () => void;
   /** «Agendar cita»: la agenda lo agenda en el hueco que se toque (1.4) */
   alAgendar?: (() => void) | undefined;
+  /** «Expediente» (1.6): solo para el dueño y los doctores; recepción y el asistente no lo ven (docs/decisiones/0005) */
+  alExpediente?: (() => void) | undefined;
   alVolver?: (() => void) | undefined;
 }
 
-export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucursales, alEditar, alAgendar, alVolver }: Props) {
+export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucursales, alEditar, alAgendar, alExpediente, alVolver }: Props) {
   const [citas, setCitas] = useState<CitaDePaciente[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ahora] = useState(() => new Date());
@@ -140,12 +143,17 @@ export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucurs
       )}
 
       <div className="agenda-ficha-acciones">
+        {alExpediente && (
+          <motion.button layoutId="expediente" type="button" className="agenda-accion" onClick={alExpediente}>
+            Expediente
+          </motion.button>
+        )}
         {alAgendar && (
-          <button type="button" className="agenda-accion" onClick={alAgendar}>
+          <button type="button" className="agenda-accion" data-secundaria={alExpediente ? true : undefined} onClick={alAgendar}>
             Agendar cita
           </button>
         )}
-        <button type="button" className="agenda-accion" data-secundaria={alAgendar ? true : undefined} onClick={alEditar}>
+        <button type="button" className="agenda-accion" data-secundaria={alAgendar || alExpediente ? true : undefined} onClick={alEditar}>
           Editar sus datos
         </button>
       </div>

@@ -189,6 +189,9 @@ importers:
       react-dom:
         specifier: ^19.3.0
         version: 19.3.0(react@19.3.0)
+      signature_pad:
+        specifier: 5.1.4
+        version: 5.1.4
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.3.3
@@ -969,6 +972,9 @@ packages:
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
+  signature_pad@5.1.4:
+    resolution: {integrity: sha512-q0wO5a+U+AWPVcVmiNXz7FY4Ad1QiE8wto/3Yn41WVqepoVVYMvkb1CTokaWPUUAHWDLLabH3/acODeWM9jCrg==}
+
   source-map-js@1.2.2:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
     engines: {node: '>=0.10.0'}
@@ -1585,6 +1591,8 @@ snapshots:
       '@rolldown/binding-win32-x64-msvc': 1.2.12
 
   scheduler@0.28.0: {}
+
+  signature_pad@5.1.4: {}
 
   source-map-js@1.2.2: {}
 

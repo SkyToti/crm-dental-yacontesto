@@ -13,6 +13,7 @@ import type { Opcion, Sucursal } from "../sesion/donde";
 import { Aviso, type DatosAviso } from "../ui/Aviso";
 import Pantalla from "../ui/PantallaCompleta";
 import { useTelefono } from "../ui/pantalla";
+import Expediente from "../expediente/Expediente";
 import { buscar, guardar, pagina, POR_PAGINA, type Paciente } from "./datos";
 import Ficha from "./Ficha";
 import FormularioPaciente from "./FormularioPaciente";
@@ -33,6 +34,8 @@ interface Props {
   supabase: Cliente;
   opcion: Opcion;
   sucursal: Sucursal;
+  /** quien entró (su id de Supabase Auth): el expediente lo usa para saber si tiene ficha de doctor */
+  usuario: string;
   alCerrar: () => void;
   /** el dueño importa la hoja de la clínica (lo «hecho por ti» de la instalación) */
   puedeImportar?: boolean;
@@ -42,7 +45,7 @@ interface Props {
   alAgendar?: (p: Paciente) => void;
 }
 
-export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeImportar = false, inicial = null, alAgendar }: Props) {
+export default function Pacientes({ supabase, opcion, sucursal, usuario, alCerrar, puedeImportar = false, inicial = null, alAgendar }: Props) {
   const empresa = opcion.empresa_id;
   const telefono = useTelefono();
   const hoy = fechaLocalYMD(new Date(), sucursal.zona_horaria);
@@ -61,6 +64,9 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeI
   const [derecha, setDerecha] = useState<Derecha>({ tipo: "vacio" });
   const [aviso, setAviso] = useState<DatosAviso | null>(null);
   const [importando, setImportando] = useState(false);
+  // El expediente (1.6) lo ven el dueño y los doctores; recepción y el asistente, no (docs/decisiones/0005)
+  const [expediente, setExpediente] = useState<Paciente | null>(null);
+  const veExpediente = opcion.puesto === "dueno" || opcion.puesto === "doctor";
   // estable: el aviso cuenta sus 6 s desde que aparece, no desde la última tecla
   const cerrarAviso = useCallback(() => setAviso(null), []);
   const version = useRef(0);
@@ -327,6 +333,7 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeI
               todasLasSucursales={opcion.puesto === "dueno"}
               alEditar={() => setDerecha({ tipo: "editar", paciente: derecha.paciente })}
               alAgendar={alAgendar && (() => alAgendar(derecha.paciente))}
+              alExpediente={veExpediente ? () => setExpediente(derecha.paciente) : undefined}
               alVolver={telefono ? () => setDerecha({ tipo: "vacio" }) : undefined}
             />
           )}
@@ -352,6 +359,9 @@ export default function Pacientes({ supabase, opcion, sucursal, alCerrar, puedeI
       <AnimatePresence>
         {importando && (
           <Importar supabase={supabase} opcion={opcion} sucursal={sucursal} alCerrar={() => setImportando(false)} alImportar={() => void cargar()} />
+        )}
+        {expediente && (
+          <Expediente supabase={supabase} opcion={opcion} sucursal={sucursal} usuario={usuario} paciente={expediente} alCerrar={() => setExpediente(null)} />
         )}
       </AnimatePresence>
     </Pantalla>

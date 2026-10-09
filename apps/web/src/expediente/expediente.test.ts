@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import type { NotaLeida } from "./datos";
+import { diaSinHora, enOrden, fechaHora, nombreDeDoctor, resumenDeNota } from "./logica";
+
+const nota = (id: string, creada: string, adenda_de: string | null = null, datos: Record<string, string> = {}): NotaLeida => ({
+  id,
+  sucursal_id: "s",
+  doctor_id: "d",
+  autor_id: "u",
+  adenda_de,
+  texto: `Evolución ${id} (ejemplo).`,
+  datos,
+  estado: "cerrada",
+  creada_en: creada,
+  cerrada_en: creada,
+  identificado_en: creada,
+  firmas: [],
+});
+
+describe("el expediente en la pantalla", () => {
+  it("las notas van de la más reciente a la más vieja, y cada adenda debajo de la nota que corrige", () => {
+    const notas = [
+      nota("a", "2026-09-01T16:00:00Z"),
+      nota("b", "2026-10-01T16:00:00Z"),
+      nota("a2", "2026-10-05T16:00:00Z", "a"),
+      nota("a1", "2026-09-02T16:00:00Z", "a"),
+    ];
+    expect(enOrden(notas).map((g) => [g.nota.id, g.adendas.map((x) => x.id)])).toEqual([
+      ["b", []],
+      ["a", ["a1", "a2"]],
+    ]);
+  });
+
+  it("el renglón de una nota dice su actividad o, si no, el principio de su evolución", () => {
+    expect(resumenDeNota({ texto: "Sin dolor.", datos: { actividad: "Limpieza" } })).toBe("Limpieza");
+    expect(resumenDeNota({ texto: "Sin dolor.\nOtra línea", datos: {} })).toBe("Sin dolor.");
+    expect(resumenDeNota({ texto: "x".repeat(120), datos: {} })).toHaveLength(90);
+  });
+
+  it("las fechas, en la hora de la sucursal", () => {
+    expect(fechaHora("2026-10-09T02:41:00Z", "America/Mexico_City")).toBe("8 oct 2026, 20:41");
+    expect(diaSinHora("2026-09-01")).toBe("1 sep 2026");
+  });
+
+  it("el doctor, con su cédula si la tiene", () => {
+    const doctores = new Map([["d", { nombre: "Dra. Elena Ruiz (ficticia)", cedula: "0000001" }], ["e", { nombre: "Dr. Sin Cédula", cedula: null }]]);
+    expect(nombreDeDoctor(doctores, "d")).toBe("Dra. Elena Ruiz (ficticia) · céd. 0000001");
+    expect(nombreDeDoctor(doctores, "e")).toBe("Dr. Sin Cédula");
+    expect(nombreDeDoctor(doctores, "x")).toBe("Doctor");
+  });
+});

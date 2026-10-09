@@ -176,6 +176,7 @@ export default function Clinica({ supabase, sesion, alCambiarUsuario }: { supaba
             supabase={supabase}
             opcion={yo}
             sucursal={donde.sucursal}
+            usuario={usuario}
             puedeImportar={yo.puesto === "dueno"}
             inicial={pacienteInicial}
             alAgendar={(p) => {
