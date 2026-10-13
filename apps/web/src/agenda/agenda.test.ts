@@ -4,6 +4,7 @@ import {
   aplicar,
   carrilesDe,
   citaDe,
+  citasPorDia,
   conGuiones,
   corto,
   destinoDelArrastre,
@@ -81,6 +82,28 @@ describe("el día", () => {
     expect(minutosEnElDia(c, "2026-10-12", CDMX)).toEqual({ desde: 630, hasta: 675 });
     expect(minutosEnElDia(c, "2026-10-11", CDMX)).toEqual({ desde: 630 + 1440, hasta: 675 + 1440 });
     expect(minutosEnElDia(c, "2026-10-12", "America/Cancun")).toEqual({ desde: 690, hasta: 735 });
+  });
+
+  // 1.7: el Mes convertía cada cita a la hora de la sucursal por cada día que pintaba (42 días × cientos de citas con
+  // Intl: 255 y 400 ms en el iPhone con la CPU 4×). citasPorDia convierte cada cita una vez y la pone en el día en que
+  // empieza: los mismos minutos que minutosEnElDia, día por día, también con citas que cruzan la medianoche y con el
+  // cambio de horario de Tijuana (1-nov-2026)
+  it("las citas de cada día, convertidas una sola vez: lo mismo que minutosEnElDia día por día", () => {
+    let semilla = 7;
+    const azar = () => (semilla = (semilla * 48271) % 2147483647) / 2147483647;
+    const base = Date.parse("2026-10-25T00:00:00Z");
+    const citas = Array.from({ length: 300 }, (_, k) => {
+      const inicio = new Date(base + Math.floor(azar() * 16 * 24 * 4) * 15 * 60_000);
+      const fin = new Date(inicio.getTime() + (1 + Math.floor(azar() * 48)) * 15 * 60_000); // de 15 min a 12 h
+      return { ...cita(`c${k}`, "2026-10-12T10:00", "2026-10-12T11:00"), inicio, fin };
+    });
+    for (const zona of [CDMX, "America/Tijuana"]) {
+      const porDia = citasPorDia(citas, zona);
+      for (const { fecha } of diasDelMes("2026-11-02")) {
+        const antes = citas.map((c) => ({ c, m: minutosEnElDia(c, fecha, zona) })).filter(({ m }) => m.desde >= 0 && m.desde < 1440);
+        expect(porDia.get(fecha) ?? [], `${zona} ${fecha}`).toEqual(antes);
+      }
+    }
   });
 
   it("de minutos a píxeles y de vuelta", () => {

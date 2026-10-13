@@ -4,7 +4,7 @@
  * minutos que cuentan son los que atiende alguien ese día (la unión de los horarios). Tocar un día abre su Día.
  */
 import { bloquesDelDia, diaIsoDe, esViva, ocupacion, type Horario } from "@crm/dominio/agenda";
-import { DIA_CORTO, diaLargo, diasDelMes, minutosEnElDia, type Cita } from "./logica";
+import { DIA_CORTO, citasPorDia, diaLargo, diasDelMes, type Cita } from "./logica";
 
 interface Props {
   fecha: string;
@@ -18,11 +18,13 @@ interface Props {
 }
 
 export default function Mes({ fecha, hoy, zona, sucursal, sillones, horarios, citas, alElegir }: Props) {
+  // cada cita se convierte a la hora de la sucursal una vez, no una por día (1.7: eran 400 ms por pintada en el iPhone)
+  const porDia = citasPorDia(
+    citas.filter((c) => c.sucursal === sucursal),
+    zona,
+  );
   const celdas = diasDelMes(fecha).map((d) => {
-    const delDia = citas
-      .filter((c) => c.sucursal === sucursal)
-      .map((c) => ({ c, m: minutosEnElDia(c, d.fecha, zona) }))
-      .filter(({ m }) => m.desde >= 0 && m.desde < 1440);
+    const delDia = porDia.get(d.fecha) ?? [];
     const bloques = bloquesDelDia(horarios, sucursal, diaIsoDe(d.fecha));
     const vivas = delDia.filter(({ c }) => esViva(c.estado));
     const lineas = ocupacion(

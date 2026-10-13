@@ -93,6 +93,24 @@ export function minutosEnElDia(c: { inicio: Date; fin: Date }, dia: string, zona
   return { desde: en(c.inicio), hasta: en(c.fin) };
 }
 
+/**
+ * Las citas de cada día, con sus minutos en ese día (los mismos de minutosEnElDia): cada cita se convierte a la hora de
+ * la sucursal UNA vez y va en el día en que empieza. El Mes pedía minutosEnElDia por cada día y cada cita (42 días ×
+ * cientos de citas, con Intl en cada una): 255 y 400 ms por pintada en el iPhone con la CPU 4× (1.7, la fluidez)
+ */
+export function citasPorDia<T extends { inicio: Date; fin: Date }>(citas: readonly T[], zona: string): Map<string, { c: T; m: { desde: number; hasta: number } }[]> {
+  const porDia = new Map<string, { c: T; m: { desde: number; hasta: number } }[]>();
+  for (const c of citas) {
+    const i = enLaSucursal(c.inicio, zona);
+    const f = enLaSucursal(c.fin, zona);
+    const m = { desde: i.ms / 60_000, hasta: diasEntre(i.fecha, f.fecha) * 1440 + f.ms / 60_000 };
+    const delDia = porDia.get(i.fecha);
+    if (delDia) delDia.push({ c, m });
+    else porDia.set(i.fecha, [{ c, m }]);
+  }
+  return porDia;
+}
+
 /** El lienzo del día: de minutos a píxeles y de vuelta. `izq` es el margen de la etiqueta del sillón */
 export function escalaDelDia(tramo: { desde: number; hasta: number }, ancho: number, izq = 96, der = 8) {
   const util = Math.max(10, ancho - izq - der);
