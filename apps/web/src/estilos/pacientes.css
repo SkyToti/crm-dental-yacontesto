@@ -317,6 +317,9 @@
 }
 .imp-paso {
   display: grid;
+  /* una columna que no crece con el campo del archivo: en el iPhone lo ensanchaba y la hoja se movía 10 px a lo ancho
+     (1.7, la medida de lo que se desplaza a lo ancho) */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--e4);
   max-width: 920px;
   box-sizing: border-box;

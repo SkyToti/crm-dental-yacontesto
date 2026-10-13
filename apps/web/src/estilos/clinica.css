@@ -37,6 +37,11 @@ button.inicio-clinica[aria-disabled] {
   align-content: start;
   gap: var(--e5);
   width: min(560px, 100%);
+  /* el fondo de cada sucursal al pasar el ratón sale 8 px a cada lado (.reciente-elegir): el relleno le da ese lugar
+     dentro de lo que se desplaza y el margen negativo deja todo donde estaba. Sin él, la hoja se movía 8 px a lo ancho
+     (1.7, la medida de lo que se desplaza a lo ancho) */
+  padding-inline: 8px;
+  margin-inline: -8px;
   overflow-y: auto;
 }
 .donde-empresa {

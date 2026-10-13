@@ -1,6 +1,10 @@
 /* ── La bitácora del dueño (1.7): los filtros arriba y los renglones del día, lo más nuevo primero ─── */
 .bitacora {
   display: grid;
+  /* su columna (y la de su pantalla) no crecen con lo más ancho que llevan: en el teléfono, el filtro de una persona de
+     nombre largo («Recepcionista de WhatsApp de Norte…») ensanchaba la hoja a 418 de 390 px y la cortaba a la derecha */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   align-content: start;
   gap: var(--e4);
   min-height: 0;
@@ -17,6 +21,8 @@
   gap: var(--e3) var(--e4);
 }
 .bit-filtros .agenda-campo {
+  /* el select mide lo que su campo, no lo que su opción más larga (en la PC el campo sí crece hasta ella) */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 220px;
   margin-top: 0;
 }

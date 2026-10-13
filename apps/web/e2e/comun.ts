@@ -114,6 +114,11 @@ export async function esperarAgenda(pagina: Page) {
  * se desplacen juntos dentro de él: entonces se comparan donde de verdad quedan. Tampoco cuenta lo que tapa otra capa
  * (la agenda debajo de una pantalla abierta): se cuenta solo si lo que se ve en ese punto es uno de los dos textos. El
  * aviso flotante se encima a propósito y no cuenta.
+ *
+ * Tampoco se corta nada en el borde de la ventana (1.7): un texto, un campo o un botón que se ve y se sale por un lado
+ * sin que haya cómo desplazarse hasta él. La página recorta lo que se sale (`overflow-x: clip` en `.inicio`), así que
+ * su ancho no lo ve: así se escapó la bitácora en el teléfono, con los filtros y los renglones cortados a la derecha y
+ * «sin desborde» en verde.
  */
 export async function medidas(pagina: Page, donde: string, opciones: { encimados?: string } = {}) {
   const m = await pagina.evaluate((raiz) => {
@@ -131,6 +136,50 @@ export async function medidas(pagina: Page, donde: string, opciones: { encimados
       // nunca en vertical (DISENO.md): ni con writing-mode ni girado un cuarto de vuelta
       if (!el.closest("svg") && (estilo.writingMode.startsWith("vertical") || /rotate\((90|-90|270)/.test(estilo.transform)))
         verticales.push(el.textContent?.trim().slice(0, 30) ?? "");
+    }
+
+    // Lo que se corta en el borde de la ventana: textos (por sus renglones) y campos o botones (por su caja) que se ven
+    // en parte. En la app nada se desplaza a lo ancho a propósito (lo que se desplaza, se desplaza a lo alto), así que
+    // no hay excepción. Y ningún contenedor que se desplaza es más angosto que lo que lleva: con `overflow-y: auto` el
+    // navegador también deja desplazar a lo ancho (`visible` se vuelve `auto`), y ahí se escondía la bitácora
+    const cortados: string[] = [];
+    const corta = (r: { left: number; right: number }) => (r.right > innerWidth + 1 && r.left < innerWidth - 1) || (r.left < -1 && r.right > 1);
+    // lo que tapa otra capa no se ve (la ficha de Pacientes debajo del expediente, con su botón «Expediente» proyectado
+    // a pantalla completa mientras el expediente está abierto): se mira qué hay encima en el centro de lo que se ve de él
+    const tapado = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      const x = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2;
+      const y = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2;
+      const arriba = document.elementFromPoint(x, y);
+      return !!arriba && !e.contains(arriba) && !arriba.contains(e);
+    };
+    for (const el of document.querySelectorAll("body *")) {
+      if (el.closest("svg, .sr-only, .agenda-aviso") || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const estilo = getComputedStyle(el);
+      if (/auto|scroll/.test(`${estilo.overflowX} ${estilo.overflowY}`) && el.scrollWidth > el.clientWidth + 1 && !tapado(el)) {
+        // y quién se sale: lo más adentro que pasa de su borde
+        const caja = el.getBoundingClientRect();
+        const borde = caja.left + el.clientLeft + el.clientWidth;
+        const salidos = [...el.querySelectorAll("*")].filter((d) => d.getBoundingClientRect().right > borde + 1 || d.getBoundingClientRect().left < caja.left + el.clientLeft - 1);
+        const culpables = salidos.filter((d) => !salidos.some((o) => o !== d && d.contains(o))).slice(0, 2);
+        const nombre = (e: Element) => `${e.tagName.toLowerCase()}${[...e.classList].map((c) => `.${c}`).join("")}`;
+        cortados.push(
+          `${nombre(el)} se desplaza a lo ancho (${el.scrollWidth} de ${el.clientWidth} px${culpables.length ? `; se sale ${culpables.map((d) => `${nombre(d)} de ${Math.round(d.getBoundingClientRect().left)} a ${Math.round(d.getBoundingClientRect().right)}`).join(" y ")}, con el borde en ${Math.round(borde)}` : ""})`,
+        );
+      }
+      const control = el.matches("select, input:not([type='hidden']), textarea, button");
+      const propios = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+      if (!control && propios.length === 0) continue;
+      const cajas = control
+        ? [el.getBoundingClientRect()]
+        : propios.flatMap((n) => {
+            const rango = document.createRange();
+            rango.selectNodeContents(n);
+            return [...rango.getClientRects()];
+          });
+      const fuera = cajas.find((r) => r.width > 1 && corta(r));
+      if (fuera && !tapado(el))
+        cortados.push(`${control ? el.tagName.toLowerCase() : `«${el.textContent?.trim().slice(0, 40)}»`} de ${Math.round(fuera.left)} a ${Math.round(fuera.right)} px`);
     }
 
     // Los textos encimados: cada texto con sus cajas (una por renglón) y los contenedores que lo cortan, del más cercano
@@ -202,6 +251,7 @@ export async function medidas(pagina: Page, donde: string, opciones: { encimados
       ventana: window.innerWidth,
       minimo,
       salen: salen.slice(0, 5),
+      cortados: cortados.slice(0, 5),
       verticales: verticales.slice(0, 5),
       revisados: textos.length,
       encimados: [...encimados].slice(0, 5),
@@ -209,12 +259,13 @@ export async function medidas(pagina: Page, donde: string, opciones: { encimados
   }, opciones.encimados ?? "body");
   const detalle = [
     m.salen.length ? `se salen: ${m.salen.join(" · ")}` : "",
+    m.cortados.length ? `cortados en el borde: ${m.cortados.join(" · ")}` : "",
     m.encimados.length ? `encimados: ${m.encimados.join(" · ")}` : "",
     m.verticales.length ? `en vertical: ${m.verticales.join(" · ")}` : "",
   ];
   exigir(
-    m.ancho <= m.ventana && m.minimo >= 11 && m.encimados.length === 0 && m.verticales.length === 0 && m.revisados !== 0,
-    `${donde}: sin desborde (${m.ancho} de ${m.ventana} px), letra mínima de ${m.minimo} px y sin textos encimados (${m.revisados} textos)`,
+    m.ancho <= m.ventana && m.cortados.length === 0 && m.minimo >= 11 && m.encimados.length === 0 && m.verticales.length === 0 && m.revisados !== 0,
+    `${donde}: sin desborde (${m.ancho} de ${m.ventana} px) ni nada cortado en el borde, letra mínima de ${m.minimo} px y sin textos encimados (${m.revisados} textos)`,
     detalle.filter(Boolean).join(" · ") || (m.revisados === 0 ? `no encontré textos en ${opciones.encimados ?? "la pantalla"}` : ""),
   );
 }
