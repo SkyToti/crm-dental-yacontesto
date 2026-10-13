@@ -1,8 +1,8 @@
 /**
- * Lo que comparten las pruebas de punta a punta (accesos.e2e.ts, de 1.2, y pacientes.e2e.ts, de 1.3): cómo se
- * anota cada comprobación, cómo entra una persona e inscribe su factor como lo haría con la app de su celular, las
- * capturas y las medidas (sin desborde a lo ancho, nada escrito bajo 11 px y, si se pide, sin textos encimados). Cada
- * prueba corre en su proceso.
+ * Lo que comparten las pruebas de punta a punta: cómo se anota cada comprobación, cómo entra una persona e inscribe su
+ * factor como lo haría con la app de su celular, las capturas, las medidas (sin desborde a lo ancho, nada escrito bajo
+ * 11 px y sin textos encimados) y cómo se mueve una persona por la agenda (de 1.4; también en el guion del día, 1.7).
+ * Cada prueba corre en su proceso. Lo del bot de WhatsApp está en bot.ts.
  */
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -217,4 +217,72 @@ export async function medidas(pagina: Page, donde: string, opciones: { encimados
     `${donde}: sin desborde (${m.ancho} de ${m.ventana} px), letra mínima de ${m.minimo} px y sin textos encimados (${m.revisados} textos)`,
     detalle.filter(Boolean).join(" · ") || (m.revisados === 0 ? `no encontré textos en ${opciones.encimados ?? "la pantalla"}` : ""),
   );
+}
+
+// ── La agenda en pantalla ────────────────────────────────────────────────────────────────────────────
+// (de agenda.e2e.ts, 1.4; también los usan asistente.e2e.ts, whatsapp.e2e.ts y el guion del día, 1.7)
+
+/** Del Mes al día que se pide (el Mes avanza hasta su mes) */
+export async function irAlDia(p: Page, fecha: string) {
+  await p.getByRole("tab", { name: "Mes" }).click();
+  await p.locator(".agenda-mes").waitFor();
+  const celda = p.locator(`.agenda-mes-celda[data-fecha="${fecha}"]:not([data-fuera])`);
+  const titulo = p.locator(".agenda-navega .agenda-fecha");
+  for (let i = 0; i < 3 && (await celda.count()) === 0; i++) {
+    // Al cambiar de mes la agenda se vuelve a leer y, mientras, dice «Cargando la agenda…» sin rejilla: se vuelve a
+    // contar cuando ya cambió el título y regresó la rejilla. Sin esperar, contaba en ese rato, no encontraba el día y
+    // seguía de largo hasta enero (la cadena del 13-oct, la primera vez que «dentro de 3 semanas» cayó en otro mes)
+    const antes = (await titulo.textContent()) ?? "";
+    await p.getByRole("button", { name: "Siguiente" }).click();
+    await titulo.filter({ hasNotText: antes }).waitFor();
+    await p.locator(".agenda-mes").waitFor();
+  }
+  await celda.click();
+  await p.locator(".agenda-dia .agenda-lienzo, .agenda-dia .agenda-lista").first().waitFor();
+}
+
+/** La x de un minuto del día, con las etiquetas de las horas (cada una centrada en su hora) */
+export async function xDe(p: Page, minuto: number): Promise<number> {
+  const horas = await p.locator(".agenda-hora").evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      const [h] = (e.textContent ?? "0").split(":");
+      return { min: Number(h) * 60, x: r.x + r.width / 2 };
+    }),
+  );
+  const pxPorMin = (horas[1]!.x - horas[0]!.x) / 60;
+  return horas[0]!.x + (minuto - horas[0]!.min) * pxPorMin;
+}
+
+export const carril = (p: Page, sillon: string | null) => p.locator(`.agenda-carril[data-carril="${sillon ?? "sin"}"]`);
+export const bloque = (p: Page, id: string) => p.locator(`.agenda-cita[data-cita="${id}"]`);
+
+/** Un clic en el hueco de un sillón a un minuto (arriba del carril, donde no hay citas) */
+export async function clicEnHueco(p: Page, sillon: string, minuto: number) {
+  // si se acaba de cerrar una ficha, su velo se desvanece 0.25 s y se traga el clic
+  await p.locator(".agenda-velo").waitFor({ state: "detached" });
+  const caja = (await carril(p, sillon).boundingBox())!;
+  await p.mouse.click((await xDe(p, minuto)) + 4, caja.y + 18);
+}
+
+/** Espera a que un elemento deje de moverse (la ficha regresa a su bloque en 0.55 s): dos lecturas iguales seguidas */
+export async function quieto(p: Page, selector: string) {
+  await p.locator(".agenda-velo").waitFor({ state: "detached" });
+  let antes = "";
+  for (let i = 0; i < 30; i++) {
+    const caja = await p.locator(selector).boundingBox();
+    const ahora = caja ? `${Math.round(caja.x)},${Math.round(caja.y)},${Math.round(caja.width)}` : "";
+    if (ahora && ahora === antes) return;
+    antes = ahora;
+    await p.waitForTimeout(120);
+  }
+}
+
+/** Abre la ficha de una cita y toca uno de sus botones */
+export async function enLaFicha(p: Page, id: string, boton: string) {
+  await quieto(p, `.agenda-cita[data-cita="${id}"]`);
+  await bloque(p, id).click();
+  const ficha = p.locator(`.agenda-ficha[data-ficha="${id}"]`);
+  await ficha.waitFor();
+  await ficha.getByRole("button", { name: boton, exact: true }).click();
 }

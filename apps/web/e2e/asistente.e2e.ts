@@ -31,7 +31,7 @@ import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { guardarCredenciales, prepararUsuariosDeEjemplo, type Credencial } from "@crm/db/semilla/usuarios";
 import { rangoDe } from "../src/datos/rango.ts";
-import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
+import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, irAlDia, medidas, type ClienteApi } from "./comun.ts";
 
 const CAPTURAS = new URL("../../../capturas/1.5/", import.meta.url);
 const { captura, seguir, dejarConstancia } = capturas(CAPTURAS);
@@ -77,17 +77,6 @@ async function sesionAal2(c: Credencial): Promise<ClienteApi> {
   const v = await cliente.auth.mfa.challengeAndVerify({ factorId: f?.totp[0]?.id ?? "", code: await codigoDe(claves[c.clave]!, c.clave) });
   if (v.error) throw new Error(`${c.clave} no pasa su código: ${v.error.message}`);
   return cliente;
-}
-
-/** Del Mes al día que se pide (el Mes avanza hasta su mes); lo mismo que en la prueba de 1.4 */
-async function irAlDia(p: Page, fecha: string) {
-  await p.getByRole("tab", { name: "Mes" }).click();
-  await p.locator(".agenda-mes").waitFor();
-  for (let i = 0; i < 3 && (await p.locator(`.agenda-mes-celda[data-fecha="${fecha}"]:not([data-fuera])`).count()) === 0; i++) {
-    await p.getByRole("button", { name: "Siguiente" }).click();
-  }
-  await p.locator(`.agenda-mes-celda[data-fecha="${fecha}"]:not([data-fuera])`).click();
-  await p.locator(".agenda-dia .agenda-lienzo, .agenda-dia .agenda-lista").first().waitFor();
 }
 
 async function main() {

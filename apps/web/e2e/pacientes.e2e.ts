@@ -15,7 +15,8 @@
  *
  * No va dentro de `pnpm check`: necesita la nube y la llave secreta de .env.local. Prepara los usuarios de ejemplo
  * (contraseñas nuevas, sin factor) y antes de empezar borra lo que dejó la corrida anterior: los pacientes que dieron de
- * alta recepción de Norte y la dueña (los de la semilla no tienen autor). Al final se quedan, para verlos en la app.
+ * alta recepción de Norte y la dueña (los de la semilla no tienen autor), menos los que tienen expediente, que no se
+ * borran (el del guion del día, 1.7). Al final se quedan, para verlos en la app.
  */
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -48,6 +49,30 @@ interface Fila {
   telefono: string | null;
 }
 
+// Las tablas del expediente que apuntan a pacientes: lo suyo no se borra (1.6)
+const TABLAS_DEL_EXPEDIENTE = new Set(["notas", "historia_clinica", "odontograma", "consentimientos", "firmas"]);
+
+/**
+ * Borra los pacientes del filtro, menos los que tienen expediente: lo del expediente no se borra (1.6), así que la base
+ * no deja borrar a su paciente y dice cuál (23503: «Key (empresa_id, id)=(…, <paciente>) is still referenced from table
+ * "notas"»), uno por vez. Esos se quedan. Es el paciente que el guion del día (1.7) da de alta como recepción de Norte,
+ * con su nota cerrada. Devuelve cuántos se quedaron.
+ */
+async function borrarPacientesSinExpediente(filtro: string): Promise<number> {
+  const seQuedan: string[] = [];
+  for (;;) {
+    const menos = seQuedan.length > 0 ? `&id=not.in.(${seQuedan.join(",")})` : "";
+    try {
+      await n.borrar("pacientes", `${filtro}${menos}`);
+      return seQuedan.length;
+    } catch (e) {
+      const m = /\(empresa_id, id\)=\([^,]+, ([0-9a-f-]{36})\) is still referenced from table\W+(\w+)/.exec(String(e));
+      if (!m || !TABLAS_DEL_EXPEDIENTE.has(m[2]!) || seQuedan.includes(m[1]!)) throw e;
+      seQuedan.push(m[1]!);
+    }
+  }
+}
+
 /** Lo que muestra la lista de la pantalla ahora: sus nombres */
 const nombresEnLista = (pagina: Page) => pagina.locator("#pac-lista .pac-fila-nombre").allTextContents();
 
@@ -66,7 +91,8 @@ async function main() {
   const de = (clave: string) => credenciales.find((c) => c.clave === clave)!;
   // Primero las citas de los usuarios de ejemplo: la prueba de la agenda (1.4) agenda a un paciente que da de alta recepción
   await n.borrar("citas", `${EMPRESA}&creada_por=in.(${credenciales.map((c) => c.usuario_id).join(",")})`);
-  await n.borrar("pacientes", `${EMPRESA}&creado_por=in.(${de("norte").usuario_id},${de("duena").usuario_id})`);
+  const conExpediente = await borrarPacientesSinExpediente(`${EMPRESA}&creado_por=in.(${de("norte").usuario_id},${de("duena").usuario_id})`);
+  if (conExpediente > 0) console.log(`   Se quedan ${conExpediente} que dio de alta recepción y tienen expediente (los del guion del día).`);
   const claves: Record<string, string> = {};
 
   // Lo que la llave secreta ve de la empresa de ejemplo: contra esto se cuadra lo que ve cada puesto

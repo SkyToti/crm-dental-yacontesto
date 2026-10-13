@@ -16,7 +16,8 @@
     "e2e:agenda": "node e2e/agenda.e2e.ts",
     "e2e:asistente": "node e2e/asistente.e2e.ts",
     "e2e:expediente": "node e2e/expediente.e2e.ts",
-    "e2e:whatsapp": "node e2e/whatsapp.e2e.ts"
+    "e2e:whatsapp": "node e2e/whatsapp.e2e.ts",
+    "e2e:dia": "node e2e/dia.e2e.ts"
   },
   "dependencies": {
     "@crm/db": "workspace:*",

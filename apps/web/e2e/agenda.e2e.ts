@@ -30,7 +30,26 @@ import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { guardarCredenciales, prepararUsuariosDeEjemplo, type Credencial } from "@crm/db/semilla/usuarios";
 import { rangoDe } from "../src/datos/rango.ts";
-import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
+import {
+  bien,
+  bloque,
+  capturas,
+  carril,
+  clicEnHueco,
+  clienteDeLaApi,
+  codigoDe,
+  enLaFicha,
+  entrar,
+  esperarAgenda,
+  exigir,
+  fallas,
+  inscribir as inscribirCon,
+  irAlDia,
+  medidas,
+  quieto,
+  xDe,
+  type ClienteApi,
+} from "./comun.ts";
 
 const CAPTURAS = new URL("../../../capturas/1.4/", import.meta.url);
 const { captura, seguir, dejarConstancia } = capturas(CAPTURAS);
@@ -122,54 +141,6 @@ async function escuchar(cliente: ClienteApi, nombre: string) {
 
 // ── En pantalla ──────────────────────────────────────────────────────────────────────────────────────
 
-/** Del Mes al día que se pide (el Mes avanza hasta su mes) */
-async function irAlDia(p: Page, fecha: string) {
-  await p.getByRole("tab", { name: "Mes" }).click();
-  await p.locator(".agenda-mes").waitFor();
-  for (let i = 0; i < 3 && (await p.locator(`.agenda-mes-celda[data-fecha="${fecha}"]:not([data-fuera])`).count()) === 0; i++) {
-    await p.getByRole("button", { name: "Siguiente" }).click();
-  }
-  await p.locator(`.agenda-mes-celda[data-fecha="${fecha}"]:not([data-fuera])`).click();
-  await p.locator(".agenda-dia .agenda-lienzo, .agenda-dia .agenda-lista").first().waitFor();
-}
-
-/** La x de un minuto del día, con las etiquetas de las horas (cada una centrada en su hora) */
-async function xDe(p: Page, minuto: number): Promise<number> {
-  const horas = await p.locator(".agenda-hora").evaluateAll((els) =>
-    els.map((e) => {
-      const r = e.getBoundingClientRect();
-      const [h] = (e.textContent ?? "0").split(":");
-      return { min: Number(h) * 60, x: r.x + r.width / 2 };
-    }),
-  );
-  const pxPorMin = (horas[1]!.x - horas[0]!.x) / 60;
-  return horas[0]!.x + (minuto - horas[0]!.min) * pxPorMin;
-}
-
-const carril = (p: Page, sillon: string | null) => p.locator(`.agenda-carril[data-carril="${sillon ?? "sin"}"]`);
-const bloque = (p: Page, id: string) => p.locator(`.agenda-cita[data-cita="${id}"]`);
-
-/** Un clic en el hueco de un sillón a un minuto (arriba del carril, donde no hay citas) */
-async function clicEnHueco(p: Page, sillon: string, minuto: number) {
-  // si se acaba de cerrar una ficha, su velo se desvanece 0.25 s y se traga el clic
-  await p.locator(".agenda-velo").waitFor({ state: "detached" });
-  const caja = (await carril(p, sillon).boundingBox())!;
-  await p.mouse.click((await xDe(p, minuto)) + 4, caja.y + 18);
-}
-
-/** Espera a que un elemento deje de moverse (la ficha regresa a su bloque en 0.55 s): dos lecturas iguales seguidas */
-async function quieto(p: Page, selector: string) {
-  await p.locator(".agenda-velo").waitFor({ state: "detached" });
-  let antes = "";
-  for (let i = 0; i < 30; i++) {
-    const caja = await p.locator(selector).boundingBox();
-    const ahora = caja ? `${Math.round(caja.x)},${Math.round(caja.y)},${Math.round(caja.width)}` : "";
-    if (ahora && ahora === antes) return;
-    antes = ahora;
-    await p.waitForTimeout(120);
-  }
-}
-
 /** Arrastra una cita a otro minuto y otro sillón; `antesDeSoltar` mira la sombra con el botón todavía apretado */
 async function arrastrar(p: Page, id: string, desde: number, a: number, sillonA: string, antesDeSoltar?: () => Promise<void>) {
   await quieto(p, `.agenda-cita[data-cita="${id}"]`);
@@ -191,15 +162,6 @@ async function arrastrar(p: Page, id: string, desde: number, a: number, sillonA:
 
 /** «Deshacer» del aviso que dice eso (al cambiar de aviso, el que sale y el que entra conviven un instante) */
 const deshacer = (p: Page, texto: string | RegExp) => p.locator(".agenda-aviso", { hasText: texto }).getByRole("button", { name: "Deshacer" }).click();
-
-/** Abre la ficha de una cita y toca uno de sus botones */
-async function enLaFicha(p: Page, id: string, boton: string) {
-  await quieto(p, `.agenda-cita[data-cita="${id}"]`);
-  await bloque(p, id).click();
-  const ficha = p.locator(`.agenda-ficha[data-ficha="${id}"]`);
-  await ficha.waitFor();
-  await ficha.getByRole("button", { name: boton, exact: true }).click();
-}
 
 async function main() {
   console.log(`0. Preparando los usuarios de ejemplo y quitando lo que dejó la corrida anterior (el lunes de prueba: ${DIA})…`);
