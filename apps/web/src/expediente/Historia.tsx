@@ -52,9 +52,9 @@ export default function Historia({ ctx }: { ctx: ContextoExpediente }) {
             return (
               <li key={s.clave} className="exp-seccion" data-abierta={editando === s.clave || undefined}>
                 <div className="exp-seccion-cabeza">
-                  <h3 className="exp-seccion-titulo">
+                  <h2 className="exp-seccion-titulo">
                     {s.titulo} <span className="exp-numeral">NOM-013, {s.numeral}</span>
-                  </h3>
+                  </h2>
                   {ctx.miFicha && editando !== s.clave && (
                     <button type="button" className="boton exp-seccion-boton" onClick={() => setEditando(s.clave)} aria-label={`${v ? "Corregir" : "Llenar"}: ${s.titulo}`}>
                       {v ? "Corregir" : "Llenar"}

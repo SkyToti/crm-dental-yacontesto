@@ -58,7 +58,7 @@ export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupa
             {hora}
             <span className="agenda-ficha-dura"> · {duracion(dura)}</span>
           </p>
-          <h3 className="agenda-ficha-quien">{textos.paciente}</h3>
+          <h2 className="agenda-ficha-quien">{textos.paciente}</h2>
           {textos.servicio && <p className="agenda-ficha-que">{textos.servicio}</p>}
           <dl className="agenda-ficha-datos">
             <div>

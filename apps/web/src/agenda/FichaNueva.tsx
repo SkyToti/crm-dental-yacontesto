@@ -163,7 +163,7 @@ export default function FichaNueva(p: Props) {
                 · {p.sucursal.nombre}, {nombreSillon(sillon || null)}
               </span>
             </p>
-            <h3 className="agenda-ficha-quien">Nueva cita</h3>
+            <h2 className="agenda-ficha-quien">Nueva cita</h2>
 
             {paciente ? (
               <p className="agenda-nueva-paciente">

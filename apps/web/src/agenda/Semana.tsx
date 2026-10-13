@@ -146,7 +146,11 @@ export default function Semana({ dias, hoy, zona, doctores, horarios, sucursales
               return (
                 <span key={dia} role="cell" className="agenda-celdas">
                   {cs.length === 0 ? (
-                    <span className="agenda-celda" data-libre="" data-hoy={dia === hoy || undefined} aria-label="no atiende" />
+                    // «no atiende» como texto para quien lee la pantalla: un aria-label en un span sin rol no vale (Lighthouse,
+                    // aria-prohibited-attr; 1.7)
+                    <span className="agenda-celda" data-libre="" data-hoy={dia === hoy || undefined}>
+                      <span className="sr-only">no atiende</span>
+                    </span>
                   ) : (
                     cs.map((c) => (
                       <button
