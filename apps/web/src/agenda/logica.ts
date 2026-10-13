@@ -254,11 +254,12 @@ export function conGuiones(texto: string): string {
  * Lo que cabe en un bloque de la agenda según su ancho (1.7, D3): «ancha» lleva la hora, el nombre y el servicio;
  * «media», la hora, el nombre corto en hasta dos renglones y la primera palabra del servicio; «angosta», la hora y las
  * iniciales. Debajo de 40 px la hora va en dos renglones («16» y «:00»), nunca en vertical; debajo de 26 px
- * («estrecha»), con menos margen y una sola inicial.
+ * («estrecha»), con menos margen y una sola inicial; debajo de 20 px («mínima»: 15 min en el iPad vertical), ni la hora
+ * cabe («:00» mide 14.4 px) y el bloque va sin texto: lo dicen su etiqueta, el ratón encima y su ficha.
  */
-export function tamDelBloque(ancho: number): { tam: "ancha" | "media" | "angosta"; partida: boolean; estrecha: boolean } {
+export function tamDelBloque(ancho: number): { tam: "ancha" | "media" | "angosta"; partida: boolean; estrecha: boolean; minima: boolean } {
   const tam = ancho >= 118 ? "ancha" : ancho >= 56 ? "media" : "angosta";
-  return { tam, partida: tam === "angosta" && ancho < 40, estrecha: ancho < 26 };
+  return { tam, partida: tam === "angosta" && ancho < 40, estrecha: ancho < 26, minima: ancho < 20 };
 }
 
 /**

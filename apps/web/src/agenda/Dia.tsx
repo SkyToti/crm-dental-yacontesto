@@ -301,7 +301,7 @@ interface PropsBloque {
  * del paciente, y el punto de WhatsApp. Donde algo no cabe, en la PC el ratón encima lo dice completo.
  */
 function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendiente, atenuada, alAbrir, ...puntero }: PropsBloque) {
-  const { tam, partida, estrecha } = tamDelBloque(w);
+  const { tam, partida, estrecha, minima } = tamDelBloque(w);
   const [horas, minutos] = hh(desde).split(":");
   const servicio = textos.servicio(c);
   const dura = Math.round((c.fin.getTime() - c.inicio.getTime()) / 60_000);
@@ -317,6 +317,7 @@ function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendien
       data-origen={c.origen}
       data-tam={tam}
       data-estrecha={estrecha || undefined}
+      data-minima={minima || undefined}
       data-abierta={abierta || undefined}
       data-choque={choque || undefined}
       data-moviendo={moviendo || undefined}
@@ -331,11 +332,13 @@ function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendien
       aria-label={`${hh(desde)}, ${textos.paciente(c)}${servicio ? `, ${servicio}` : ""}, ${ESTADO[c.estado].toLowerCase()}${c.origen === "whatsapp" ? ", agendada por WhatsApp" : ""}${choque ? ", choca con otra cita" : ""}. Arrástrala, o ábrela para cambiarla`}
       title={tam === "ancha" ? undefined : `${hh(desde)}–${hh(desde + dura)} · ${textos.paciente(c)}${servicio ? ` · ${servicio}` : ""}`}
     >
-      <span className="agenda-cita-hora" data-partida={partida || undefined}>
-        {horas}
-        <span className="agenda-cita-min">:{minutos}</span>
-      </span>
-      {tam === "angosta" && <span className="agenda-cita-iniciales">{iniciales(textos.paciente(c)).slice(0, estrecha ? 1 : 2)}</span>}
+      {!minima && (
+        <span className="agenda-cita-hora" data-partida={partida || undefined}>
+          {horas}
+          <span className="agenda-cita-min">:{minutos}</span>
+        </span>
+      )}
+      {tam === "angosta" && !minima && <span className="agenda-cita-iniciales">{iniciales(textos.paciente(c)).slice(0, estrecha ? 1 : 2)}</span>}
       {tam !== "angosta" && <span className="agenda-cita-quien">{tam === "media" ? conGuiones(textos.pacienteCorto(c)) : textos.paciente(c)}</span>}
       {tam === "ancha" && servicio && <span className="agenda-cita-que">{servicio}</span>}
       {tam === "media" && servicio && <span className="agenda-cita-que">{servicio.split(" ")[0]}</span>}

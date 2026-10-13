@@ -385,6 +385,15 @@
 .agenda-cita[data-tam="angosta"][data-estrecha] {
   padding: 7px 2px;
 }
+/* debajo de 20 px (15 min en el iPad vertical) ni la hora cabe: el bloque va sin texto, y lo dicen su etiqueta, el ratón
+   encima y su ficha. Antes la hora se salía y quedaba sobre el contorno lima, a 1.23:1 (1.7, D3) */
+.agenda-cita[data-minima] {
+  padding: 0;
+}
+.agenda-cita[data-minima] .agenda-cita-whatsapp {
+  left: 50%;
+  margin-left: -3px;
+}
 /* el angosto, bajo la hora: las iniciales del paciente («MG»; 1.7, D3) */
 .agenda-cita-iniciales {
   margin-top: 3px;

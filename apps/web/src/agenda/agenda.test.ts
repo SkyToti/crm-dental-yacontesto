@@ -130,12 +130,18 @@ describe("el día", () => {
 
   // 1.7 (D3): lo que enseña un bloque según su ancho. En 1280, una cita de 15 min mide ~31 px (2.06 px por minuto)
   it("el tamaño de un bloque y si la hora se parte en dos renglones", () => {
-    expect(tamDelBloque(140)).toEqual({ tam: "ancha", partida: false, estrecha: false });
-    expect(tamDelBloque(62)).toEqual({ tam: "media", partida: false, estrecha: false });
-    expect(tamDelBloque(52)).toEqual({ tam: "angosta", partida: false, estrecha: false });
-    expect(tamDelBloque(31)).toEqual({ tam: "angosta", partida: true, estrecha: false });
+    expect(tamDelBloque(140)).toEqual({ tam: "ancha", partida: false, estrecha: false, minima: false });
+    expect(tamDelBloque(62)).toEqual({ tam: "media", partida: false, estrecha: false, minima: false });
+    expect(tamDelBloque(52)).toEqual({ tam: "angosta", partida: false, estrecha: false, minima: false });
+    expect(tamDelBloque(31)).toEqual({ tam: "angosta", partida: true, estrecha: false, minima: false });
     // 15 min en un día de 9 a 22 en 1280 (1.43 px por minuto): una sola inicial, con menos margen
-    expect(tamDelBloque(21)).toEqual({ tam: "angosta", partida: true, estrecha: true });
+    expect(tamDelBloque(21)).toEqual({ tam: "angosta", partida: true, estrecha: true, minima: false });
+    expect(tamDelBloque(20).minima).toBe(false);
+    // 15 min en el iPad vertical (834 px, 0.87 px por minuto en un día de 9 a 22): 13 px, donde ni la hora en dos
+    // renglones cabe (en Urbanist de 11.5 px, «:00» mide 14.4 px). Se salía del bloque y quedaba sobre su contorno
+    // lima, a 1.23:1 (el contraste del 13-oct): el bloque va sin texto
+    expect(tamDelBloque(19)).toEqual({ tam: "angosta", partida: true, estrecha: true, minima: true });
+    expect(tamDelBloque(13)).toEqual({ tam: "angosta", partida: true, estrecha: true, minima: true });
   });
 
   it("las iniciales del paciente, para el bloque angosto: sin «de», «del», «la» ni «los»", () => {
