@@ -461,6 +461,41 @@ export type Database = {
           },
         ]
       }
+      restablecimientos: {
+        Row: {
+          empresa_id: string
+          en: string
+          hecho_por: string | null
+          id: string
+          que: string
+          usuario_id: string
+        }
+        Insert: {
+          empresa_id: string
+          en?: string
+          hecho_por?: string | null
+          id?: string
+          que: string
+          usuario_id: string
+        }
+        Update: {
+          empresa_id?: string
+          en?: string
+          hecho_por?: string | null
+          id?: string
+          que?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restablecimientos_empresa_id_usuario_id_fkey"
+            columns: ["empresa_id", "usuario_id"]
+            isOneToOne: false
+            referencedRelation: "miembros"
+            referencedColumns: ["empresa_id", "usuario_id"]
+          },
+        ]
+      }
       servicios: {
         Row: {
           activo: boolean

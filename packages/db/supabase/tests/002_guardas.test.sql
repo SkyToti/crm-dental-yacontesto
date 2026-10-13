@@ -100,7 +100,10 @@ select set_eq(
     ('privado.paciente_del_asistente'), ('privado.citas_del_telefono'), ('public.paciente_del_asistente'),
     ('public.citas_del_telefono'),
     -- la bitácora del dueño (1.7): de qué paciente es cada renglón del expediente, sin su contenido; solo el dueño
-    ('privado.pacientes_de_la_bitacora'), ('public.pacientes_de_la_bitacora')$$,
+    ('privado.pacientes_de_la_bitacora'), ('public.pacientes_de_la_bitacora'),
+    -- recuperar el acceso (la holgura, CRM-H1): a quién puede restablecerle el acceso un dueño. La usa la regla por fila
+    -- de los restablecimientos
+    ('privado.se_puede_restablecer')$$,
   'authenticated ejecuta justo las funciones de su lista'
 );
 select set_eq(

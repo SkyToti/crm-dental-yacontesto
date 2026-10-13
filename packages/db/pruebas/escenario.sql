@@ -71,7 +71,7 @@ begin
     ('horario_dr_centro_lun'), ('horario_dra_rota_mar_centro'), ('horario_dra_rota_mie_norte'), ('horario_dr_b_lun'),
     ('limpieza_a'), ('limpieza_b'),
     ('paciente_a_1'), ('paciente_a_2'), ('paciente_b_1'),
-    ('cita_a_centro'), ('cita_a_norte'), ('cita_b_sur'), ('llave_a_centro'),
+    ('cita_a_centro'), ('cita_a_norte'), ('cita_b_sur'), ('llave_a_centro'), ('restablecimiento_a'),
     ('nota_cerrada'), ('nota_borrador'), ('historia_a_1'), ('diente_a_1'), ('consentimiento_a_1');
 
   insert into auth.users (id, email)
@@ -110,6 +110,11 @@ begin
   insert into public.llaves_asistente (id, empresa_id, usuario_id, prefijo, hash) values
     (pruebas.id('llave_a_centro'), pruebas.id('empresa_a'), pruebas.id('asistente_a_centro'),
      'crm1.' || left(replace(pruebas.id('llave_a_centro')::text, '-', ''), 8), md5('llave de ejemplo') || md5('ficticia'));
+
+  -- La dueña le restableció el código de la app a la doctora que rota (la holgura, CRM-H1): lo hizo la función de
+  -- Vercel con su token; aquí, el renglón que dejó
+  insert into public.restablecimientos (id, empresa_id, usuario_id, que, hecho_por) values
+    (pruebas.id('restablecimiento_a'), pruebas.id('empresa_a'), pruebas.id('doctora_a_rota'), 'codigo', pruebas.id('duena_a'));
 
   -- Los doctores de A tienen usuario: sus notas quedan ligadas a su cédula. El de B no entra al CRM.
   insert into public.doctores (id, empresa_id, usuario_id, nombre, cedula, especialidad) values
