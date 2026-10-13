@@ -20,7 +20,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Page, type Route } from "playwright";
 import { createServer } from "vite";
 import { curpValida, normalizarNombre } from "@crm/dominio/pacientes";
 import { archivoDeImportacion, comoCsv, comoXlsx } from "@crm/db/semilla/importacion";
@@ -200,10 +200,29 @@ async function main() {
     await formulario.getByText("Confirma que es otra persona").waitFor();
     bien("y no la da de alta hasta confirmar que es otra persona");
     await captura(pagina, "4-alta-duplicado.png");
+    // La respuesta de la base llega 1.5 s tarde a propósito (en el iPad, con la red de la clínica): el aviso viejo se
+    // queda hasta que llega, y entonces se quita. Antes la prueba esperaba 800 ms fijos y, con la base lenta, lo
+    // encontraba todavía (la cadena del 13-oct: 53 de 54, y sola 54 de 54)
+    const revisionDeDuplicados = "**/rest/v1/rpc/posibles_duplicados*";
+    let llego: Promise<void> = Promise.resolve();
+    const tarde = async (r: Route) => {
+      llego = (async () => {
+        const respuesta = await r.fetch();
+        await new Promise((listo) => setTimeout(listo, 1500));
+        await r.fulfill({ response: respuesta });
+      })();
+      await llego;
+    };
+    await pagina.route(revisionDeDuplicados, tarde);
     await tel.fill(nuevo.telefono);
     await tel.blur();
-    await pagina.waitForTimeout(800);
-    exigir(!(await formulario.getByText("ya tiene este teléfono").isVisible()), "con un teléfono que nadie tiene, el aviso se quita");
+    const seQuito = await formulario
+      .getByText("ya tiene este teléfono")
+      .waitFor({ state: "hidden", timeout: 5_000 })
+      .then(() => true, () => false);
+    exigir(seQuito, "con un teléfono que nadie tiene, el aviso se quita (cuando contesta la base, aunque tarde 1.5 s)");
+    await llego;
+    await pagina.unroute(revisionDeDuplicados, tarde);
     await formulario.getByLabel("Fecha de nacimiento").fill("1999-12-31");
     const curp = formulario.getByLabel("CURP");
     await curp.fill(`${nuevo.curp.slice(0, 17)}${(Number(nuevo.curp[17]) + 1) % 10}`);
