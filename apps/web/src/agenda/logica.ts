@@ -175,6 +175,81 @@ export function iniciales(nombre: string): string {
     .join("");
 }
 
+// Las sílabas, para partir un nombre con guion (1.7). Las vocales fuertes (a, e, o) y las débiles con tilde (í, ú)
+// hacen hiato: dos seguidas se separan; las demás juntas forman diptongo
+const FUERTES = "aeoáéóíú";
+const VOCALES = "aeiouáéíóúü";
+// los grupos de dos consonantes que empiezan sílaba («pr», «bl»…; «tl», como se dice en México)
+const GRUPOS = new Set(["pr", "br", "tr", "dr", "cr", "gr", "fr", "kr", "pl", "bl", "cl", "gl", "fl", "kl", "tl"]);
+
+/**
+ * Las sílabas de una palabra en español, con las reglas de la ortografía: «Gerardo» → Ge·rar·do, «Alejandro» →
+ * A·le·jan·dro, «Rocío» → Ro·cí·o. Una consonante entre vocales va con la segunda; de dos, una con cada una, salvo los
+ * grupos que empiezan sílaba; de tres o más, las dos últimas juntas solo si son uno de esos grupos. «ch», «ll», «rr» y
+ * la «qu» y la «gu» antes de «e» o «i» cuentan como una consonante; la «y» es vocal al final o antes de consonante.
+ */
+export function silabas(palabra: string): string[] {
+  const p = palabra.toLowerCase();
+  // las piezas: una vocal o una consonante (con sus dígrafos), con su largo en la palabra
+  const piezas: { vocal: boolean; letra: string; largo: number }[] = [];
+  for (let i = 0; i < p.length; ) {
+    const dos = p.slice(i, i + 2);
+    if (dos === "ch" || dos === "ll" || dos === "rr" || ((dos === "qu" || dos === "gu") && "eéií".includes(p[i + 2] ?? ""))) {
+      piezas.push({ vocal: false, letra: dos, largo: 2 });
+      i += 2;
+      continue;
+    }
+    const c = p[i]!;
+    const vocal = VOCALES.includes(c) || (c === "y" && i > 0 && !VOCALES.includes(p[i + 1] ?? ""));
+    piezas.push({ vocal, letra: c, largo: 1 });
+    i += 1;
+  }
+  // dónde empieza cada sílaba (índice de pieza)
+  const cortes: number[] = [];
+  const hiato = (a: string, b: string) => (FUERTES.includes(a) && FUERTES.includes(b)) || "íú".includes(a) || "íú".includes(b);
+  let anterior = -1; // la última vocal vista
+  for (let i = 0; i < piezas.length; i++) {
+    if (!piezas[i]!.vocal) continue;
+    if (anterior >= 0) {
+      const entre = piezas.slice(anterior + 1, i).map((x) => x.letra);
+      if (entre.length === 0) {
+        if (hiato(piezas[anterior]!.letra, piezas[i]!.letra)) cortes.push(i);
+      } else if (entre.length === 1) cortes.push(i - 1);
+      else cortes.push(GRUPOS.has(entre.slice(-2).join("")) ? i - 2 : i - 1);
+    }
+    anterior = i;
+  }
+  const silabasDe: string[] = [];
+  let desde = 0; // en letras de la palabra
+  let pieza = 0;
+  for (const corte of cortes) {
+    let hasta = desde;
+    for (; pieza < corte; pieza++) hasta += piezas[pieza]!.largo;
+    silabasDe.push(palabra.slice(desde, hasta));
+    desde = hasta;
+  }
+  silabasDe.push(palabra.slice(desde));
+  return silabasDe.filter(Boolean);
+}
+
+/**
+ * El nombre con guiones suaves (U+00AD) entre sílabas: el navegador parte ahí, con guion, solo si la palabra no cabe en
+ * su renglón («Gerar-» y «do V.»). Nunca deja una letra sola en un renglón («Ale-jan-dro», «Ro-cío»), y lo que no es
+ * solo letras («V.», «(ficticio)») se queda como está.
+ */
+export function conGuiones(texto: string): string {
+  return texto
+    .split(" ")
+    .map((palabra) => {
+      if (!/^\p{L}{5,}$/u.test(palabra)) return palabra;
+      const s = silabas(palabra);
+      if (s.length > 1 && s[0]!.length === 1) s.splice(0, 2, s[0]! + s[1]!);
+      if (s.length > 1 && s.at(-1)!.length === 1) s.splice(-2, 2, s.at(-2)! + s.at(-1)!);
+      return s.join("\u00AD");
+    })
+    .join(" ");
+}
+
 /**
  * Lo que cabe en un bloque de la agenda según su ancho (1.7, D3): «ancha» lleva la hora, el nombre y el servicio;
  * «media», la hora, el nombre corto en hasta dos renglones y la primera palabra del servicio; «angosta», la hora y las

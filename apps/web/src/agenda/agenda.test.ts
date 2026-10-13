@@ -4,6 +4,7 @@ import {
   aplicar,
   carrilesDe,
   citaDe,
+  conGuiones,
   corto,
   destinoDelArrastre,
   diaLargo,
@@ -19,6 +20,7 @@ import {
   paso,
   porHora,
   resumenDe,
+  silabas,
   tamDelBloque,
   tapadaPorAhora,
   textoDelChoque,
@@ -143,6 +145,57 @@ describe("el día", () => {
     expect(iniciales("ana")).toBe("A");
     expect(iniciales("Mateo M.")).toBe("MM");
     expect(iniciales("   ")).toBe("");
+  });
+
+  // 1.7: en el bloque mediano el nombre corto va en dos renglones. Si una palabra no cabe en su renglón, se parte por
+  // sílabas y con guion («Gerar-» y «do V.»), nunca donde caiga y sin guion («Gerard» y «o V.»: lo encontró el guion
+  // del día en 1280). Los guiones son suaves (U+00AD): el navegador solo los usa si hace falta
+  it("las sílabas de un nombre, con las reglas de la ortografía", () => {
+    const casos: Record<string, string> = {
+      Gerardo: "Ge-rar-do",
+      Paciente: "Pa-cien-te",
+      Alejandro: "A-le-jan-dro",
+      Guadalupe: "Gua-da-lu-pe",
+      Rocío: "Ro-cí-o",
+      Raúl: "Ra-úl",
+      Israel: "Is-ra-el",
+      Leonardo: "Le-o-nar-do",
+      Constanza: "Cons-tan-za",
+      Gabriela: "Ga-brie-la",
+      Patricia: "Pa-tri-cia",
+      Adriana: "A-dria-na",
+      Abril: "A-bril",
+      Enrique: "En-ri-que",
+      Joaquín: "Jo-a-quín",
+      Miguel: "Mi-guel",
+      Guillermo: "Gui-ller-mo",
+      Ferrer: "Fe-rrer",
+      Mauricio: "Mau-ri-cio",
+      Ignacio: "Ig-na-cio",
+      Héctor: "Héc-tor",
+      Concepción: "Con-cep-ción",
+      Xóchitl: "Xó-chitl",
+      Itzel: "It-zel",
+      Yolanda: "Yo-lan-da",
+      Valeria: "Va-le-ria",
+      Mónica: "Mó-ni-ca",
+      Sergio: "Ser-gio",
+    };
+    for (const [nombre, esperado] of Object.entries(casos)) expect(silabas(nombre).join("-"), nombre).toBe(esperado);
+  });
+
+  it("el nombre corto con guiones suaves, sin dejar una letra sola en un renglón", () => {
+    const visto = (s: string) => s.replaceAll("\u00AD", "-");
+    expect(visto(conGuiones("Gerardo V."))).toBe("Ge-rar-do V.");
+    expect(visto(conGuiones("Paciente D."))).toBe("Pa-cien-te D.");
+    expect(visto(conGuiones("Alejandro M."))).toBe("Ale-jan-dro M.");
+    expect(visto(conGuiones("Rocío A."))).toBe("Ro-cío A.");
+    expect(visto(conGuiones("Abril S."))).toBe("Abril S.");
+    expect(visto(conGuiones("Ana G."))).toBe("Ana G.");
+    expect(visto(conGuiones("Raúl S."))).toBe("Raúl S."); // las de menos de 5 letras, enteras
+    // lo que no es solo letras se queda como está
+    expect(visto(conGuiones("(ficticio)"))).toBe("(ficticio)");
+    expect(conGuiones("Gerardo V.")).toContain("\u00AD");
   });
 
   it("la lista del teléfono por hora y el resumen", () => {

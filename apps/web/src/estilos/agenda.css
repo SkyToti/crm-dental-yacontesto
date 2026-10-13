@@ -370,7 +370,8 @@
 .agenda-cita[data-tam="media"] {
   padding: 7px 6px;
 }
-/* el bloque es alto: el nombre corto se parte en dos renglones en vez de cortarse («Gerar…»; 1.7) */
+/* el bloque es alto: el nombre corto se parte en dos renglones en vez de cortarse («Gerar…»; 1.7). Una palabra que no
+   cabe en su renglón se parte por sílabas y con guion («Gerar-» y «do V.»; conGuiones en logica.ts), nunca donde caiga */
 .agenda-cita[data-tam="media"] .agenda-cita-quien {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -378,6 +379,7 @@
   font-size: 13px;
   line-height: 1.15;
   white-space: normal;
+  hyphens: manual;
   overflow-wrap: break-word;
 }
 .agenda-cita[data-tam="angosta"][data-estrecha] {

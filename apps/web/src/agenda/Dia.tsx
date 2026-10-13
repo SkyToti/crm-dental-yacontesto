@@ -12,7 +12,7 @@ import type { Bloque } from "@crm/dominio/agenda";
 import { CRECER } from "../motor/movimiento";
 import { GRIS_CALIDO, fondoDeCarril } from "../ui/color";
 import { granoURL, useMedida } from "../ui/medida";
-import { destinoDelArrastre, escalaDelDia, hh, iniciales, limitar, tamDelBloque, tapadaPorAhora, type Carril, type Cita } from "./logica";
+import { conGuiones, destinoDelArrastre, escalaDelDia, hh, iniciales, limitar, tamDelBloque, tapadaPorAhora, type Carril, type Cita } from "./logica";
 
 export const ESTADO: Record<Cita["estado"], string> = {
   agendada: "Agendada",
@@ -336,7 +336,7 @@ function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendien
         <span className="agenda-cita-min">:{minutos}</span>
       </span>
       {tam === "angosta" && <span className="agenda-cita-iniciales">{iniciales(textos.paciente(c)).slice(0, estrecha ? 1 : 2)}</span>}
-      {tam !== "angosta" && <span className="agenda-cita-quien">{tam === "media" ? textos.pacienteCorto(c) : textos.paciente(c)}</span>}
+      {tam !== "angosta" && <span className="agenda-cita-quien">{tam === "media" ? conGuiones(textos.pacienteCorto(c)) : textos.paciente(c)}</span>}
       {tam === "ancha" && servicio && <span className="agenda-cita-que">{servicio}</span>}
       {tam === "media" && servicio && <span className="agenda-cita-que">{servicio.split(" ")[0]}</span>}
       {c.estado === "en_sillon" && <span className="agenda-cita-ahora" aria-hidden="true" />}
