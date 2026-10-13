@@ -21,3 +21,6 @@ playwright-report/
 *.log
 Thumbs.db
 .DS_Store
+
+# La vista previa de Vercel (1.7): el paquete se arma en la PC con apps/web/scripts/vista-previa.ts
+.vista-previa/
