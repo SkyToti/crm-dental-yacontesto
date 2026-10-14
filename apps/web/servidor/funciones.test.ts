@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { restablecerAcceso } from "./acceso";
 import { darDeAlta } from "./alta";
 import { cambiarContrasena } from "./contrasena";
 import { CUENTA_NUEVA, supabaseFalso } from "./supabaseFalso";
@@ -144,3 +145,86 @@ describe("POST /api/contrasena (cambiar la temporal)", () => {
   });
 });
 
+
+// La holgura de la fase 1 (CRM-H1; docs/decisiones/0012): recuperar el acceso sin llamar a YaContesto
+describe("POST /api/acceso (restablecer la contraseña o el código)", () => {
+  const restablecer = (cuerpo: unknown, token?: string, metodo?: string) =>
+    restablecerAcceso(peticion("/api/acceso", cuerpo, token, metodo), s.entorno);
+  const CODIGO = { empresa: EMPRESA, usuario: RECEPCION, que: "codigo" };
+  const CONTRASENA = { ...CODIGO, que: "contrasena" };
+  const enAuth = () => s.estado.llamadas.filter((l) => l.ruta.startsWith("/auth/v1/admin/"));
+  const posicion = (metodo: string, ruta: string | RegExp) =>
+    s.estado.llamadas.findIndex((l) => l.metodo === metodo && (typeof ruta === "string" ? l.ruta === ruta : ruta.test(l.ruta)));
+
+  it("contraseña: primero el renglón con el token de la dueña; luego una temporal marcada, que vuelve una sola vez", async () => {
+    const tokenDuena = await s.token(DUENA);
+    const r = await restablecer(CONTRASENA, tokenDuena);
+    expect(r.status).toBe(200);
+    const { contrasena_temporal } = await r.json();
+    expect(contrasena_temporal).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/);
+
+    // El renglón, con la llave publicable y el token de la dueña: la base decide y la bitácora la anota
+    const [renglon] = s.llamadasA("POST", "/rest/v1/restablecimientos");
+    expect(renglon?.apikey).toBe("llave-publicable-falsa");
+    expect(renglon?.autorizacion).toBe(`Bearer ${tokenDuena}`);
+    expect(renglon?.cuerpo).toEqual({ empresa_id: EMPRESA, usuario_id: RECEPCION, que: "contrasena" });
+    // La contraseña, con la llave secreta y después del renglón: marcada, así que al entrar elige la suya
+    const [cambio] = s.llamadasA("PUT", `/auth/v1/admin/users/${RECEPCION}`);
+    expect(cambio?.apikey).toBe("llave-secreta-falsa");
+    expect(cambio?.cuerpo).toEqual({ password: contrasena_temporal, app_metadata: { contrasena_temporal: true } });
+    expect(posicion("POST", "/rest/v1/restablecimientos")).toBeLessThan(posicion("PUT", `/auth/v1/admin/users/${RECEPCION}`));
+    // Ni un dato se leyó con la llave secreta
+    expect(s.estado.llamadas.filter((l) => l.ruta.startsWith("/rest/") && l.apikey === "llave-secreta-falsa")).toEqual([]);
+  });
+
+  it("código: se borran todos sus factores con la llave secreta, y al entrar inscribe uno nuevo", async () => {
+    s.estado.factores.set(RECEPCION, [
+      { id: "f0000000-0000-4000-8000-000000000001", status: "verified" },
+      { id: "f0000000-0000-4000-8000-000000000002", status: "unverified" },
+    ]);
+    const r = await restablecer(CODIGO, await s.token(DUENA));
+    expect(r.status).toBe(204);
+    expect(s.estado.factores.get(RECEPCION)).toEqual([]);
+    const borrados = s.estado.llamadas.filter((l) => l.metodo === "DELETE" && l.ruta.includes(`/admin/users/${RECEPCION}/factors/`));
+    expect(borrados).toHaveLength(2);
+    expect(borrados.every((l) => l.apikey === "llave-secreta-falsa")).toBe(true);
+    expect(posicion("POST", "/rest/v1/restablecimientos")).toBeLessThan(posicion("GET", /\/factors$/));
+    // la contraseña no se toca
+    expect(s.llamadasA("PUT", `/auth/v1/admin/users/${RECEPCION}`)).toEqual([]);
+  });
+
+  it("si la base dice que no (no es dueña, es ella misma, el asistente, otra clínica…), 403 y Auth no se toca", async () => {
+    s.estado.falloDelRestablecimiento = { status: 403, code: "42501", message: "new row violates row-level security policy" };
+    const r = await restablecer(CONTRASENA, await s.token(DUENA));
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toBe("No puedes restablecerle el acceso a esa persona.");
+    expect(enAuth()).toEqual([]);
+  });
+
+  it("sin token, 401; sin el segundo factor o con la contraseña temporal, 403; en ningún caso se toca nada", async () => {
+    expect((await restablecer(CODIGO)).status).toBe(401);
+    expect((await restablecer(CODIGO, await s.token(DUENA, { aal: "aal1" }))).status).toBe(403);
+    expect((await restablecer(CODIGO, await s.token(DUENA, { app_metadata: { contrasena_temporal: true } }))).status).toBe(403);
+    expect(s.llamadasA("POST", "/rest/v1/restablecimientos")).toEqual([]);
+    expect(enAuth()).toEqual([]);
+  });
+
+  it("datos que no sirven, 400 con el mensaje de cada campo", async () => {
+    const r = await restablecer({ ...CODIGO, que: "todo", usuario: "Luis" }, await s.token(DUENA));
+    expect(r.status).toBe(400);
+    expect(Object.keys((await r.json()).campos).sort()).toEqual(["que", "usuario"]);
+    expect(s.llamadasA("POST", "/rest/v1/restablecimientos")).toEqual([]);
+  });
+
+  it("si Auth falla después del renglón, 502: el intento queda en la bitácora y se puede repetir", async () => {
+    s.estado.falloDeAuth = 500;
+    const r = await restablecer(CONTRASENA, await s.token(DUENA));
+    expect(r.status).toBe(502);
+    expect((await r.json()).contrasena_temporal).toBeUndefined();
+    expect(s.llamadasA("POST", "/rest/v1/restablecimientos")).toHaveLength(1);
+  });
+
+  it("solo recibe POST", async () => {
+    expect((await restablecer(undefined, await s.token(DUENA), "GET")).status).toBe(405);
+  });
+});

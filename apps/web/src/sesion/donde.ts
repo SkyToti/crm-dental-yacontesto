@@ -55,3 +55,11 @@ export function elegirDonde(opciones: Opcion[], recordada: { empresa: string; su
   const sucursal = opcion?.sucursales.find((s) => s.id === recordada?.sucursal);
   return opcion && sucursal ? { opcion, sucursal } : null;
 }
+
+/**
+ * Por qué alguien no tiene dónde trabajar (la holgura, CRM-H1): si el dueño lo dio de baja, la base le deja ver solo sus
+ * propios renglones, inactivos, y nada más; si no, es que todavía no tiene sucursal asignada.
+ */
+export function sinDondeTrabajar(renglones: { activo: boolean }[]): "baja" | "sin_sucursal" {
+  return renglones.length > 0 && renglones.every((r) => !r.activo) ? "baja" : "sin_sucursal";
+}

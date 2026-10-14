@@ -12,6 +12,11 @@
  * 3. Con el segundo factor (aal2), cada puesto ve por la API justo lo suyo, contado contra la llave secreta.
  * 4. El build de producción no lleva el valor de la llave secreta.
  *
+ * Desde la holgura (CRM-H1; docs/decisiones/0012), recuperar el acceso sin llamar a YaContesto: en «Personal», la dueña
+ * restablece el código de Recepción Norte (que escanea uno nuevo) y le da una contraseña temporal a la Dra. Ruiz (que
+ * entra con ella y su código de siempre y elige la suya; su sesión abierta deja de renovarse); da de baja a Recepción
+ * Norte con la sesión abierta (0 filas al instante, y su pantalla se lo dice) y la reactiva; la bitácora lo dice todo.
+ *
  * No va dentro de `pnpm check`: necesita la nube y la llave secreta de .env.local. Cada corrida prepara los
  * usuarios de ejemplo (contraseñas nuevas, sin factor) y al final borra a la recepcionista que dio de alta.
  * Las contraseñas y las claves de los factores quedan en CRM-DENTAL/.pruebas/usuarios.json, que git ignora.
@@ -27,7 +32,7 @@ import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir
 
 const TABLAS = [
   "empresas", "sucursales", "miembros", "miembro_sucursales", "doctores", "servicios",
-  "sillones", "horarios_doctor", "pacientes", "citas", "bitacora", "consultas",
+  "sillones", "horarios_doctor", "pacientes", "citas", "bitacora", "consultas", "restablecimientos",
 ] as const;
 type Tabla = (typeof TABLAS)[number];
 type Conteos = Record<Tabla, number>;
@@ -63,7 +68,7 @@ async function main() {
   const idDe = (nombre: string) => sucursales.find((s) => s.nombre === nombre)!.id;
 
   // ── 1. Sin el segundo factor ──
-  console.log("\n1. Con solo la contraseña (aal1), la API da 0 filas en las 12 tablas:");
+  console.log(`\n1. Con solo la contraseña (aal1), la API da 0 filas en las ${TABLAS.length} tablas:`);
   const tokensAal1: Record<string, string> = {};
   for (const c of credenciales) {
     const cliente = nuevoCliente();
@@ -75,7 +80,7 @@ async function main() {
     tokensAal1[c.clave] = data.session.access_token;
     const conteos = await contarTodo(cliente);
     const conFilas = TABLAS.filter((t) => conteos[t] !== 0);
-    exigir(conFilas.length === 0, `${c.nombre} (${c.puesto}), aal1: 0 filas en las 12`, conFilas.map((t) => `${t}=${conteos[t]}`).join(" "));
+    exigir(conFilas.length === 0, `${c.nombre} (${c.puesto}), aal1: 0 filas en las ${TABLAS.length}`, conFilas.map((t) => `${t}=${conteos[t]}`).join(" "));
   }
 
   // El servidor de desarrollo, con las funciones de Vercel adentro (el mismo código que irá a Vercel)
@@ -93,6 +98,8 @@ async function main() {
     exigir((await llamar("api/personal")) === 401, "las funciones sin sesión: 401");
     exigir((await llamar("api/personal", tokensAal1.duena)) === 403, "el alta con el token aal1 de la dueña: 403");
     exigir((await llamar("api/contrasena", tokensAal1.norte)) === 403, "cambiar contraseña con aal1: 403");
+    exigir((await llamar("api/acceso")) === 401, "restablecer el acceso sin sesión: 401");
+    exigir((await llamar("api/acceso", tokensAal1.duena)) === 403, "restablecer con el token aal1 de la dueña: 403");
 
     // ── 2. En pantalla ──
     navegador = await chromium.launch();
@@ -200,6 +207,183 @@ async function main() {
     await pTel.getByRole("heading", { name: /¿Quién eres\?|Entrar/ }).waitFor();
     await medidas(pTel, "Entrar en 390");
     await captura(pTel, "entrar-telefono.png");
+
+    // ── Lo que se escribe en una pantalla que bajó tarde no se pierde al volver a la pestaña (la holgura, CRM-H1) ──
+    // Defecto de 1.7 que encontró esta prueba: si «Personal» se abre antes de que termine de bajar, se dibuja por
+    // React.lazy; al volver a la pestaña supabase-js avisa SIGNED_IN, la app se vuelve a dibujar y la pantalla se
+    // cambiaba a su versión ya bajada, otro árbol: React la desmontaba con el alta a medias. En el iPad, cada vez que
+    // se cambia de app.
+    console.log("\n   Una pantalla que bajó tarde, al volver a la pestaña:");
+    const pc = { viewport: { width: 1280, height: 800 }, locale: "es-MX", timezoneId: "America/Mexico_City" };
+    const pL = await (await navegador.newContext(pc)).newPage();
+    seguir(pL);
+    pL.on("pageerror", (e) => erroresDeConsola.push(e.message));
+    let soltar = () => {};
+    const bajaTarde = new Promise<void>((r) => (soltar = r));
+    await pL.route(/\/src\/clinica\/Personal\.tsx/, async (ruta) => {
+      await bajaTarde;
+      await ruta.continue();
+    });
+    await pL.goto(base);
+    await entrar(pL, de("duena").correo, de("duena").contrasena);
+    await pL.getByRole("heading", { name: "Tu código" }).waitFor();
+    await pL.getByLabel("El número de 6 dígitos de tu app").fill(await codigoDe(claves.duena!, "duena"));
+    await pL.getByRole("button", { name: "Entrar", exact: true }).click();
+    await pL.getByRole("heading", { name: "¿Dónde trabajas hoy?" }).waitFor();
+    await pL.getByRole("button", { name: /^Centro/ }).click();
+    await esperarAgenda(pL);
+    await pL.getByRole("button", { name: "Personal" }).click();
+    soltar();
+    await pL.getByRole("dialog", { name: "Personal" }).waitFor();
+    await pL.getByLabel("Nombre").fill("Alta a medias (ficticia)");
+    await pL.evaluate(() => {
+      for (const estado of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", { value: estado, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); // como el del navegador: sube hasta window, donde escucha supabase-js
+      }
+    });
+    await pL.waitForTimeout(2500); // supabase-js revisa la sesión (con la red) y luego avisa
+    exigir((await pL.getByLabel("Nombre").inputValue()) === "Alta a medias (ficticia)", "el alta a medias sigue ahí al volver a la pestaña");
+    await pL.context().close();
+
+    // ── 2b. Recuperar el acceso sin llamar a YaContesto (la holgura, CRM-H1) ──
+    console.log("\n   Recuperar el acceso: la dueña, en «Personal» (1280 × 800):");
+    const pD = await (await navegador.newContext(pc)).newPage();
+    seguir(pD);
+    pD.on("pageerror", (e) => erroresDeConsola.push(e.message));
+    await pD.goto(base);
+    await entrar(pD, de("duena").correo, de("duena").contrasena);
+    await pD.getByRole("heading", { name: "Tu código" }).waitFor();
+    await pD.getByLabel("El número de 6 dígitos de tu app").fill(await codigoDe(claves.duena!, "duena"));
+    await pD.getByRole("button", { name: "Entrar", exact: true }).click();
+    await pD.getByRole("heading", { name: "¿Dónde trabajas hoy?" }).waitFor();
+    await pD.getByRole("button", { name: /^Centro/ }).click();
+    await esperarAgenda(pD);
+    const abrirPersonal = async () => {
+      await pD.getByRole("button", { name: "Personal" }).click();
+      await pD.getByRole("dialog", { name: "Personal" }).waitFor();
+      await pD.locator(".equipo[aria-busy='false']").waitFor();
+    };
+    await abrirPersonal();
+    const acceso = (nombre: string) => pD.getByRole("button", { name: `Acceso de ${nombre}`, exact: true });
+    exigir(
+      (await acceso("Dueña Ejemplo (ficticia)").count()) === 0 && (await acceso("Asistente de WhatsApp (ficticio)").count()) === 0,
+      "la dueña no tiene «Acceso» sobre sí misma ni sobre el asistente de WhatsApp",
+    );
+
+    // a) Recepción Norte perdió su celular: la dueña restablece su código y ella escanea uno nuevo
+    await acceso("Recepción Norte (ficticia)").click();
+    await medidas(pD, "«Acceso» abierto, en 1280");
+    await captura(pD, "h1-1-acceso.png");
+    await pD.setViewportSize({ width: 390, height: 844 });
+    await pD.waitForTimeout(400);
+    await medidas(pD, "«Acceso» abierto, en 390");
+    await captura(pD, "h1-1-acceso-390.png");
+    await pD.setViewportSize(pc.viewport);
+    await pD.getByRole("button", { name: "Perdió su celular" }).click();
+    await pD.getByRole("button", { name: "Sí, restablecerlo" }).click();
+    await pD.getByText(/^Listo: la próxima vez que Recepción Norte \(ficticia\) entre/).waitFor();
+    exigir((await n.auth.factores(de("norte").usuario_id)).length === 0, "la dueña restablece el código de Recepción Norte: se borró su factor");
+    const pN = await (await navegador.newContext(pc)).newPage();
+    seguir(pN);
+    pN.on("pageerror", (e) => erroresDeConsola.push(e.message));
+    await pN.goto(base);
+    await entrar(pN, de("norte").correo, de("norte").contrasena);
+    claves.norte = await inscribir(pN, "norte");
+    await esperarAgenda(pN);
+    bien("Recepción Norte entra con su contraseña de siempre y escanea un código nuevo");
+    seguir(pD);
+
+    // b) La Dra. Ruiz olvidó su contraseña. Ya tenía su código (lo inscribe por la API, como si llevara días entrando) y una
+    //    sesión abierta en otro aparato
+    const cRuiz = nuevoCliente();
+    await cRuiz.auth.signInWithPassword({ email: de("ruiz").correo, password: de("ruiz").contrasena });
+    const fRuiz = await cRuiz.auth.mfa.enroll({ factorType: "totp", issuer: "CRM YaContesto", friendlyName: "Prueba de la holgura" });
+    if (fRuiz.error || !fRuiz.data) throw new Error(`la Dra. Ruiz no inscribe su factor: ${fRuiz.error?.message}`);
+    claves.ruiz = fRuiz.data.totp.secret;
+    await cRuiz.auth.mfa.challengeAndVerify({ factorId: fRuiz.data.id, code: await codigoDe(claves.ruiz, "ruiz") });
+    await acceso("Dra. Elena Ruiz (ficticia)").click();
+    await pD.getByRole("button", { name: "Olvidó su contraseña" }).click();
+    await pD.getByRole("button", { name: "Sí, darle una temporal" }).click();
+    const enSuRenglon = pD.locator(".persona", { hasText: "Dra. Elena Ruiz (ficticia)" }).locator(".entregar-temporal");
+    await enSuRenglon.waitFor();
+    const temporalRuiz = (await enSuRenglon.getAttribute("data-temporal")) ?? "";
+    exigir(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/.test(temporalRuiz), "le da a la Dra. Ruiz una contraseña temporal, que se ve una vez en su renglón");
+    await medidas(pD, "La contraseña temporal en su renglón, en 1280");
+    await captura(pD, "h1-2-temporal.png");
+    exigir(await pD.getByText(/^Listo: la próxima vez que Recepción Norte \(ficticia\) entre/).isVisible(), "y el aviso de lo de Recepción Norte sigue en su renglón");
+    await pD.getByRole("button", { name: "Ya se la di" }).click();
+    const renovada = await cRuiz.auth.refreshSession();
+    exigir(!!renovada.error, "la sesión que tenía abierta en otro aparato ya no se renueva", renovada.error ? "" : "se renovó");
+    const pR = await (await navegador.newContext(pc)).newPage();
+    seguir(pR);
+    pR.on("pageerror", (e) => erroresDeConsola.push(e.message));
+    await pR.goto(base);
+    await entrar(pR, de("ruiz").correo, temporalRuiz);
+    await pR.getByRole("heading", { name: "Tu código" }).waitFor();
+    await pR.getByLabel("El número de 6 dígitos de tu app").fill(await codigoDe(claves.ruiz, "ruiz"));
+    await pR.getByRole("button", { name: "Entrar", exact: true }).click();
+    await pR.getByRole("heading", { name: "Elige tu contraseña" }).waitFor();
+    bien("la Dra. Ruiz entra con la temporal y su código de siempre, y le pide elegir la suya");
+    const propiaRuiz = `frase de la doctora ${Date.now()}`;
+    await pR.getByLabel("Tu contraseña nueva").fill(propiaRuiz);
+    await pR.getByLabel("Escríbela otra vez").fill(propiaRuiz);
+    await pR.getByRole("button", { name: "Guardar y entrar" }).click();
+    await pR.getByRole("heading", { name: "Tu código" }).waitFor();
+    await pR.getByLabel("El número de 6 dígitos de tu app").fill(await codigoDe(claves.ruiz, "ruiz"));
+    await pR.getByRole("button", { name: "Entrar", exact: true }).click();
+    await esperarAgenda(pR);
+    de("ruiz").contrasena = propiaRuiz; // la revisión de abajo y usuarios.json, con la suya
+    bien("y con la suya ya puesta entra a su agenda");
+    seguir(pD);
+
+    // c) La dueña da de baja a Recepción Norte, que tiene la sesión abierta: al instante no ve nada. Y la reactiva
+    const cNorte = nuevoCliente();
+    await cNorte.auth.signInWithPassword({ email: de("norte").correo, password: de("norte").contrasena });
+    const { data: fNorte } = await cNorte.auth.mfa.listFactors();
+    await cNorte.auth.mfa.challengeAndVerify({ factorId: fNorte?.totp[0]?.id ?? "", code: await codigoDe(claves.norte!, "norte") });
+    const citasDeNorte = async () => (await cNorte.from("citas").select("*", { count: "exact", head: true })).count ?? -1;
+    const antes = await citasDeNorte();
+    const { data: sesionNorte } = await cNorte.auth.getSession();
+    const sobreRuiz = await fetch(new URL("api/acceso", base), {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${sesionNorte.session?.access_token ?? ""}` },
+      body: JSON.stringify({ empresa: EMPRESA_EJEMPLO, usuario: de("ruiz").usuario_id, que: "codigo" }),
+    });
+    exigir(sobreRuiz.status === 403 && (await n.auth.factores(de("ruiz").usuario_id)).length === 1, "recepción no le restablece nada a nadie: 403, y el código de la Dra. Ruiz sigue");
+    await acceso("Recepción Norte (ficticia)").click();
+    await pD.getByRole("button", { name: "Dar de baja" }).click();
+    await pD.getByRole("button", { name: "Sí, dar de baja" }).click();
+    await pD.getByText("Listo: Recepción Norte (ficticia) ya no tiene acceso. Para que vuelva, «Reactivar».").waitFor();
+    const despues = await citasDeNorte();
+    exigir(antes > 0 && despues === 0, `dada de baja con la sesión abierta, al instante ve 0 citas por la API (antes ${antes})`);
+    await pN.reload();
+    await pN.getByText("Ya no tienes acceso a esta clínica.").waitFor();
+    await medidas(pN, "«Ya no tienes acceso», en 1280");
+    await captura(pN, "h1-3-baja.png");
+    bien("y en su pantalla, al volver a abrirla, dice que ya no tiene acceso");
+    await pD.getByRole("button", { name: "Reactivar a Recepción Norte (ficticia)" }).click();
+    await pD.getByText("Listo: Recepción Norte (ficticia) puede entrar otra vez.").waitFor();
+    exigir((await citasDeNorte()) === antes, "la dueña la reactiva y vuelve a ver su agenda");
+    await pD.getByRole("button", { name: "Regresar (Esc)" }).click();
+
+    // d) La bitácora lo dice en palabras, con la dueña
+    await pD.getByRole("button", { name: "Bitácora", exact: true }).click();
+    await pD.getByRole("heading", { name: "Bitácora", level: 1 }).waitFor();
+    await pD.locator(".bit-lista[aria-busy='false']").waitFor();
+    const renglones = await pD.locator(".bit-fila").evaluateAll((els) =>
+      els.map((e) => `${e.querySelector(".bit-que")?.textContent?.trim() ?? ""} · ${e.querySelector(".bit-quien")?.textContent?.trim() ?? ""}`),
+    );
+    for (const que of [
+      "Restableció el código de la app de Recepción Norte (ficticia)",
+      "Le dio una contraseña temporal a Dra. Elena Ruiz (ficticia)",
+      "Dio de baja a Recepción Norte (ficticia)",
+      "Reactivó a Recepción Norte (ficticia)",
+    ]) {
+      exigir(renglones.some((r) => r.startsWith(`${que} · Dueña Ejemplo (ficticia)`)), `la bitácora dice «${que}», con la dueña`);
+    }
+    await captura(pD, "h1-4-bitacora.png");
+
     exigir(erroresDeConsola.length === 0, "sin errores de JavaScript en la página", erroresDeConsola.join(" | "));
   } catch (e) {
     await dejarConstancia();
@@ -253,6 +437,7 @@ async function main() {
       citas: await enSucursales("citas", suyas),
       bitacora: c.puesto === "dueno" ? await total("bitacora") : 0,
       consultas: c.puesto === "dueno" ? await total("consultas") : 0,
+      restablecimientos: c.puesto === "dueno" ? await total("restablecimientos") : 0,
     };
     const distintas = TABLAS.filter((t) => vio[t] !== esperado[t]);
     exigir(

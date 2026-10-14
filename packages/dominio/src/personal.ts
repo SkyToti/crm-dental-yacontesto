@@ -5,7 +5,7 @@
  * reglas de la contraseña son las de accesos.ts (problemaDeContrasena): la pantalla de entrar las usa sin Zod.
  */
 import { z } from "zod";
-import { PUESTOS_DE_ALTA, problemaDeContrasena } from "./accesos";
+import { PUESTOS_DE_ALTA, problemaDeContrasena, QUE_SE_RESTABLECE } from "./accesos";
 
 // z.guid y no z.uuid: el formato basta, y el tipo uuid de la base valida lo demás
 const id = (mensaje: string) => z.guid({ error: mensaje });
@@ -43,3 +43,11 @@ export const esquemaContrasena = z.object({
     if (problema) ctx.addIssue({ code: "custom", message: problema });
   }),
 });
+
+/** Lo que recibe POST /api/acceso (la holgura, CRM-H1): a quién de qué empresa y qué se le restablece */
+export const esquemaRestablecer = z.object({
+  empresa: id("Falta la empresa."),
+  usuario: id("Esa persona no es válida."),
+  que: z.enum(QUE_SE_RESTABLECE, { error: "Se restablece la contraseña o el código de la app." }),
+});
+export type Restablecer = z.output<typeof esquemaRestablecer>;

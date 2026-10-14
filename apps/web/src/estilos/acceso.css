@@ -32,6 +32,13 @@
   line-height: 1.45;
   color: var(--tinta-2);
 }
+/* La contraseña olvidada y el celular perdido (la holgura, CRM-H1): quién lo arregla, sin llamar a YaContesto */
+.acceso-ayuda {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--tinta-2);
+}
 /* Sin internet (1.7): como en la agenda, en tinta */
 .acceso-sin-red {
   margin: 0;

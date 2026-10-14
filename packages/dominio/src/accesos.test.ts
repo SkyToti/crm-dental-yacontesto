@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ALFABETO_TEMPORAL, contrasenaTemporal, MINUTOS_SIN_USO, problemaDeContrasena, restanteSinUso } from "./accesos";
-import { esquemaAlta, esquemaContrasena } from "./personal";
+import { accionesSobre, ALFABETO_TEMPORAL, contrasenaTemporal, MINUTOS_SIN_USO, problemaDeContrasena, restanteSinUso } from "./accesos";
+import { esquemaAlta, esquemaContrasena, esquemaRestablecer } from "./personal";
 
 const EMPRESA = "e1e00000-0000-4000-8000-000000000001";
 const CENTRO = "11111111-1111-4111-8111-111111111111";
@@ -108,5 +108,42 @@ describe("el cierre por falta de uso", () => {
     const t0 = Date.UTC(2026, 9, 7, 18, 0);
     expect(restanteSinUso(t0, t0 - 10 * minuto)).toBe(0);
     expect(restanteSinUso(t0, t0 - 2_000)).toBe(MINUTOS_SIN_USO * minuto);
+  });
+});
+
+// La holgura de la fase 1 (CRM-H1; docs/decisiones/0012): recuperar el acceso sin llamar a YaContesto. Decide la base
+// (018_accesos_del_dueno); esto es lo que la pantalla ofrece y lo que la función de Vercel acepta
+describe("restablecer el acceso y dar de baja", () => {
+  const YO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const OTRO = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const restablecer = (cambios: Record<string, unknown> = {}) =>
+    esquemaRestablecer.safeParse({ empresa: EMPRESA, usuario: OTRO, que: "codigo", ...cambios });
+  type Puesto = "dueno" | "doctor" | "recepcion" | "asistente";
+  const sobre = (puesto: Puesto, activo = true, usuario = OTRO) => accionesSobre({ usuario_id: usuario, puesto, activo }, YO);
+
+  it("la función recibe la empresa, la persona y qué: la contraseña o el código de la app", () => {
+    expect(restablecer().success).toBe(true);
+    expect(restablecer({ que: "contrasena" }).success).toBe(true);
+    expect(restablecer({ que: "todo" }).error?.issues[0]?.path).toEqual(["que"]);
+    expect(restablecer({ usuario: "Luis" }).error?.issues[0]?.path).toEqual(["usuario"]);
+    expect(restablecer({ empresa: undefined }).success).toBe(false);
+  });
+
+  it("el dueño restablece a doctores, recepción y otros dueños activos; nunca a sí mismo ni al asistente", () => {
+    expect(sobre("doctor").restablecer).toBe(true);
+    expect(sobre("recepcion").restablecer).toBe(true);
+    expect(sobre("dueno").restablecer).toBe(true);
+    expect(sobre("asistente").restablecer).toBe(false);
+    expect(sobre("doctor", false).restablecer).toBe(false);
+    expect(sobre("dueno", true, YO).restablecer).toBe(false);
+  });
+
+  it("da de baja a doctores y recepción activos, y reactiva a los que están de baja", () => {
+    expect(sobre("doctor")).toMatchObject({ baja: true, reactivar: false });
+    expect(sobre("recepcion", false)).toMatchObject({ baja: false, reactivar: true });
+    expect(sobre("dueno")).toMatchObject({ baja: false, reactivar: false });
+    expect(sobre("dueno", false)).toMatchObject({ baja: false, reactivar: false });
+    expect(sobre("asistente")).toMatchObject({ baja: false, reactivar: false });
+    expect(sobre("recepcion", true, YO)).toMatchObject({ baja: false });
   });
 });

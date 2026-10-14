@@ -51,6 +51,8 @@ export default function Clinica({
 }) {
   const usuario = sesion.user.id;
   const [opciones, setOpciones] = useState<Opcion[] | null>(null);
+  // sin opciones: si el dueño lo dio de baja (CRM-H1) o si todavía no tiene sucursal
+  const [sinDonde, setSinDonde] = useState<"baja" | "sin_sucursal">("sin_sucursal");
   const [error, setError] = useState<string | null>(null);
   const [donde, setDonde] = useState<Donde | null>(null);
   const [eligiendo, setEligiendo] = useState(false);
@@ -72,8 +74,9 @@ export default function Clinica({
       return;
     }
     dondeTrabajo(supabase, usuario)
-      .then(({ membresias, sucursales, misSucursales }) => {
+      .then(({ membresias, sucursales, misSucursales, sinDonde: motivo }) => {
         const o = opcionesDe(membresias, sucursales, misSucursales);
+        setSinDonde(motivo);
         setOpciones(o);
         setDonde(elegirDonde(o, leerDonde(usuario)));
         // Para «cambiar de usuario» la próxima vez: su nombre y su correo, nada más
@@ -126,10 +129,17 @@ export default function Clinica({
     return (
       <main className="inicio">
         <Barra alCambiarUsuario={alCambiarUsuario} />
-        <div className="inicio-vacio">
-          <p className="inicio-vacio-titulo">Todavía no tienes sucursal asignada.</p>
-          <p className="inicio-vacio-texto">Pídele al dueño de la clínica que te asigne una en «Personal».</p>
-        </div>
+        {sinDonde === "baja" ? (
+          <div className="inicio-vacio">
+            <p className="inicio-vacio-titulo">Ya no tienes acceso a esta clínica.</p>
+            <p className="inicio-vacio-texto">El dueño te dio de baja. Si es un error, pídele que te reactive en «Personal».</p>
+          </div>
+        ) : (
+          <div className="inicio-vacio">
+            <p className="inicio-vacio-titulo">Todavía no tienes sucursal asignada.</p>
+            <p className="inicio-vacio-texto">Pídele al dueño de la clínica que te asigne una en «Personal».</p>
+          </div>
+        )}
       </main>
     );
   }
@@ -208,7 +218,7 @@ export default function Clinica({
             <ElegirDonde opciones={opciones} alElegir={elegir} actual={donde} />
           </Pantalla>
         )}
-        {personal && yo && <Personal supabase={supabase} opcion={yo} alCerrar={() => setPersonal(false)} />}
+        {personal && yo && <Personal supabase={supabase} opcion={yo} usuario={usuario} alCerrar={() => setPersonal(false)} />}
         {bitacora && yo && <Bitacora supabase={supabase} opcion={yo} alCerrar={() => setBitacora(false)} />}
         {pacientes && yo && (
           <Pacientes

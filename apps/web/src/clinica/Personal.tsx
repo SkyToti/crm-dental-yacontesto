@@ -3,24 +3,38 @@
  * hace la función de Vercel (/api/personal), el único lugar con la llave secreta; la pantalla solo junta los
  * datos, los valida con las mismas reglas (@crm/dominio/accesos) y muestra UNA vez la contraseña temporal.
  * Desde 1.5, también las llaves de la recepcionista de WhatsApp: el dueño las ve y las revoca (docs/decisiones/0009).
+ * Desde la holgura (CRM-H1; docs/decisiones/0012), el acceso de cada quien sin llamar a YaContesto: una contraseña temporal
+ * si olvidó la suya, un código nuevo si perdió su celular, y dar de baja o reactivar.
  */
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { camposDe, type AltaHecha, type PuestoDeAlta } from "@crm/dominio/accesos";
+import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { accionesSobre, camposDe, type AltaHecha, type PuestoDeAlta, type QueSeRestablece } from "@crm/dominio/accesos";
 import { esquemaAlta } from "@crm/dominio/personal";
 import type { Cliente } from "../supabase";
 import type { Opcion } from "../sesion/donde";
 import { marcarUso } from "../sesion/uso";
 import Pantalla from "../ui/PantallaCompleta";
 import { Campo } from "../sesion/Acceso";
-import { equipo, llavesDelAsistente, NOMBRE_DEL_PUESTO, revocarLlave, type Ficha, type LlaveDelAsistente, type Persona } from "./datos";
+import {
+  cambiarActivo,
+  equipo,
+  llavesDelAsistente,
+  NOMBRE_DEL_PUESTO,
+  restablecerAcceso,
+  revocarLlave,
+  type Ficha,
+  type LlaveDelAsistente,
+  type Persona,
+} from "./datos";
 
 interface Props {
   supabase: Cliente;
   opcion: Opcion;
+  /** quien entró: a sí mismo no se restablece ni se da de baja */
+  usuario: string;
   alCerrar: () => void;
 }
 
-export default function Personal({ supabase, opcion, alCerrar }: Props) {
+export default function Personal({ supabase, opcion, usuario, alCerrar }: Props) {
   const [datos, setDatos] = useState<{ personas: Persona[]; fichasLibres: Ficha[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hecha, setHecha] = useState<(AltaHecha & { nombre: string }) | null>(null);
@@ -45,17 +59,7 @@ export default function Personal({ supabase, opcion, alCerrar }: Props) {
           )}
           <ul className="equipo" aria-busy={!datos && !error}>
             {datos?.personas.map((p) => (
-              <li key={p.usuario_id} className="persona" data-baja={!p.activo || undefined}>
-                <span className="persona-nombre">{p.nombre ?? "Sin nombre"}</span>
-                <span className="persona-puesto">
-                  {NOMBRE_DEL_PUESTO[p.puesto]}
-                  {!p.activo && " · dado de baja"}
-                </span>
-                <span className="persona-detalle">
-                  {p.puesto === "dueno" ? "Todas las sucursales" : p.sucursales.map(nombreDe).join(", ") || "Sin sucursal"}
-                  {p.ficha && ` · ficha: ${p.ficha}`}
-                </span>
-              </li>
+              <DelEquipo key={p.usuario_id} supabase={supabase} empresa={opcion.empresa_id} p={p} yo={usuario} nombreDe={nombreDe} alCambiar={cargar} />
             ))}
           </ul>
           <LlavesDeWhatsapp supabase={supabase} opcion={opcion} personas={datos?.personas ?? []} nombreDe={nombreDe} alRevocar={cargar} />
@@ -75,9 +79,179 @@ export default function Personal({ supabase, opcion, alCerrar }: Props) {
         )}
       </div>
       <p className="agenda-nota">
-        Cada alta queda en la bitácora con tu nombre. Nadie recibe correos: la contraseña temporal se entrega en persona.
+        Cada alta, baja y contraseña o código que restableces queda en la bitácora con tu nombre. Nadie recibe correos: la
+        contraseña temporal se entrega en persona.
       </p>
     </Pantalla>
+  );
+}
+
+type Pedido = QueSeRestablece | "baja";
+
+/** Lo que se le dice al dueño antes de hacerlo: qué pasa y qué hará la persona después */
+const CONFIRMAR: Record<Pedido, { texto: string; si: string }> = {
+  contrasena: {
+    texto: "Le doy una contraseña temporal: la suya deja de servir y se cierran sus sesiones. Entra con la temporal y su código de siempre, y elige una nueva.",
+    si: "Sí, darle una temporal",
+  },
+  codigo: {
+    texto: "Restablezco su código: el de su celular deja de servir y se cierran sus sesiones. Al entrar con su contraseña, escanea uno nuevo.",
+    si: "Sí, restablecerlo",
+  },
+  baja: {
+    texto: "Desde este instante no ve ni hace nada, aunque tenga la sesión abierta. Se puede reactivar después.",
+    si: "Sí, dar de baja",
+  },
+};
+
+/**
+ * Una persona del equipo y, para el dueño, su acceso (la holgura, CRM-H1): «Acceso» despliega lo que se puede hacer con
+ * ella (accionesSobre, la misma regla que la base) y cada cosa pide confirmarla. La contraseña temporal sale aquí mismo,
+ * una sola vez; lo demás deja un aviso en su renglón. Quien está de baja solo tiene «Reactivar».
+ */
+function DelEquipo({ supabase, empresa, p, yo, nombreDe, alCambiar }: {
+  supabase: Cliente;
+  empresa: string;
+  p: Persona;
+  yo: string;
+  nombreDe: (sucursal: string) => string;
+  alCambiar: () => void;
+}) {
+  const nombre = p.nombre ?? "Sin nombre";
+  const acciones = accionesSobre(p, yo);
+  const [abierto, setAbierto] = useState(false);
+  const [pedido, setPedido] = useState<Pedido | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [temporal, setTemporal] = useState<string | null>(null);
+  const [copiada, setCopiada] = useState(false);
+  const [hecho, setHecho] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const idPanel = useId();
+
+  async function hacer(que: Pedido | "reactivar") {
+    marcarUso();
+    setEnviando(true);
+    setError(null);
+    setHecho(null);
+    if (que === "baja" || que === "reactivar") {
+      const problema = await cambiarActivo(supabase, empresa, p.usuario_id, que === "reactivar");
+      setEnviando(false);
+      setPedido(null);
+      if (problema) return setError(problema);
+      setAbierto(false);
+      setHecho(que === "baja" ? `Listo: ${nombre} ya no tiene acceso. Para que vuelva, «Reactivar».` : `Listo: ${nombre} puede entrar otra vez.`);
+      return alCambiar();
+    }
+    const r = await restablecerAcceso(supabase, { empresa, usuario: p.usuario_id, que });
+    setEnviando(false);
+    setPedido(null);
+    if ("error" in r) return setError(r.error);
+    setAbierto(false);
+    if (r.contrasena_temporal) {
+      setCopiada(false);
+      return setTemporal(r.contrasena_temporal);
+    }
+    setHecho(`Listo: la próxima vez que ${nombre} entre, escaneará un código nuevo con su celular.`);
+  }
+
+  const hayAcciones = acciones.restablecer || acciones.baja;
+  return (
+    <li className="persona" data-baja={!p.activo || undefined}>
+      <span className="persona-nombre">{nombre}</span>
+      <span className="persona-puesto">
+        {NOMBRE_DEL_PUESTO[p.puesto]}
+        {!p.activo && " · dado de baja"}
+      </span>
+      <span className="persona-detalle">
+        {p.puesto === "dueno" ? "Todas las sucursales" : p.sucursales.map(nombreDe).join(", ") || "Sin sucursal"}
+        {p.ficha && ` · ficha: ${p.ficha}`}
+      </span>
+      {(hayAcciones || acciones.reactivar) && (
+        <div className="persona-botones">
+          {acciones.reactivar && (
+            <button type="button" className="boton persona-boton" onClick={() => void hacer("reactivar")} disabled={enviando} aria-label={`Reactivar a ${nombre}`}>
+              {enviando ? "Reactivando…" : "Reactivar"}
+            </button>
+          )}
+          {hayAcciones && (
+            <button
+              type="button"
+              className="boton persona-boton"
+              aria-expanded={abierto}
+              aria-controls={idPanel}
+              aria-label={`Acceso de ${nombre}`}
+              onClick={() => {
+                setAbierto((a) => !a);
+                setPedido(null);
+              }}
+            >
+              Acceso
+            </button>
+          )}
+        </div>
+      )}
+      {abierto && (
+        <div className="persona-acceso" id={idPanel} role="group" aria-label={`Acceso de ${nombre}`}>
+          {pedido ? (
+            <>
+              <span className="persona-confirmar">{CONFIRMAR[pedido].texto}</span>
+              <button type="button" className="boton" onClick={() => setPedido(null)} disabled={enviando}>
+                No
+              </button>
+              <button type="button" className="boton boton-principal" onClick={() => void hacer(pedido)} disabled={enviando}>
+                {enviando ? "Un momento…" : CONFIRMAR[pedido].si}
+              </button>
+            </>
+          ) : (
+            <>
+              {acciones.restablecer && (
+                <button type="button" className="boton" onClick={() => setPedido("contrasena")}>
+                  Olvidó su contraseña
+                </button>
+              )}
+              {acciones.restablecer && (
+                <button type="button" className="boton" onClick={() => setPedido("codigo")}>
+                  Perdió su celular
+                </button>
+              )}
+              {acciones.baja && (
+                <button type="button" className="boton" onClick={() => setPedido("baja")}>
+                  Dar de baja
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {temporal && (
+        <div className="persona-temporal" role="status">
+          <p className="persona-aviso">
+            Dale en persona a {nombre} esta contraseña temporal. <strong>No se vuelve a mostrar.</strong>
+          </p>
+          <span className="entregar-temporal" data-temporal={temporal}>
+            {temporal}
+          </span>
+          <div className="persona-botones">
+            <button type="button" className="boton" onClick={() => void navigator.clipboard?.writeText(temporal).then(() => setCopiada(true))}>
+              {copiada ? "Copiada" : "Copiar la contraseña"}
+            </button>
+            <button type="button" className="boton boton-principal" onClick={() => setTemporal(null)}>
+              Ya se la di
+            </button>
+          </div>
+        </div>
+      )}
+      {hecho && (
+        <p className="persona-aviso" role="status">
+          {hecho}
+        </p>
+      )}
+      {error && (
+        <p className="campo-error persona-aviso" role="alert">
+          {error}
+        </p>
+      )}
+    </li>
   );
 }
 

@@ -32,6 +32,29 @@ export interface AltaHecha {
   contrasena_temporal: string;
 }
 
+/**
+ * Recuperar el acceso sin llamar a YaContesto (la holgura, CRM-H1; docs/decisiones/0012): lo que el dueño puede hacer
+ * con cada persona de su equipo en «Personal». Es la misma regla que la base (018_accesos_del_dueno), que es la que
+ * decide: restablece la contraseña o el código a doctores, recepción y otros dueños activos, nunca a sí mismo ni al
+ * asistente (su contraseña y su código viajan en su llave), y da de baja y reactiva solo a doctores y recepción, como el
+ * alta. Que la persona no trabaje en otra clínica solo lo sabe la base: si es así, la función contesta que no.
+ */
+export const QUE_SE_RESTABLECE = ["contrasena", "codigo"] as const;
+export type QueSeRestablece = (typeof QUE_SE_RESTABLECE)[number];
+
+export function accionesSobre(
+  persona: { usuario_id: string; puesto: "dueno" | "doctor" | "recepcion" | "asistente"; activo: boolean },
+  yo: string,
+): { restablecer: boolean; baja: boolean; reactivar: boolean } {
+  const otro = persona.usuario_id !== yo;
+  const deAlta = (PUESTOS_DE_ALTA as readonly string[]).includes(persona.puesto);
+  return {
+    restablecer: otro && persona.activo && persona.puesto !== "asistente",
+    baja: otro && persona.activo && deAlta,
+    reactivar: otro && !persona.activo && deAlta,
+  };
+}
+
 export const LARGO_MINIMO_CONTRASENA = 10;
 
 /**

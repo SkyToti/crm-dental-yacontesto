@@ -3,9 +3,10 @@
  * que la base no le deja ver simplemente no llega (las reglas por fila; docs/decisiones/0005). Aquí no se
  * decide ningún permiso.
  */
+import type { QueSeRestablece } from "@crm/dominio/accesos";
 import type { Database } from "@crm/db/tipos";
 import type { Cliente } from "../supabase";
-import type { Membresia, Sucursal } from "../sesion/donde";
+import { sinDondeTrabajar, type Membresia, type Sucursal } from "../sesion/donde";
 
 export type Puesto = Database["public"]["Enums"]["puesto"];
 export type EstadoCita = Database["public"]["Enums"]["estado_cita"];
@@ -19,21 +20,31 @@ export const NOMBRE_DEL_PUESTO: Record<Puesto, string> = {
 
 const falla = (que: string) => new Error(`No pude leer ${que}. Revisa tu conexión e intenta de nuevo.`);
 
-/** Las empresas donde trabaja quien entró (su renglón), las sucursales que ve y las suyas */
+/**
+ * Las empresas donde trabaja quien entró (su renglón), las sucursales que ve y las suyas. Sus renglones inactivos también
+ * llegan (la base le deja ver el suyo): si todos lo están, el dueño lo dio de baja y la pantalla se lo dice (CRM-H1).
+ */
 export async function dondeTrabajo(supabase: Cliente, usuario: string) {
   const [miembros, sucursales, mias] = await Promise.all([
-    supabase.from("miembros").select("empresa_id, puesto, nombre, empresas(nombre)").eq("usuario_id", usuario).eq("activo", true),
+    supabase.from("miembros").select("empresa_id, puesto, nombre, activo, empresas(nombre)").eq("usuario_id", usuario),
     supabase.from("sucursales").select("id, empresa_id, nombre, zona_horaria"),
     supabase.from("miembro_sucursales").select("sucursal_id").eq("usuario_id", usuario),
   ]);
   if (miembros.error || sucursales.error || mias.error) throw falla("dónde trabajas");
-  const membresias: Membresia[] = miembros.data.map((m) => ({
-    empresa_id: m.empresa_id,
-    empresa: m.empresas?.nombre ?? "Empresa",
-    puesto: m.puesto,
-    nombre: m.nombre,
-  }));
-  return { membresias, sucursales: sucursales.data as Sucursal[], misSucursales: mias.data.map((s) => s.sucursal_id) };
+  const membresias: Membresia[] = miembros.data
+    .filter((m) => m.activo)
+    .map((m) => ({
+      empresa_id: m.empresa_id,
+      empresa: m.empresas?.nombre ?? "Empresa",
+      puesto: m.puesto,
+      nombre: m.nombre,
+    }));
+  return {
+    membresias,
+    sucursales: sucursales.data as Sucursal[],
+    misSucursales: mias.data.map((s) => s.sucursal_id),
+    sinDonde: sinDondeTrabajar(miembros.data),
+  };
 }
 
 export interface Persona {
@@ -98,4 +109,35 @@ export async function revocarLlave(supabase: Cliente, id: string): Promise<strin
   const { data, error } = await supabase.from("llaves_asistente").update({ revocada_en: new Date().toISOString() }).eq("id", id).select("id");
   if (error) return error.code === "42501" ? "Esa llave ya estaba revocada." : "No se pudo revocar. Revisa tu conexión e intenta de nuevo.";
   return data.length ? null : "Esa llave no es de tu clínica.";
+}
+
+/**
+ * Da de baja o reactiva a alguien del equipo (la holgura, CRM-H1): miembros.activo, con el token del dueño. La base decide
+ * (solo doctores y recepción, solo de su empresa) y la bitácora lo anota. null si quedó; si no, por qué.
+ */
+export async function cambiarActivo(supabase: Cliente, empresa: string, usuario: string, activo: boolean): Promise<string | null> {
+  const { data, error } = await supabase.from("miembros").update({ activo }).eq("empresa_id", empresa).eq("usuario_id", usuario).select("usuario_id");
+  if (error) return "No se pudo. Revisa tu conexión e intenta de nuevo.";
+  return data.length ? null : "La base no te deja hacerlo con esa persona.";
+}
+
+/**
+ * Le restablece a alguien del equipo la contraseña olvidada o el código de la app perdido (la holgura, CRM-H1), por la
+ * función de Vercel /api/acceso: primero su renglón con tu token (la base decide y lo anota) y luego Auth. Con la
+ * contraseña vuelve la temporal, una sola vez.
+ */
+export async function restablecerAcceso(
+  supabase: Cliente,
+  cuerpo: { empresa: string; usuario: string; que: QueSeRestablece },
+): Promise<{ contrasena_temporal: string | null } | { error: string }> {
+  const { data } = await supabase.auth.getSession();
+  const r = await fetch("/api/acceso", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${data.session?.access_token ?? ""}` },
+    body: JSON.stringify(cuerpo),
+  }).catch(() => null);
+  if (!r) return { error: "No se pudo. Revisa tu conexión e intenta de nuevo." };
+  const respuesta = (await r.json().catch(() => null)) as { contrasena_temporal?: string; error?: string } | null;
+  if (!r.ok) return { error: respuesta?.error ?? "No se pudo. Intenta de nuevo." };
+  return { contrasena_temporal: respuesta?.contrasena_temporal ?? null };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agrupar, cambiosDe, frase, quienEs, rangoDelDia, type FilaBitacora, type Nombres } from "./logica";
+import { agrupar, cambiosDe, frase, quienEs, rangoDelDia, TEMAS, type FilaBitacora, type Nombres } from "./logica";
 
 const ZONA = "America/Mexico_City";
 const RECEPCION = "u-recepcion";
@@ -107,6 +107,20 @@ describe("la bitácora, en frases", () => {
     expect(frase(fila("public.llaves_asistente", "cambio", { antes: { prefijo: "crm1.ab12" }, despues: { prefijo: "crm1.ab12", revocada_en: "x" }, campos: ["revocada_en", "revocada_por"] }), nombres)).toBe(
       "Revocó la llave crm1.ab12… de la recepcionista de WhatsApp",
     );
+  });
+
+  it("recuperar el acceso (la holgura): la baja, la reactivación y lo que restableció el dueño, a quién", () => {
+    const miembro = { usuario_id: RECEPCION, nombre: "Recepción Norte (ficticia)", puesto: "recepcion", activo: false };
+    expect(frase(fila("public.miembros", "cambio", { antes: miembro, despues: { ...miembro, activo: true }, campos: ["activo"] }), nombres)).toBe(
+      "Reactivó a Recepción Norte (ficticia)",
+    );
+    const restablecio = (que: string, usuario = RECEPCION) =>
+      frase(fila("public.restablecimientos", "alta", { despues: { usuario_id: usuario, que, hecho_por: DOCTORA } }), nombres);
+    expect(restablecio("contrasena")).toBe("Le dio una contraseña temporal a Recepción Norte (ficticia)");
+    expect(restablecio("codigo")).toBe("Restableció el código de la app de Recepción Norte (ficticia)");
+    expect(restablecio("codigo", "u-otra")).toBe("Restableció el código de la app de alguien que ya no está en el equipo");
+    // y el filtro «Equipo y clínica» los trae
+    expect(TEMAS.find((t) => t.tema === "equipo")?.tablas).toContain("public.restablecimientos");
   });
 
   it("qué cambió, con nombres y horas en vez de ids, y sin los campos que pone la base", () => {

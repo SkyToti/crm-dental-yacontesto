@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elegirDonde, opcionesDe } from "./donde";
+import { elegirDonde, opcionesDe, sinDondeTrabajar } from "./donde";
 import { etapaDe } from "./etapa";
 import { guardarRecientes, leerRecientes, olvidar, recordar } from "./recientes";
 import { diaDeHoy, rangoDe } from "../datos/rango";
@@ -92,6 +92,15 @@ describe("dónde trabaja hoy: empresa y sucursal", () => {
     expect(elegirDonde(varias, null)).toBeNull();
     expect(elegirDonde(varias, { empresa: A, sucursal: "norte" })?.sucursal.nombre).toBe("Norte");
     expect(elegirDonde(varias, { empresa: A, sucursal: "sur" })).toBeNull(); // ya no es de las suyas
+  });
+
+  // La holgura (CRM-H1): a quien el dueño dio de baja, la base le deja ver solo su propio renglón, inactivo
+  it("sin dónde trabajar: si lo dieron de baja, lo dice; si no, que le pida su sucursal al dueño", () => {
+    expect(sinDondeTrabajar([{ activo: false }])).toBe("baja");
+    expect(sinDondeTrabajar([{ activo: false }, { activo: false }])).toBe("baja");
+    expect(sinDondeTrabajar([{ activo: true }])).toBe("sin_sucursal");
+    expect(sinDondeTrabajar([{ activo: false }, { activo: true }])).toBe("sin_sucursal");
+    expect(sinDondeTrabajar([])).toBe("sin_sucursal");
   });
 });
 

@@ -119,6 +119,56 @@ button.inicio-clinica[aria-disabled] {
   color: var(--tinta-2);
 }
 
+/* El acceso de cada quien (la holgura, CRM-H1): «Acceso» o «Reactivar» a la derecha de su detalle, como «Revocar» en
+   las llaves; lo que despliega, la contraseña temporal y los avisos, a todo lo ancho debajo */
+.persona:has(.persona-botones) .persona-detalle {
+  grid-column: 1;
+}
+.persona > .persona-botones {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+}
+.persona-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2);
+}
+.persona-boton {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.persona-acceso {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e3);
+  margin-top: 8px;
+  padding: var(--e3);
+  border-radius: var(--r-control);
+  background: var(--papel-tarjeta);
+  box-shadow: 0 0 0 var(--trazo) var(--linea);
+}
+.persona-confirmar {
+  flex-basis: 100%;
+  font-size: 14px;
+}
+.persona-temporal {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--e2);
+  margin-top: 8px;
+  color: var(--tinta);
+}
+.persona-aviso {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--tinta);
+}
+
 /* Las llaves de la recepcionista de WhatsApp (1.5): debajo del equipo, cada una con su «Revocar» */
 .llaves {
   display: grid;

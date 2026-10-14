@@ -44,6 +44,7 @@ export const TEMAS: { tema: Tema; nombre: string; tablas: string[] }[] = [
       "public.sillones",
       "public.horarios_doctor",
       "public.llaves_asistente",
+      "public.restablecimientos",
     ],
   },
 ];
@@ -221,6 +222,11 @@ export function frase(f: FilaBitacora, n: Nombres): string {
       const persona = n.personas.get(texto(ahora.usuario_id) ?? "")?.nombre ?? "alguien";
       const sucursal = n.sucursales.get(texto(ahora.sucursal_id) ?? "") ?? "una sucursal";
       return f.operacion === "baja" ? `Quitó a ${persona} de ${sucursal}` : `Asignó a ${persona} a ${sucursal}`;
+    }
+    case "public.restablecimientos": {
+      // la holgura (CRM-H1): lo que el dueño le restableció a alguien de su equipo; quién lo hizo va aparte
+      const persona = n.personas.get(texto(ahora.usuario_id) ?? "")?.nombre ?? "alguien que ya no está en el equipo";
+      return texto(ahora.que) === "contrasena" ? `Le dio una contraseña temporal a ${persona}` : `Restableció el código de la app de ${persona}`;
     }
     case "public.llaves_asistente": {
       const llave = `${texto(ahora.prefijo) ?? "una"}…`;

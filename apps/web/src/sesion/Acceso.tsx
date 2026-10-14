@@ -210,6 +210,10 @@ function Quien({ supabase, motivo }: { supabase: Cliente; motivo: string | null 
           )}
         </div>
       </form>
+      <p className="acceso-ayuda">
+        ¿Olvidaste tu contraseña? El dueño de la clínica te da una temporal en «Personal». Si eres dueño, pídesela a otro dueño de tu
+        clínica.
+      </p>
     </Columna>
   );
 }
@@ -333,6 +337,10 @@ function Codigo({ supabase, factor, motivo, alSalir }: { supabase: Cliente; fact
   return (
     <Columna titulo="Tu código" que={motivo ?? "Abre la app de códigos de tu celular y escribe el número de CRM YaContesto."}>
       <Verificar supabase={supabase} factor={factor} boton="Entrar" />
+      <p className="acceso-ayuda">
+        ¿Perdiste tu celular o borraste la app? El dueño de la clínica restablece tu código en «Personal». Si eres dueño, pídeselo a
+        otro dueño de tu clínica.
+      </p>
       <button type="button" className="boton boton-texto" onClick={alSalir}>
         No soy yo: salir
       </button>
