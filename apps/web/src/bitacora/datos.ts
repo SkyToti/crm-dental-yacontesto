@@ -26,7 +26,15 @@ export async function leerBitacora(
   filtro: Filtro,
   antesDe?: number,
 ): Promise<{ filas: FilaBitacora[]; hayMas: boolean }> {
-  let q = supabase.from("bitacora").select("*").eq("empresa_id", empresa).gte("en", dia.desde.toISOString()).lt("en", dia.hasta.toISOString());
+  // El renglón de cambios_de_sucursal (la holgura, CRM-H1) solo existe para que la pantalla de la sucursal de antes se
+  // entere: lo que pasó ya lo dice el cambio de la cita («Pasó la cita de … a Centro»), con quién y cuándo
+  let q = supabase
+    .from("bitacora")
+    .select("*")
+    .eq("empresa_id", empresa)
+    .neq("tabla", "public.cambios_de_sucursal")
+    .gte("en", dia.desde.toISOString())
+    .lt("en", dia.hasta.toISOString());
   if (filtro.tema) q = q.in("tabla", TEMAS.find((t) => t.tema === filtro.tema)!.tablas);
   if (filtro.persona === "sistema") q = q.is("usuario_id", null);
   else if (filtro.persona) q = q.eq("usuario_id", filtro.persona);

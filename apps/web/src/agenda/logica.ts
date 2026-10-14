@@ -3,7 +3,20 @@
  * los carriles del día, de minutos a píxeles y de vuelta, dónde cae una cita arrastrada, los textos de un choque y las
  * fechas que se ven. Las reglas del negocio (choques, horarios) son de @crm/dominio/agenda; esto es lo de la pantalla.
  */
-import { diaIsoDe, diasEntre, enLaSucursal, esViva, lunesDe, masDias, type CitaParaReglas, type EstadoCita, type Lado } from "@crm/dominio/agenda";
+import {
+  abiertosEn,
+  bloquesDelDia,
+  diaIsoDe,
+  diasEntre,
+  enLaSucursal,
+  esViva,
+  lunesDe,
+  masDias,
+  type CitaParaReglas,
+  type EstadoCita,
+  type Horario,
+  type Lado,
+} from "@crm/dominio/agenda";
 import { rangoDe } from "../datos/rango";
 
 export type Vista = "dia" | "semana" | "mes";
@@ -79,6 +92,16 @@ export function aplicar(citas: readonly Cita[], cita: Cita, seVe: (c: Cita) => b
 }
 
 export const quitar = (citas: readonly Cita[], id: string) => citas.filter((c) => c.id !== id);
+
+/**
+ * Una cita que salió de una sucursal (la holgura, CRM-H1; llega por cambios_de_sucursal, porque Realtime no le avisa a la
+ * sucursal de antes el cambio de una cita que ya no ve): se quita, si aquí sigue diciendo esa sucursal. En la Semana,
+ * que junta sucursales, el cambio de la cita pudo llegar antes y ya estar en la nueva: entonces se queda.
+ */
+export function quitarSiSigueEn(citas: readonly Cita[], id: string, sucursal: string): Cita[] {
+  const aqui = citas.find((c) => c.id === id);
+  return aqui && aqui.sucursal === sucursal ? quitar(citas, id) : (citas as Cita[]);
+}
 
 export const porInicio = (a: Cita, b: Cita) => a.inicio.getTime() - b.inicio.getTime() || (a.id < b.id ? -1 : 1);
 
@@ -393,4 +416,24 @@ export function diasDeLaVista(vista: Vista, ymd: string): { desde: string; dias:
   if (vista === "semana") return { desde: lunesDe(ymd), dias: 7 };
   const celdas = diasDelMes(ymd);
   return { desde: celdas[0]!.fecha, dias: celdas.length };
+}
+
+// ── Cambiar el lugar de una cita (la holgura, CRM-H1) ───────────────────────────────────────────────
+
+/**
+ * A dónde se puede cambiar una cita desde su ficha: los doctores que atienden en esa sucursal todo el tramo de la cita
+ * ese día (fuera de horario, todos los activos) y los sillones activos de esa sucursal. `nadie`: a esa hora no atiende
+ * nadie ahí. Decide la base (mover_cita); esto es lo que se ofrece.
+ */
+export function opcionesDelLugar<D extends { id: string; activo: boolean }, S extends { sucursal_id: string; activo: boolean }>(
+  catalogo: { doctores: readonly D[]; sillones: readonly S[]; horarios: readonly Horario[] },
+  l: { sucursal: string; fecha: string; desde: number; dura: number; fuera: boolean },
+): { doctores: D[]; sillones: S[]; nadie: boolean } {
+  const abiertos = abiertosEn(bloquesDelDia(catalogo.horarios, l.sucursal, diaIsoDe(l.fecha)), l.desde, l.desde + l.dura);
+  const activos = catalogo.doctores.filter((d) => d.activo);
+  return {
+    doctores: l.fuera ? activos : activos.filter((d) => abiertos.includes(d.id)),
+    sillones: catalogo.sillones.filter((s) => s.sucursal_id === l.sucursal && s.activo),
+    nadie: abiertos.length === 0,
+  };
 }

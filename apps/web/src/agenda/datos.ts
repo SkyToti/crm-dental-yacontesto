@@ -156,9 +156,10 @@ export async function agendar(supabase: Cliente, c: CitaNueva): Promise<Respuest
   );
 }
 
+/** Mueve una cita: la hora, el doctor, el sillón y, si se pasa, la sucursal (la holgura, CRM-H1; sin ella, se queda) */
 export async function mover(
   supabase: Cliente,
-  c: { id: string; version: number; doctor: string; sillon: string | null; inicio: Date; fin: Date; fueraDeHorario: boolean },
+  c: { id: string; version: number; doctor: string; sillon: string | null; inicio: Date; fin: Date; fueraDeHorario: boolean; sucursal?: string },
 ): Promise<Respuesta> {
   return respuesta(
     await supabase.rpc("mover_cita", {
@@ -169,6 +170,7 @@ export async function mover(
       p_inicio: c.inicio.toISOString(),
       p_fin: c.fin.toISOString(),
       p_fuera_de_horario: c.fueraDeHorario,
+      ...(c.sucursal && { p_sucursal: c.sucursal }),
     }),
   );
 }
@@ -179,7 +181,8 @@ export async function cambiarEstado(supabase: Cliente, c: { id: string; version:
 
 // ── En vivo ────────────────────────────────────────────────────────────────────────────────────────
 
-export type Evento = { tipo: "cambio"; cita: Cita } | { tipo: "baja"; id: string };
+/** «salio»: la cita se fue a otra sucursal (la holgura, CRM-H1); llega por cambios_de_sucursal, con la de antes */
+export type Evento = { tipo: "cambio"; cita: Cita } | { tipo: "baja"; id: string } | { tipo: "salio"; id: string; de: string };
 export type EstadoDelCanal = "conectando" | "en_vivo" | "sin_conexion";
 
 /**
@@ -210,6 +213,16 @@ export function escucharCitas(
       const cita = citaDe(p.new);
       if (cita) alEvento({ tipo: "cambio", cita });
     })
+    // De qué sucursal salió una cita (la holgura, CRM-H1): Realtime no le avisa a la sucursal de antes el cambio de una
+    // cita que ya no ve (medido en la nube el 13-oct); este renglón sí lo ve, y con él la pantalla la quita
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "cambios_de_sucursal", filter: filtro.replace("sucursal_id", "de_sucursal") },
+      (p: RealtimePostgresChangesPayload<{ cita_id: string; de_sucursal: string }>) => {
+        const fila = p.new as Partial<{ cita_id: string; de_sucursal: string }>;
+        if (fila.cita_id && fila.de_sucursal) alEvento({ tipo: "salio", id: fila.cita_id, de: fila.de_sucursal });
+      },
+    )
     .on("system", {}, (p: { extension?: string; status?: string }) => {
       if (p.extension !== "postgres_changes") return;
       alEstado(p.status === "ok" ? "en_vivo" : "sin_conexion");

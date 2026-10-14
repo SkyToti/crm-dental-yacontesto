@@ -167,6 +167,12 @@ function fraseDeCita(f: FilaBitacora, n: Nombres): string {
     };
     return `${verbo[texto(despues.estado) ?? ""] ?? `Cambió el estado de la cita de ${paciente}`}${deLas}`;
   }
+  if (campos.includes("sucursal_id")) {
+    // la holgura (CRM-H1): la misma cita, en otra sucursal; con su día, su hora y su doctor de ahora
+    const sucursal = n.sucursales.get(texto(despues.sucursal_id) ?? "") ?? "otra sucursal";
+    const cuando = r ? `, el ${dia(r.inicio, n.zona)} a las ${hora(r.inicio, n.zona)}` : "";
+    return `Pasó la cita de ${paciente} a ${sucursal}${cuando}${conDoctor(n.doctores.get(texto(despues.doctor_id) ?? ""))}`;
+  }
   if (campos.includes("rango")) {
     const a = rangoDe(antes.rango);
     if (a && r) {

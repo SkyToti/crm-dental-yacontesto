@@ -7,13 +7,14 @@
  * (decisión de Diego, 8-oct-2026); el asistente de WhatsApp, nunca (su regla por fila). Antes de guardar, la pantalla
  * avisa si chocaría; decide la base (public.agendar_cita), y si alguien ganó el hueco en ese instante, lo dice.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { m as motion } from "motion/react";
 import { abiertosEn, conQueChoca, enHorario, minutoLocal, type Bloque } from "@crm/dominio/agenda";
 import { instanteLocal } from "@crm/dominio/tiempo";
 import type { Cliente } from "../supabase";
 import { buscar, type Paciente } from "../pacientes/datos";
 import FormularioPaciente from "../pacientes/FormularioPaciente";
+import { Elegir } from "../ui/Elegir";
 import { consultaUtil } from "../pacientes/logica";
 import { agendar, citaPorId, type Catalogo } from "./datos";
 import { doctorCorto, duracion, hh, paraReglas, textoDelChoque, type Cita } from "./logica";
@@ -271,19 +272,6 @@ export default function FichaNueva(p: Props) {
         )}
       </motion.div>
     </>
-  );
-}
-
-/** Un campo de elegir con su etiqueta afuera (htmlFor): dentro de la etiqueta, la opción elegida se mete en su nombre */
-function Elegir({ etiqueta, children, ...props }: { etiqueta: string; children: ReactNode } & SelectHTMLAttributes<HTMLSelectElement>) {
-  const id = useId();
-  return (
-    <div className="agenda-campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      <select id={id} {...props}>
-        {children}
-      </select>
-    </div>
   );
 }
 

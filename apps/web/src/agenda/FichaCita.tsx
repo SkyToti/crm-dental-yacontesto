@@ -1,12 +1,16 @@
 /**
  * La ficha de una cita (subfase 1.4): crece desde su bloque y regresa a él (DISENO.md §4). Dice cuándo, quién, con
  * quién y dónde, y ofrece lo que tiene sentido según su estado y su día (cambiosDeEstado, @crm/dominio/agenda): pasar
- * al sillón, atendida o no llegó el día de la cita; cancelar lo que no ha pasado; reactivar lo cancelado.
+ * al sillón, atendida o no llegó el día de la cita; cancelar lo que no ha pasado; reactivar lo cancelado. Desde la
+ * holgura (CRM-H1), cambiarle el doctor o la sucursal (CambiarLugar), también en el teléfono.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { m as motion } from "motion/react";
 import { cambiosDeEstado, type Cuando, type EstadoCita } from "@crm/dominio/agenda";
 import { crecerDesde } from "../motor/movimiento";
+import type { Sucursal } from "../sesion/donde";
+import CambiarLugar, { type Lugar } from "./CambiarLugar";
+import type { Catalogo } from "./datos";
 import { ESTADO } from "./Dia";
 import { duracion, type Cita } from "./logica";
 
@@ -39,10 +43,13 @@ interface Props {
   alEstado: (estado: EstadoCita) => void;
   alMover: () => void;
   alAbrirPaciente: () => void;
+  /** cambiarle el doctor o la sucursal (la holgura, CRM-H1): no lo trae el asistente ni la agenda sin internet */
+  cambiar?: { sucursales: Sucursal[]; catalogo: Catalogo; puedeFuera: boolean; alGuardar: (l: Lugar) => Promise<string | null> };
 }
 
-export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupada, puedeMover, puedeVerPaciente, soloLectura = false, alCerrar, alEstado, alMover, alAbrirPaciente }: Props) {
+export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupada, puedeMover, puedeVerPaciente, soloLectura = false, alCerrar, alEstado, alMover, alAbrirPaciente, cambiar }: Props) {
   const cerrar = useRef<HTMLButtonElement>(null);
+  const [cambiando, setCambiando] = useState(false);
   useEffect(() => {
     const r = requestAnimationFrame(() => cerrar.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(r);
@@ -60,57 +67,68 @@ export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupa
           </p>
           <h2 className="agenda-ficha-quien">{textos.paciente}</h2>
           {textos.servicio && <p className="agenda-ficha-que">{textos.servicio}</p>}
-          <dl className="agenda-ficha-datos">
-            <div>
-              <dt>Doctor</dt>
-              <dd>{textos.doctor}</dd>
-            </div>
-            <div>
-              <dt>Lugar</dt>
-              <dd>
-                {textos.sucursal}, {textos.sillon}
-              </dd>
-            </div>
-            <div>
-              <dt>Estado</dt>
-              <dd data-estado={c.estado}>
-                {ESTADO[c.estado]}
-                {choque ? " · choca con otra cita" : ""}
-              </dd>
-            </div>
-            <div>
-              <dt>La agendó</dt>
-              <dd>{ORIGEN[c.origen]}</dd>
-            </div>
-          </dl>
-          <div className="agenda-ficha-acciones">
-            {cambios.map((a) => (
-              <button
-                key={a}
-                type="button"
-                className="agenda-accion"
-                data-secundaria={a === "cancelada" || a === "agendada" || undefined}
-                data-accion-cita={a}
-                disabled={ocupada}
-                onClick={() => alEstado(a)}
-              >
-                {nombreDelCambio(c.estado, a)}
-              </button>
-            ))}
-            {puedeMover && !soloLectura && viva && c.estado !== "atendida" && (
-              <button type="button" className="agenda-accion" data-secundaria data-accion-cita="mover" disabled={ocupada} onClick={alMover}>
-                Mover con el teclado
-              </button>
-            )}
-            {puedeVerPaciente && !soloLectura && (
-              <button type="button" className="agenda-accion" data-secundaria onClick={alAbrirPaciente}>
-                Abrir su ficha
-              </button>
-            )}
-            <button ref={cerrar} type="button" className="agenda-accion" data-secundaria onClick={alCerrar}>
-              Cerrar
-            </button>
-          </div>
+          {cambiando && cambiar ? (
+            <CambiarLugar c={c} sucursales={cambiar.sucursales} catalogo={cambiar.catalogo} puedeFuera={cambiar.puedeFuera} alGuardar={cambiar.alGuardar} alCancelar={() => setCambiando(false)} />
+          ) : (
+            <>
+              <dl className="agenda-ficha-datos">
+                <div>
+                  <dt>Doctor</dt>
+                  <dd>{textos.doctor}</dd>
+                </div>
+                <div>
+                  <dt>Lugar</dt>
+                  <dd>
+                    {textos.sucursal}, {textos.sillon}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Estado</dt>
+                  <dd data-estado={c.estado}>
+                    {ESTADO[c.estado]}
+                    {choque ? " · choca con otra cita" : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>La agendó</dt>
+                  <dd>{ORIGEN[c.origen]}</dd>
+                </div>
+              </dl>
+              <div className="agenda-ficha-acciones">
+                {cambios.map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    className="agenda-accion"
+                    data-secundaria={a === "cancelada" || a === "agendada" || undefined}
+                    data-accion-cita={a}
+                    disabled={ocupada}
+                    onClick={() => alEstado(a)}
+                  >
+                    {nombreDelCambio(c.estado, a)}
+                  </button>
+                ))}
+                {puedeMover && !soloLectura && viva && c.estado !== "atendida" && (
+                  <button type="button" className="agenda-accion" data-secundaria data-accion-cita="mover" disabled={ocupada} onClick={alMover}>
+                    Mover con el teclado
+                  </button>
+                )}
+                {cambiar && !soloLectura && viva && c.estado !== "atendida" && (
+                  <button type="button" className="agenda-accion" data-secundaria data-accion-cita="cambiar" disabled={ocupada} onClick={() => setCambiando(true)}>
+                    {cambiar.sucursales.length > 1 ? "Cambiar doctor o sucursal" : "Cambiar doctor"}
+                  </button>
+                )}
+                {puedeVerPaciente && !soloLectura && (
+                  <button type="button" className="agenda-accion" data-secundaria onClick={alAbrirPaciente}>
+                    Abrir su ficha
+                  </button>
+                )}
+                <button ref={cerrar} type="button" className="agenda-accion" data-secundaria onClick={alCerrar}>
+                  Cerrar
+                </button>
+              </div>
+            </>
+          )}
           <p className="agenda-nota">
             {soloLectura ? "Sin internet: esta cita se puede ver, pero no cambiar." : "Paciente ficticio · cada cambio queda en la bitácora con tu nombre"}
           </p>

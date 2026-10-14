@@ -18,7 +18,7 @@ const nombres: Nombres = {
   pacientes: new Map([[ANA, "Ana López Ruiz"]]),
   doctores: new Map([[RUIZ, "Dra. Elena Ruiz Campos"]]),
   sillones: new Map([["s-1", "Sillón 1"]]),
-  sucursales: new Map([["suc-norte", "Norte"]]),
+  sucursales: new Map([["suc-norte", "Norte"], ["suc-centro", "Centro"]]),
   servicios: new Map([["srv-limpieza", "Limpieza"]]),
 };
 
@@ -66,6 +66,19 @@ describe("la bitácora, en frases", () => {
     expect(frase(fila("public.citas", "alta", { usuario_id: ASISTENTE, despues: cita(rango, { origen: "whatsapp" }) }), nombres)).toBe(
       "Agendó a Ana López Ruiz el jueves 15 de octubre a las 10:00, con la Dra. Ruiz, por WhatsApp",
     );
+  });
+
+  it("la agenda (la holgura): pasar una cita a otra sucursal, y cambiarle el doctor", () => {
+    const rango = '["2026-10-15 16:00:00+00","2026-10-15 16:45:00+00")';
+    const aNorte = fila("public.citas", "cambio", {
+      antes: cita(rango, { sucursal_id: "suc-centro" }),
+      despues: cita(rango, { version: 2 }),
+      campos: ["sillon_id", "sucursal_id", "version"],
+    });
+    expect(frase(aNorte, nombres)).toBe("Pasó la cita de Ana López Ruiz a Norte, el jueves 15 de octubre a las 10:00, con la Dra. Ruiz");
+    expect(cambiosDe(aNorte, nombres)[1]).toEqual({ campo: "Sucursal", antes: "Centro", despues: "Norte" });
+    const otroDoctor = fila("public.citas", "cambio", { antes: cita(rango, { doctor_id: "d-otro" }), despues: cita(rango, { version: 2 }), campos: ["doctor_id", "version"] });
+    expect(frase(otroDoctor, nombres)).toBe("Cambió el doctor de la cita de Ana López Ruiz, con la Dra. Ruiz (cita de las 10:00)");
   });
 
   it("los pacientes: el alta, el pre-registro de WhatsApp y qué datos corrigió", () => {

@@ -15,6 +15,9 @@
  * 3. En vivo: la dueña mira Norte en otro navegador (con la computadora en UTC): se mide cuánto tarda en verse en
  *    su pantalla cada movimiento de recepción (se exige menos de 2 s). Por la API: lo que pasa en Centro no le llega
  *    a recepción de Norte, y sin el segundo factor no llega nada.
+ * 3b. Desde la holgura (CRM-H1): desde la ficha, la dueña pasa una cita de Norte a Centro con otro doctor; la pantalla
+ *    de recepción de Norte la ve salir en vivo (Realtime no le avisaba: le llega de qué sucursal salió) y «Deshacer» la
+ *    regresa. Luego le cambia el doctor; recepción, que solo agenda en Norte, ve «Cambiar doctor» sin otra sucursal.
  * 4. Las medidas (sin desborde y letra de 11 px o más) de Día, Semana y Mes en 1280, 1194 y 390.
  *
  * Trabaja en el lunes de dentro de 3 semanas (y su martes), donde la semilla no tiene citas, y en una cita de hoy
@@ -176,7 +179,7 @@ async function main() {
   const sillones = await n.leer<{ id: string; nombre: string }>("sillones", `select=id,nombre&sucursal_id=eq.${norte}&order=nombre`);
   const [s1, s2] = [sillones.find((s) => s.nombre === "Sillón 1")!.id, sillones.find((s) => s.nombre === "Sillón 2")!.id];
   const doctorDe = async (cedula: string) => (await n.leer<{ id: string }>("doctores", `select=id&${EMPRESA}&cedula=eq.${cedula}`))[0]!.id;
-  const [solis, ruiz] = [await doctorDe("0000004"), await doctorDe("0000001")];
+  const [solis, ruiz, ferrer] = [await doctorDe("0000004"), await doctorDe("0000001"), await doctorDe("0000003")];
   // Pacientes de la semilla (sin autor): nadie tiene citas el lunes y el martes de prueba
   const pacientes = await n.leer<{ id: string; nombre: string }>("pacientes", `select=id,nombre&${EMPRESA}&creado_por=is.null&order=nombre_busqueda&limit=80`);
   const p = (i: number) => pacientes[i]!.id;
@@ -474,6 +477,73 @@ async function main() {
     exigir(suyos(oyeN.llegaron, enCentro?.cita_id) === 0 && suyos(oyeN.llegaron, enNorte?.cita_id) >= 1, "recepción de Norte no oye nada de Centro, y sí lo de Norte");
     exigir(oyeAal1.llegaron.length === 0, `con solo la contraseña (aal1) no llega nada (${oyeAal1.llegaron.length})`);
     await Promise.all([oyeN.cerrar(), oyeD.cerrar(), oyeAal1.cerrar()]);
+
+    // ── 3b. Otra sucursal y otro doctor, desde la ficha (la holgura, CRM-H1) ──
+    // A las 12:00 en Norte, con el Dr. Solís en el sillón 2. Los lunes, en Centro atienden la Dra. Ruiz (9 a 15) y el
+    // Dr. Ibarra (11 a 19); en Norte, el Dr. Solís (10 a 18) y la Dra. Ferrer (9 a 15)
+    console.log("\n3b. Desde la ficha, la dueña pasa una cita de Norte a Centro y le cambia el doctor; recepción de Norte mira:");
+    const F = (await agendarPorApi(apiN, { min: 12 * 60, dura: 30, paciente: p(77), sillon: s2 })).data?.[0]?.cita_id ?? "";
+    if (!F) throw new Error("no entró la cita de 3b");
+    await bloque(pN, F).waitFor({ timeout: 10_000 });
+    await bloque(pD, F).waitFor({ timeout: 10_000 });
+    await enLaFicha(pD, F, "Cambiar doctor o sucursal");
+    const cambiar = (pagina: Page) => pagina.locator(`.agenda-ficha[data-ficha="${F}"] form.agenda-cambiar`);
+    await cambiar(pD).waitFor();
+    await medidas(pD, "«Cambiar doctor o sucursal» en 1280");
+    await cambiar(pD).getByLabel("Sucursal").selectOption({ label: "Centro" });
+    await cambiar(pD).getByLabel("Doctor").selectOption({ label: "Dra. Ruiz" });
+    await captura(pD, "9-cambiar-de-sucursal.png");
+    const t1 = Date.now();
+    await cambiar(pD).getByRole("button", { name: "Guardar el cambio" }).click();
+    const enCentroAhora = await enLaBase(F, (f) => f?.sucursal_id === centro);
+    exigir(
+      enCentroAhora?.sucursal_id === centro && enCentroAhora.doctor_id === ruiz && enCentroAhora.sillon_id === null && inicioDe(enCentroAhora) === "12:00",
+      "es la misma cita (su id), ya en Centro: a las 12:00, con la Dra. Ruiz y sin sillón",
+    );
+    await bloque(pN, F).waitFor({ state: "detached", timeout: 10_000 });
+    const tSalio = Date.now() - t1;
+    exigir(tSalio < 3000, `en la pantalla de recepción de Norte sale en vivo, en ${tSalio} ms (Realtime no le avisaba: ahora le llega de qué sucursal salió)`);
+    exigir(
+      (await bloque(pD, F).count()) === 0 && (await pD.locator(".agenda-aviso", { hasText: "a Centro" }).isVisible()),
+      "en la de la dueña, que mira Norte, también sale, con su aviso y «Deshacer»",
+    );
+    const t2 = Date.now();
+    await deshacer(pD, "a Centro");
+    await bloque(pN, F).waitFor({ timeout: 10_000 });
+    const regresada = await enLaBase(F, (f) => f?.sucursal_id === norte);
+    exigir(
+      regresada?.doctor_id === solis && regresada.sillon_id === s2,
+      `«Deshacer» la regresa a Norte con su doctor y su sillón, y recepción la vuelve a ver en ${Date.now() - t2} ms`,
+    );
+
+    // Otro doctor, en la misma sucursal, desde la ficha; y en el teléfono, el mismo formulario
+    await quieto(pD, `.agenda-cita[data-cita="${F}"]`);
+    await enLaFicha(pD, F, "Cambiar doctor o sucursal");
+    await cambiar(pD).waitFor();
+    await pD.setViewportSize({ width: 390, height: 844 });
+    await pD.waitForTimeout(600);
+    await medidas(pD, "«Cambiar doctor o sucursal» en 390");
+    await captura(pD, "9-cambiar-390.png");
+    await pD.setViewportSize({ width: 1280, height: 800 });
+    await pD.waitForTimeout(600);
+    await cambiar(pD).getByLabel("Doctor").selectOption({ label: "Dra. Ferrer" });
+    await cambiar(pD).getByRole("button", { name: "Guardar el cambio" }).click();
+    const conFerrer = await enLaBase(F, (f) => f?.doctor_id === ferrer);
+    exigir(conFerrer?.doctor_id === ferrer && conFerrer.sucursal_id === norte && inicioDe(conFerrer) === "12:00", "le cambia el doctor desde la ficha: ahora con la Dra. Ferrer, en Norte y a la misma hora");
+    await pN.waitForTimeout(1500); // lo que llega en vivo
+    await quieto(pN, `.agenda-cita[data-cita="${F}"]`);
+    await bloque(pN, F).click();
+    const fichaN = pN.locator(`.agenda-ficha[data-ficha="${F}"]`);
+    await fichaN.waitFor();
+    exigir((await fichaN.locator(".agenda-ficha-datos").textContent())?.includes("Ferrer") === true, "recepción de Norte ve en su ficha el doctor nuevo");
+    // recepción solo agenda en Norte: el formulario no le ofrece otra sucursal
+    await fichaN.getByRole("button", { name: "Cambiar doctor", exact: true }).click();
+    await cambiar(pN).waitFor();
+    exigir((await cambiar(pN).getByLabel("Sucursal").count()) === 0, "a recepción de Norte, que solo agenda en Norte, no le ofrece otra sucursal: «Cambiar doctor»");
+    await medidas(pN, "«Cambiar doctor» de recepción en 1280");
+    await cambiar(pN).getByRole("button", { name: "Cancelar" }).click();
+    await fichaN.getByRole("button", { name: "Cerrar", exact: true }).click();
+    await fichaN.waitFor({ state: "detached" });
 
     // ── 4. Las medidas ──
     console.log("\n4. Las medidas de Día, Semana y Mes:");

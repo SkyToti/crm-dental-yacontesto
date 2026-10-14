@@ -18,8 +18,10 @@ import {
   hh,
   iniciales,
   minutosEnElDia,
+  opcionesDelLugar,
   paso,
   porHora,
+  quitarSiSigueEn,
   resumenDe,
   silabas,
   tamDelBloque,
@@ -73,6 +75,17 @@ describe("de la base a la pantalla", () => {
     expect(aplicar(antes, cita("b", "2026-10-12T08:00", "2026-10-12T08:30", { version: 4 }), seVe).map((c) => c.id)).toEqual(["b", "a"]);
     // la movieron a otro día: sale
     expect(aplicar(antes, cita("a", "2026-10-13T09:00", "2026-10-13T10:00", { version: 2 }), seVe).map((c) => c.id)).toEqual(["b"]);
+  });
+
+  // La holgura (CRM-H1): Realtime no le avisa a la sucursal de antes el cambio de una cita que ya no ve; le llega el
+  // renglón de cambios_de_sucursal. Se quita solo si aquí sigue en esa sucursal: en la Semana, que junta sucursales, el
+  // cambio de la cita pudo llegar antes y ya la tiene en la nueva
+  it("una cita que salió de la sucursal se quita, si aquí sigue diciendo esa sucursal", () => {
+    const antes = [cita("a", "2026-10-12T09:00", "2026-10-12T10:00"), cita("b", "2026-10-12T11:00", "2026-10-12T12:00")];
+    expect(quitarSiSigueEn(antes, "a", "norte").map((c) => c.id)).toEqual(["b"]);
+    const yaEnCentro = [cita("a", "2026-10-12T09:00", "2026-10-12T10:00", { sucursal_id: "centro", version: 2 }), antes[1]!];
+    expect(quitarSiSigueEn(yaEnCentro, "a", "norte")).toBe(yaEnCentro);
+    expect(quitarSiSigueEn(antes, "otra", "norte")).toBe(antes);
   });
 });
 
@@ -238,6 +251,50 @@ describe("el día", () => {
       [12, ["c"]],
     ]);
     expect(resumenDe(citas)).toEqual({ citas: 2, atendidas: 1, porAtender: 1, fuera: 1 });
+  });
+});
+
+// La holgura (CRM-H1): cambiar el doctor o la sucursal de una cita desde su ficha
+describe("a dónde se puede cambiar una cita", () => {
+  const catalogo = {
+    doctores: [
+      { id: "solis", nombre: "Dr. Andrés Solís Mora", activo: true },
+      { id: "ferrer", nombre: "Dra. Paula Ferrer Vidal", activo: true },
+      { id: "ruiz", nombre: "Dra. Elena Ruiz Campos", activo: true },
+      { id: "baja", nombre: "Dr. De Baja", activo: false },
+    ],
+    sillones: [
+      { id: "n1", sucursal_id: "norte", nombre: "Sillón 1", activo: true },
+      { id: "n2", sucursal_id: "norte", nombre: "Sillón 2", activo: false },
+      { id: "c1", sucursal_id: "centro", nombre: "Sillón 1", activo: true },
+    ],
+    // los lunes: Solís y Ferrer en Norte, Ruiz en Centro
+    horarios: [
+      { doctor: "solis", sucursal: "norte", dia: 1, abre: "10:00", cierra: "18:00" },
+      { doctor: "ferrer", sucursal: "norte", dia: 1, abre: "09:00", cierra: "15:00" },
+      { doctor: "ruiz", sucursal: "centro", dia: 1, abre: "09:00", cierra: "15:00" },
+    ],
+  };
+  const lunes = "2026-11-02";
+
+  it("los doctores que atienden ahí a esa hora, y los sillones activos de esa sucursal", () => {
+    const norte = opcionesDelLugar(catalogo, { sucursal: "norte", fecha: lunes, desde: 13 * 60, dura: 30, fuera: false });
+    expect(norte.doctores.map((d) => d.id)).toEqual(["solis", "ferrer"]);
+    expect(norte.sillones.map((s) => s.id)).toEqual(["n1"]);
+    expect(norte.nadie).toBe(false);
+    const centro = opcionesDelLugar(catalogo, { sucursal: "centro", fecha: lunes, desde: 13 * 60, dura: 30, fuera: false });
+    expect(centro.doctores.map((d) => d.id)).toEqual(["ruiz"]);
+    expect(centro.sillones.map((s) => s.id)).toEqual(["c1"]);
+  });
+
+  it("si a esa hora no atiende nadie, lo dice; fuera de horario se ofrecen todos los activos", () => {
+    const tarde = opcionesDelLugar(catalogo, { sucursal: "centro", fecha: lunes, desde: 16 * 60, dura: 30, fuera: false });
+    expect(tarde).toMatchObject({ doctores: [], nadie: true });
+    const fuera = opcionesDelLugar(catalogo, { sucursal: "centro", fecha: lunes, desde: 16 * 60, dura: 30, fuera: true });
+    expect(fuera.doctores.map((d) => d.id)).toEqual(["solis", "ferrer", "ruiz"]);
+    expect(fuera.nadie).toBe(true);
+    // la que se sale a la mitad del horario tampoco cuenta
+    expect(opcionesDelLugar(catalogo, { sucursal: "centro", fecha: lunes, desde: 14 * 60 + 45, dura: 30, fuera: false }).doctores).toEqual([]);
   });
 });
 

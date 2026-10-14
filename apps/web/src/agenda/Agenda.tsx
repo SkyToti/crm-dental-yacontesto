@@ -37,6 +37,7 @@ import { useEnLinea } from "../sinRed/useEnLinea";
 import { Aviso, type DatosAviso } from "../ui/Aviso";
 import { useTelefono } from "../ui/pantalla";
 import Dia, { ESTADO, type Previa, type Textos } from "./Dia";
+import type { Lugar } from "./CambiarLugar";
 import FichaCita from "./FichaCita";
 import { FichaNueva } from "../perezosas";
 import ListaDia from "./ListaDia";
@@ -282,6 +283,46 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
       await trasCambio(r, c, despues, `${textos.pacienteCorto(c)}, ${hh(minutoLocal(c.inicio, zona))}: ${DICHO[estado]}.`, (actual) => void cambiarA(actual, c.estado));
     } catch (e) {
       setAviso({ texto: (e as Error).message });
+    } finally {
+      marcar(c.id, false);
+    }
+  }
+
+  /**
+   * Cambiarle el lugar a una cita desde su ficha (la holgura, CRM-H1): otra sucursal, otro doctor, otro sillón u otra
+   * hora del mismo día. Si quedó, la ficha se cierra y el aviso ofrece deshacerlo; si no, devuelve por qué y el
+   * formulario sigue abierto. A otra sucursal que no se ve aquí, la cita sale de esta agenda (aplicar).
+   */
+  async function cambiarLugar(c: Cita, l: Lugar): Promise<string | null> {
+    const zonaDe = (s: string) => misSucursales.find((x) => x.id === s)?.zona_horaria ?? zona;
+    marcar(c.id, true);
+    try {
+      const r = await mover(supabase, { id: c.id, version: c.version, doctor: l.doctor, sillon: l.sillon, inicio: l.inicio, fin: l.fin, fueraDeHorario: l.fuera, sucursal: l.sucursal });
+      if (r.resultado === "listo") {
+        const actual: Cita = { ...c, sucursal: l.sucursal, doctor: l.doctor, sillon: l.sillon, inicio: l.inicio, fin: l.fin, version: r.version };
+        poner(actual);
+        setFicha(null);
+        const partes = [
+          ...(l.sucursal !== c.sucursal ? [`a ${sucursalDe(l.sucursal)}`] : []),
+          hh(minutoLocal(l.inicio, zonaDe(l.sucursal))),
+          doctorCorto(doctorDe(l.doctor)),
+          sillonDe(l.sillon),
+        ];
+        const original: Lugar = { sucursal: c.sucursal, doctor: c.doctor, sillon: c.sillon, inicio: c.inicio, fin: c.fin, fuera: true };
+        setAviso({
+          texto: `${textos.pacienteCorto(c)}: ${partes.join(", ")}.`,
+          deshacer: () => void cambiarLugar(actual, original).then((problema) => problema && setAviso({ texto: problema })),
+        });
+        return null;
+      }
+      if (r.resultado === "cambio") {
+        await recargar();
+        return "Otra pantalla cambió esta cita un instante antes: ciérrala y vuelve a abrirla para ver cómo quedó. No se cambió nada.";
+      }
+      if (r.resultado === "fuera_de_horario") return `A esa hora ${doctorCorto(doctorDe(l.doctor))} no atiende en ${sucursalDe(l.sucursal)}. Si así lo acordaron, márcalo «Fuera de horario».`;
+      return `${await textoDeChoque(r.por, r.con, { ...c, doctor: l.doctor, sillon: l.sillon })} No se guardó.`;
+    } catch (e) {
+      return (e as Error).message;
     } finally {
       marcar(c.id, false);
     }
@@ -642,6 +683,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
               setFicha(null);
               alAbrirPaciente(abierta.paciente);
             }}
+            {...(puesto !== "asistente" && !soloLectura && { cambiar: { sucursales: misSucursales, catalogo, puedeFuera, alGuardar: (l: Lugar) => cambiarLugar(abierta, l) } })}
           />
         )}
         {hueco && catalogo && (

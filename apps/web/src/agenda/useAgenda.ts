@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Cliente } from "../supabase";
 import type { CopiaDelDia } from "../sinRed/copia";
 import { catalogo as leerCatalogo, citasEntre, escucharCitas, nombresDe, type Catalogo, type EstadoDelCanal } from "./datos";
-import { aplicar, quitar, type Cita } from "./logica";
+import { aplicar, quitar, quitarSiSigueEn, type Cita } from "./logica";
 
 /** Los doctores, sillones, servicios y horarios; sin internet, los de la copia del día (`guardado`) y no se piden */
 export function useCatalogo(supabase: Cliente, empresa: string, guardado: Catalogo | null = null) {
@@ -100,6 +100,7 @@ export function useCitas(supabase: Cliente, sucursales: readonly string[], venta
       clave.split(","),
       (e) => {
         if (e.tipo === "baja") return setCitas((cs) => cs && quitar(cs, e.id));
+        if (e.tipo === "salio") return setCitas((cs) => cs && quitarSiSigueEn(cs, e.id, e.de));
         if (!nombresRef.current.has(e.cita.paciente)) nombrar(e.cita.paciente);
         setCitas((cs) => cs && aplicar(cs, e.cita, seVeRef.current));
       },

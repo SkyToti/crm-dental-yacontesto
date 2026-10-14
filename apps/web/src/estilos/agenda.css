@@ -837,6 +837,19 @@ button.agenda-celda:focus-visible {
 .agenda-nueva-fuera {
   margin-top: 6px;
 }
+
+/* Cambiar el doctor o la sucursal desde la ficha (la holgura, CRM-H1): el formulario en lugar de los datos de la cita,
+   con las piezas de la cita nueva */
+.agenda-cambiar {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+.agenda-cambiar-titulo {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
 .agenda-nueva-choque {
   margin: 6px 0 0;
   padding: 9px 12px;
