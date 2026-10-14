@@ -10,7 +10,7 @@
  * Si una no baja (sin internet y sin la copia del service worker), lo dice en su lugar y deja intentar otra vez: sin
  * esto, el error tumbaría la app entera.
  */
-import { Component, lazy, Suspense, useReducer, type ComponentType, type ReactNode } from "react";
+import { Component, lazy, Suspense, useReducer, useState, type ComponentType, type ReactNode } from "react";
 
 function perezosa<P extends object>(cargar: () => Promise<{ default: ComponentType<P> }>) {
   let listo: ComponentType<P> | null = null;
@@ -30,8 +30,13 @@ function perezosa<P extends object>(cargar: () => Promise<{ default: ComponentTy
   let Diferida = lazy(pedir);
   function Componente(props: P) {
     const [, otraVez] = useReducer((n: number) => n + 1, 0);
+    // Si ya había bajado al abrirse, se dibuja directo; si no, por Diferida, y así se queda aunque baje después. Cambiar
+    // de una a otra es cambiar de árbol, y React desmontaría la pantalla con lo que tuviera a medias: lo encontró la
+    // holgura (CRM-H1) con el alta de «Personal», que se vaciaba al volver a la pestaña (supabase-js avisa SIGNED_IN y la
+    // app entera se vuelve a dibujar). Ya bajada, Diferida se dibuja sin suspender
+    const [directo] = useState(() => listo !== null);
     const Listo = listo;
-    if (Listo) return <Listo {...props} />;
+    if (directo && Listo) return <Listo {...props} />;
     return (
       <Respaldo
         alReintentar={() => {
