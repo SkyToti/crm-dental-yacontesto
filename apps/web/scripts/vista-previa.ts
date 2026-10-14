@@ -12,8 +12,9 @@
  *  - config.json: noindex en todo, el service worker sin caché, assets/ con caché larga y la app de una sola página.
  * Las dos variables públicas que leen las funciones (SUPABASE_URL y la llave publicable) van en su configuración; la
  * llave secreta NUNCA va en el paquete: vive en las variables del proyecto de Vercel y la pone Diego con
- * scripts/llave-en-vercel.ts. Sin ella, la vista previa funciona igual salvo el alta de personal y el cambio de la
- * contraseña temporal. Publica con la CLI de Vercel (`vercel deploy --prebuilt --prod`), que ya tiene la sesión de
+ * scripts/llave-en-vercel.ts. Sin ella, la vista previa funciona igual salvo el alta de personal, el cambio de la
+ * contraseña temporal y restablecer el acceso de alguien (la holgura, CRM-H1). Publica con la CLI de Vercel
+ * (`vercel deploy --prebuilt --prod`), que ya tiene la sesión de
  * Diego en esta PC; si caducó, él corre `npx.cmd vercel login`.
  */
 import { spawnSync } from "node:child_process";

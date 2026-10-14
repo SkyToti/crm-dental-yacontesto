@@ -32,7 +32,7 @@ import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir
 
 const TABLAS = [
   "empresas", "sucursales", "miembros", "miembro_sucursales", "doctores", "servicios",
-  "sillones", "horarios_doctor", "pacientes", "citas", "bitacora", "consultas", "restablecimientos",
+  "sillones", "horarios_doctor", "pacientes", "citas", "bitacora", "consultas", "restablecimientos", "cambios_de_sucursal",
 ] as const;
 type Tabla = (typeof TABLAS)[number];
 type Conteos = Record<Tabla, number>;
@@ -438,6 +438,11 @@ async function main() {
       bitacora: c.puesto === "dueno" ? await total("bitacora") : 0,
       consultas: c.puesto === "dueno" ? await total("consultas") : 0,
       restablecimientos: c.puesto === "dueno" ? await total("restablecimientos") : 0,
+      // de qué sucursal salió cada cita (la holgura): lo ve la sucursal de antes; el asistente, nada
+      cambios_de_sucursal:
+        c.puesto === "asistente"
+          ? 0
+          : await total("cambios_de_sucursal", suyas === "todas" ? "" : `&de_sucursal=in.(${suyas.map(idDe).join(",")})`),
     };
     const distintas = TABLAS.filter((t) => vio[t] !== esperado[t]);
     exigir(

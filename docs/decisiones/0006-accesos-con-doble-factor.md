@@ -55,6 +55,6 @@
   - no hay bloqueo de contraseñas filtradas.
 - **El asistente de WhatsApp también necesita `aal2`.** En la subfase 1.5 su función entrará con contraseña y TOTP, los dos guardados en Vercel.
 - **Quedan para después:**
-  - restablecer una contraseña olvidada o un factor perdido;
-  - dar de baja desde la app;
+  - restablecer una contraseña olvidada o un factor perdido; **hecho en la holgura (13-oct, `0012`, D2 y D3)**;
+  - dar de baja desde la app; **hecho en la holgura (13-oct, `0012`, D2)**;
   - sumar a una empresa a alguien que ya tiene cuenta en otra (hoy el alta responde 409).

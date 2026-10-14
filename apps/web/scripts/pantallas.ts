@@ -83,6 +83,21 @@ async function abrirUnaCita(p: Page) {
   throw new Error("En una semana no encontré una cita");
 }
 
+/** Abre una cita agendada (la que se puede cambiar) del día; si hoy no hay, la del día siguiente que tenga (la holgura) */
+async function abrirUnaCitaAgendada(p: Page) {
+  for (let dia = 0; dia < 7; dia++) {
+    const cita = p.locator("[data-cita][data-estado='agendada']").first();
+    if (await cita.isVisible()) {
+      await cita.click();
+      await p.locator(".agenda-ficha").first().waitFor();
+      return;
+    }
+    await p.getByRole("button", { name: "Siguiente" }).click();
+    await quieta(p);
+  }
+  throw new Error("En una semana no encontré una cita agendada");
+}
+
 export const PANTALLAS: Pantalla[] = [
   {
     id: "entrar",
@@ -118,6 +133,18 @@ export const PANTALLAS: Pantalla[] = [
     ir: async (p) => {
       await esperarAgenda(p);
       await abrirUnaCita(p);
+    },
+  },
+  {
+    // la holgura (CRM-H1): cambiarle el doctor o la sucursal desde su ficha (la dueña agenda en todas)
+    id: "cita-cambiar",
+    nombre: "Cambiar doctor o sucursal",
+    quien: "duena",
+    ir: async (p) => {
+      await esperarAgenda(p);
+      await abrirUnaCitaAgendada(p);
+      await p.getByRole("button", { name: "Cambiar doctor o sucursal" }).click();
+      await p.locator("form.agenda-cambiar").waitFor();
     },
   },
   {
@@ -171,6 +198,20 @@ export const PANTALLAS: Pantalla[] = [
       await esperarAgenda(p);
       await p.getByRole("button", { name: /^Personal/ }).first().click();
       await p.getByRole("dialog", { name: "Personal" }).waitFor();
+    },
+  },
+  {
+    // la holgura (CRM-H1): el acceso de alguien del equipo, desplegado
+    id: "personal-acceso",
+    nombre: "Personal · Acceso",
+    quien: "duena",
+    ir: async (p) => {
+      await esperarAgenda(p);
+      await p.getByRole("button", { name: /^Personal/ }).first().click();
+      await p.getByRole("dialog", { name: "Personal" }).waitFor();
+      await p.locator(".equipo[aria-busy='false']").waitFor();
+      await p.getByRole("button", { name: "Acceso de Recepción Norte (ficticia)", exact: true }).click();
+      await p.locator(".persona-acceso").waitFor();
     },
   },
   {
