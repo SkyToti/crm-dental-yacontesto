@@ -121,7 +121,9 @@ select set_eq(
     -- (1.7) la empresa de demostración: su sello, lo del expediente que solo crece salvo el reinicio de la demo, sus dos
     -- ayudantes (los ejecuta la llave secreta) y la puerta del reinicio, que solo ejecuta la llave secreta
     ('privado.sello_de_demostracion_no_cambia'), ('privado.solo_crece'), ('privado.se_borra_la_demostracion'),
-    ('privado.es_de_demostracion'), ('public.reiniciar_la_demostracion')$$,
+    ('privado.es_de_demostracion'), ('public.reiniciar_la_demostracion'),
+    -- (la holgura, CRM-H1) el disparador que anota de qué sucursal salió una cita: así la pantalla de esa sucursal la quita
+    ('privado.anotar_cambio_de_sucursal')$$,
   'las funciones internas son justo estas: nadie de la API las ejecuta'
 );
 
@@ -138,8 +140,8 @@ select set_eq(
 -- dejan ver. Una tabla nueva en la publicación hace fallar esto hasta que alguien la agregue aquí, a propósito.
 select set_eq(
   $$select schemaname || '.' || tablename from pg_publication_tables where pubname = 'supabase_realtime'$$,
-  $$values ('public.citas')$$,
-  'en Realtime viajan justo estas tablas: las citas'
+  $$values ('public.citas'), ('public.cambios_de_sucursal')$$,
+  'en Realtime viajan justo estas tablas: las citas y de qué sucursal salió cada una (la holgura, CRM-H1)'
 );
 
 select is_empty(

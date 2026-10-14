@@ -58,6 +58,62 @@ export type Database = {
         }
         Relationships: []
       }
+      cambios_de_sucursal: {
+        Row: {
+          a_sucursal: string
+          cita_id: string
+          de_sucursal: string
+          empresa_id: string
+          en: string
+          id: string
+        }
+        Insert: {
+          a_sucursal: string
+          cita_id: string
+          de_sucursal: string
+          empresa_id: string
+          en?: string
+          id?: string
+        }
+        Update: {
+          a_sucursal?: string
+          cita_id?: string
+          de_sucursal?: string
+          empresa_id?: string
+          en?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cambios_de_sucursal_cita_id_fkey"
+            columns: ["cita_id"]
+            isOneToOne: false
+            referencedRelation: "citas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cambios_de_sucursal_empresa_id_a_sucursal_fkey"
+            columns: ["empresa_id", "a_sucursal"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "cambios_de_sucursal_empresa_id_de_sucursal_fkey"
+            columns: ["empresa_id", "de_sucursal"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "cambios_de_sucursal_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       citas: {
         Row: {
           creada_en: string
@@ -796,6 +852,7 @@ export type Database = {
           p_fuera_de_horario?: boolean
           p_inicio: string
           p_sillon: string
+          p_sucursal?: string
           p_version: number
         }
         Returns: {

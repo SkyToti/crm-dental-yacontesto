@@ -156,6 +156,10 @@ begin
      pruebas.id('sillon_b_sur_1'), pruebas.id('paciente_b_1'), pruebas.id('limpieza_b'),
      tstzrange('2026-10-12 10:00-06', '2026-10-12 11:00-06'));
 
+  -- La cita de Norte se agendó primero en Centro (la holgura, CRM-H1): el renglón que dejó al cambiar de sucursal
+  insert into public.cambios_de_sucursal (empresa_id, cita_id, de_sucursal, a_sucursal) values
+    (pruebas.id('empresa_a'), pruebas.id('cita_a_norte'), pruebas.id('a_centro'), pruebas.id('a_norte'));
+
   -- El expediente de Ana (A): una nota cerrada y un borrador del Dr. Centro, su historia, un diente y un
   -- consentimiento. Se carga directo, como postgres; las pruebas de 1.6 escriben con las funciones.
   insert into clinico.notas (id, empresa_id, paciente_id, sucursal_id, doctor_id, autor_id, texto, estado, cerrada_en,
