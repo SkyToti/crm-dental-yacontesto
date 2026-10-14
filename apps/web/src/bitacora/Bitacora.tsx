@@ -14,7 +14,7 @@ import { marcarUso } from "../sesion/uso";
 import Pantalla from "../ui/PantallaCompleta";
 import { paso, tituloDe } from "../agenda/logica";
 import { leerBitacora, nombresDeLaClinica, nombresDePacientes, pacientesDeLoClinico, type Filtro } from "./datos";
-import { agrupar, cambiosDe, frase, pacientesQueNombran, quienEs, rangoDelDia, TEMAS, type FilaBitacora, type Nombres, type Tema } from "./logica";
+import { agrupar, cambiosDe, frase, lapsoDe, pacientesQueNombran, quienEs, rangoDelDia, TEMAS, type FilaBitacora, type Nombres, type Tema } from "./logica";
 
 interface Props {
   supabase: Cliente;
@@ -161,7 +161,7 @@ export default function Bitacora({ supabase, opcion, alCerrar }: Props) {
             renglones?.map((r) => {
               const f = r.filas[0]!;
               const cambios = r.filas.length === 1 ? cambiosDe(f, nombres) : [];
-              const desde = r.filas.at(-1)!;
+              const lapso = lapsoDe(r, zona);
               return (
                 <li key={f.id} className="bit-fila" data-sistema={f.usuario_id === null || undefined}>
                   <time className="bit-hora" dateTime={f.en}>
@@ -171,7 +171,7 @@ export default function Bitacora({ supabase, opcion, alCerrar }: Props) {
                     <p className="bit-que">{r.resumen ?? frase(f, nombres)}</p>
                     <p className="bit-quien">
                       {quienEs(f.usuario_id, nombres)}
-                      {r.filas.length > 1 && ` · de las ${horaDe(desde.en, zona)} a las ${horaDe(f.en, zona)}`}
+                      {lapso && ` · ${lapso}`}
                     </p>
                     {f.tabla.startsWith("clinico.") && <p className="bit-nota">Sin su contenido: el expediente lo enseña solo a quien lo abre.</p>}
                     {cambios.length > 0 && (

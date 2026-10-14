@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agrupar, cambiosDe, frase, quienEs, rangoDelDia, TEMAS, type FilaBitacora, type Nombres } from "./logica";
+import { agrupar, cambiosDe, frase, lapsoDe, quienEs, rangoDelDia, TEMAS, type FilaBitacora, type Nombres } from "./logica";
 
 const ZONA = "America/Mexico_City";
 const RECEPCION = "u-recepcion";
@@ -150,6 +150,14 @@ describe("la bitácora, junta", () => {
     const renglones = agrupar([...persona, ...sistema].sort((a, b) => b.en.localeCompare(a.en)));
     expect(renglones.map((r) => r.filas.length)).toEqual([1, 1, 5]);
     expect(renglones[2]!.resumen).toBe("Dio de alta a 5 pacientes");
+  });
+
+  // La holgura (CRM-H1): con todo en el mismo minuto decía «de las 13:20 a las 13:20»; la hora de la izquierda ya lo dice
+  it("cuándo pasó lo que se juntó: de qué hora a qué hora, y nada si fue en el mismo minuto", () => {
+    const juntas = (...en: string[]) => agrupar(en.map((e) => fila("public.pacientes", "alta", { usuario_id: null, en: e, despues: { nombre: "P" } })))[0]!;
+    expect(lapsoDe(juntas("2026-10-13T19:20:40Z", "2026-10-13T19:20:05Z"), ZONA)).toBeNull();
+    expect(lapsoDe(juntas("2026-10-13T19:21:10Z", "2026-10-13T19:20:55Z"), ZONA)).toBe("de las 13:20 a las 13:21");
+    expect(lapsoDe(juntas("2026-10-13T19:20:00Z"), ZONA)).toBeNull();
   });
 
   it("las marcas del odontograma de una misma vez van juntas", () => {

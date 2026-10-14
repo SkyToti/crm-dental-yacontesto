@@ -27,7 +27,7 @@ import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { guardarCredenciales, prepararUsuariosDeEjemplo, type Credencial } from "@crm/db/semilla/usuarios";
 import { rutaDeFirma } from "@crm/dominio/expediente";
-import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, firmarEn, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
+import { avisoSinTapar, bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, firmarEn, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
 
 const CAPTURAS = new URL("../../../capturas/1.6/", import.meta.url);
 const { captura, seguir, dejarConstancia } = capturas(CAPTURAS);
@@ -198,6 +198,7 @@ async function main() {
     const primera = frenarLaSiguiente(1500);
     await pR.getByRole("button", { name: "Guardar borrador" }).click();
     await pR.locator(".agenda-aviso", { hasText: "Se guardó el borrador" }).waitFor();
+    await avisoSinTapar(pR, "El aviso del borrador, en 1280 × 800"); // no tapa «Cerrar la nota…» (la holgura, CRM-H1)
     await pR.getByRole("button", { name: "Cerrar la nota…" }).click();
     exigir((await pR.getByLabel("Nombre completo").inputValue()) === PACIENTE, "para cerrarla propone que firme el paciente, con su nombre");
     await firmarEn(pR, pR.locator(".exp-cerrar .firma-lienzo"));
@@ -221,6 +222,7 @@ async function main() {
     await captura(pR, "4-cerrar-nota-1280.png", { mask: [pR.locator(".campo-codigo")] });
     await pR.getByRole("button", { name: "Cerrar la nota", exact: true }).click();
     await pR.locator(".agenda-aviso", { hasText: "Se cerró la nota" }).waitFor({ timeout: 20_000 });
+    await avisoSinTapar(pR, "El aviso de la nota cerrada, en 1280 × 800");
     const hoja = pR.locator("article.exp-hoja", { hasText: actividad });
     await hoja.locator(".exp-cierre", { hasText: "se identificó con su código" }).waitFor();
     await hoja.locator(".exp-firma-huella", { hasText: "huella comprobada" }).waitFor({ timeout: 15_000 });

@@ -341,6 +341,18 @@ export function agrupar(filas: FilaBitacora[]): Renglon[] {
   return renglones;
 }
 
+/**
+ * Cuándo pasó lo que se juntó en un renglón: «de las 13:18 a las 13:20». Si fue en el mismo minuto, nada: la hora de la
+ * izquierda ya lo dice (antes decía «de las 13:20 a las 13:20»; la holgura, CRM-H1). Las filas van de la más nueva a la
+ * más vieja.
+ */
+export function lapsoDe(r: Renglon, zona: string): string | null {
+  if (r.filas.length < 2) return null;
+  const desde = hora(new Date(r.filas.at(-1)!.en), zona);
+  const hasta = hora(new Date(r.filas[0]!.en), zona);
+  return desde === hasta ? null : `de las ${desde} a las ${hasta}`;
+}
+
 /** De la medianoche del día a la siguiente, en la hora de la sucursal (el día que se ve) */
 export function rangoDelDia(ymd: string, zona: string): { desde: Date; hasta: Date } {
   const desde = instanteLocal(`${ymd}T00:00:00`, zona);

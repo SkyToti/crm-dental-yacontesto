@@ -99,23 +99,31 @@
   outline-offset: 0;
 }
 
-/* El aviso con «Deshacer»: tinta con texto blanco; el choque lleva un anillo y un punto ámbar */
+/* El aviso con «Deshacer»: tinta con texto blanco; el choque lleva un anillo y un punto ámbar. Va abajo a la derecha
+   (la holgura, CRM-H1, decisión de Diego), en la franja de la nota al pie: la nota va a la izquierda y las acciones de la
+   app, también, así que ahí no tapa ninguna. Al centro y 60 px arriba tapaba la mitad de «Agendar cita» después del alta
+   y de «Cerrar la nota…» después del borrador, en 1280 × 800; a la derecha a esa altura, «Descartar el borrador» */
 .agenda-aviso {
   position: absolute;
-  left: 50%;
-  bottom: 60px;
+  right: 24px;
+  bottom: 16px;
   z-index: 10;
   display: flex;
   align-items: center;
   gap: 14px;
-  width: min(640px, calc(100% - 40px));
-  margin-left: calc(-1 * min(320px, 50% - 20px));
+  width: min(440px, calc(100% - 48px));
   padding: 10px 12px 10px 18px;
   border-radius: 12px;
   background: var(--tinta);
   color: #fff;
   font-size: 14.5px;
   box-shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.55);
+}
+/* en el teléfono, abajo a todo lo ancho, como antes (en las pantallas completas y en la agenda) */
+.agenda[data-telefono] > .agenda-aviso,
+.agenda-pagina[data-telefono] > .agenda-aviso {
+  right: 20px;
+  width: calc(100% - 40px);
 }
 .agenda[data-telefono] > .agenda-aviso {
   position: fixed;

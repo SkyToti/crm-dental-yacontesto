@@ -85,6 +85,14 @@
   font-size: 18px;
   text-align: center;
 }
+/* En la PC y la tableta, en un renglón: en el iPad vertical, la de la bitácora se encogía al lado de su subtítulo y se
+   partía en «martes 13 de» y «octubre» (la holgura, CRM-H1). Ahora se acomoda el subtítulo. En el teléfono la navegación
+   va sola en su renglón y la fecha más larga («miércoles 30 de septiembre») puede bajar */
+@media (min-width: 641px) {
+  .agenda-fecha {
+    white-space: nowrap;
+  }
+}
 .agenda-flecha,
 .agenda-hoy {
   min-width: 44px;
@@ -1062,9 +1070,11 @@ button.agenda-celda:focus-visible {
   color: var(--tinta-2);
 }
 
-/* en la PC y la tableta, el aviso va sobre la nota al pie, no encima (su sombra la oscurecía: 3.8:1, medido en el prototipo) */
+/* En la PC y la tableta, el aviso va en la franja de la nota al pie, a la derecha (la holgura, CRM-H1): al lado de la
+   nota, no encima. Antes iba al centro y 64 px arriba, porque encima de la nota su sombra la oscurecía (3.8:1, medido en
+   el prototipo) */
 @media (min-width: 641px) {
   .agenda-pagina > .agenda-aviso {
-    bottom: 64px;
+    bottom: 16px;
   }
 }

@@ -119,6 +119,8 @@ export async function esperarAgenda(pagina: Page) {
  * sin que haya cómo desplazarse hasta él. La página recorta lo que se sale (`overflow-x: clip` en `.inicio`), así que
  * su ancho no lo ve: así se escapó la bitácora en el teléfono, con los filtros y los renglones cortados a la derecha y
  * «sin desborde» en verde.
+ *
+ * Y en la PC y la tableta, la fecha de la navegación va en un renglón (la holgura, CRM-H1).
  */
 export async function medidas(pagina: Page, donde: string, opciones: { encimados?: string } = {}) {
   const m = await pagina.evaluate((raiz) => {
@@ -246,6 +248,18 @@ export async function medidas(pagina: Page, donde: string, opciones: { encimados
             if (pisa(ca, cb) && seVe(ca, cb, t.el, u.el)) encimados.add(`«${t.texto.slice(0, 48)}» con «${u.texto.slice(0, 48)}»`);
           }
       }
+    // La fecha de la navegación va en un renglón en la PC y la tableta (la holgura, CRM-H1): en el iPad vertical, la de la
+    // bitácora se partía en «martes 13 de» y «octubre». En el teléfono puede bajar de renglón
+    const partidas =
+      innerWidth > 640
+        ? [...document.querySelectorAll(".agenda-fecha")].flatMap((el) => {
+            if (!el.checkVisibility()) return [];
+            const rango = document.createRange();
+            rango.selectNodeContents(el);
+            const renglones = new Set([...rango.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top)));
+            return renglones.size > 1 ? [`«${el.textContent?.trim()}» en ${renglones.size} renglones`] : [];
+          })
+        : [];
     return {
       ancho: document.documentElement.scrollWidth,
       ventana: window.innerWidth,
@@ -253,6 +267,7 @@ export async function medidas(pagina: Page, donde: string, opciones: { encimados
       salen: salen.slice(0, 5),
       cortados: cortados.slice(0, 5),
       verticales: verticales.slice(0, 5),
+      partidas,
       revisados: textos.length,
       encimados: [...encimados].slice(0, 5),
     };
@@ -262,11 +277,62 @@ export async function medidas(pagina: Page, donde: string, opciones: { encimados
     m.cortados.length ? `cortados en el borde: ${m.cortados.join(" · ")}` : "",
     m.encimados.length ? `encimados: ${m.encimados.join(" · ")}` : "",
     m.verticales.length ? `en vertical: ${m.verticales.join(" · ")}` : "",
+    m.partidas.length ? `fecha partida: ${m.partidas.join(" · ")}` : "",
   ];
   exigir(
-    m.ancho <= m.ventana && m.cortados.length === 0 && m.minimo >= 11 && m.encimados.length === 0 && m.verticales.length === 0 && m.revisados !== 0,
+    m.ancho <= m.ventana &&
+      m.cortados.length === 0 &&
+      m.minimo >= 11 &&
+      m.encimados.length === 0 &&
+      m.verticales.length === 0 &&
+      m.partidas.length === 0 &&
+      m.revisados !== 0,
     `${donde}: sin desborde (${m.ancho} de ${m.ventana} px) ni nada cortado en el borde, letra mínima de ${m.minimo} px y sin textos encimados (${m.revisados} textos)`,
     detalle.filter(Boolean).join(" · ") || (m.revisados === 0 ? `no encontré textos en ${opciones.encimados ?? "la pantalla"}` : ""),
+  );
+}
+
+/**
+ * El aviso flotante no tapa ningún botón, enlace ni campo que se vea (la holgura, CRM-H1). La revisión de 1.7 lo vio en
+ * 1280 × 800: tapaba a medias «Agendar cita» después del alta y «Cerrar la nota…» después de guardar el borrador; Diego
+ * decidió que va abajo a la derecha (las acciones de la app van a la izquierda). Se llama con el aviso a la vista. Lo
+ * que tapa otra capa (la agenda debajo de una pantalla abierta) no cuenta: se esconde el aviso un instante y se mira qué
+ * se ve en el centro de lo que se pisan.
+ */
+export async function avisoSinTapar(pagina: Page, donde: string) {
+  // Como las capturas: cuando ya terminó lo que se mueve. Sin esperar, la ficha todavía crecía desde su renglón y sus
+  // botones no estaban en su lugar: la primera versión de esta medida dio verde con «Agendar cita» tapado
+  await pagina.waitForTimeout(700);
+  const tapa = await pagina.evaluate(() => {
+    const aviso = document.querySelector<HTMLElement>(".agenda-aviso");
+    if (!aviso) return null;
+    const a = aviso.getBoundingClientRect();
+    const controles = [...document.querySelectorAll("button, a[href], input:not([type='hidden']), select, textarea, [role='button'], [role='tab']")].filter(
+      (el) => !aviso.contains(el) && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+    );
+    const visibilidad = aviso.style.visibility;
+    aviso.style.visibility = "hidden";
+    try {
+      return controles.flatMap((el) => {
+        const r = el.getBoundingClientRect();
+        const x1 = Math.max(a.left, r.left);
+        const x2 = Math.min(a.right, r.right);
+        const y1 = Math.max(a.top, r.top);
+        const y2 = Math.min(a.bottom, r.bottom);
+        if (x2 - x1 <= 1 || y2 - y1 <= 1) return [];
+        const arriba = document.elementFromPoint((x1 + x2) / 2, (y1 + y2) / 2);
+        if (!arriba || !(el === arriba || el.contains(arriba))) return [];
+        const nombre = el.getAttribute("aria-label") || el.textContent?.trim().slice(0, 40) || el.tagName.toLowerCase();
+        return [`«${nombre}» (${Math.round(x2 - x1)} × ${Math.round(y2 - y1)} px)`];
+      });
+    } finally {
+      aviso.style.visibility = visibilidad;
+    }
+  });
+  exigir(
+    tapa !== null && tapa.length === 0,
+    `${donde}: el aviso no tapa ningún botón ni campo`,
+    tapa === null ? "no hay ningún aviso a la vista" : `tapa ${tapa.slice(0, 4).join(" · ")}`,
   );
 }
 

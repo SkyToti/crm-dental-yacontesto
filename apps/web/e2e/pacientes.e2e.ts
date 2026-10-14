@@ -27,7 +27,7 @@ import { archivoDeImportacion, comoCsv, comoXlsx } from "@crm/db/semilla/importa
 import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { guardarCredenciales, prepararUsuariosDeEjemplo } from "@crm/db/semilla/usuarios";
-import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, medidas } from "./comun.ts";
+import { avisoSinTapar, bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, medidas } from "./comun.ts";
 
 const CAPTURAS = new URL("../../../capturas/1.3/", import.meta.url);
 const { captura, seguir, dejarConstancia } = capturas(CAPTURAS);
@@ -233,7 +233,15 @@ async function main() {
     await formulario.getByRole("button", { name: "Dar de alta" }).click();
     await pagina.getByRole("region", { name: `Ficha de ${nuevo.nombre}` }).waitFor();
     exigir(await pagina.getByText(`Se dio de alta a ${nuevo.nombre}.`).isVisible(), "la da de alta y abre su ficha, con el aviso");
+    // El aviso no tapa «Agendar cita» ni nada más (la holgura, CRM-H1): en la PC, la tableta y el teléfono, en sus 6 s
+    await avisoSinTapar(pagina, "El aviso del alta, en 1280 × 800");
     await captura(pagina, "5-alta-hecha.png");
+    for (const [ancho, alto] of [[1194, 834], [390, 844]] as const) {
+      await pagina.setViewportSize({ width: ancho, height: alto });
+      await pagina.waitForTimeout(300);
+      await avisoSinTapar(pagina, `El aviso del alta, en ${ancho} × ${alto}`);
+    }
+    await pagina.setViewportSize({ width: 1280, height: 800 });
     const [guardada] = await n.leer<{ id: string; telefono: string; curp: string; creado_por: string }>(
       "pacientes",
       `select=id,telefono,curp,creado_por&${EMPRESA}&nombre=eq.${encodeURIComponent(nuevo.nombre)}`,
