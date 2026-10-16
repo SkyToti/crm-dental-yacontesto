@@ -461,8 +461,9 @@ function LlavesDeWhatsapp({ supabase, opcion, personas, nombreDe, alRevocar }: {
         Recepcionista de WhatsApp
       </h2>
       <p className="llaves-que">
-        Cada llave conecta el bot de WhatsApp de una sucursal con esta agenda. Si se filtra o cambian de bot, revócala: desde ese instante ya
-        no agenda.
+        Cada llave conecta el bot de WhatsApp de una sucursal con esta agenda. Con ella agenda y, para el recordatorio del día anterior, ve el
+        teléfono y el primer nombre de quien tiene cita mañana. Si se filtra o cambian de bot, revócala: desde ese instante ya no agenda ni ve
+        nada.
       </p>
       {error && (
         <p className="campo-error" role="alert">

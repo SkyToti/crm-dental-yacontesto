@@ -10,7 +10,9 @@
  *    la versión vieja y cancelar. Cada paso se coteja contra la base con la llave secreta. Con la llave, directo a la
  *    API de datos como el asistente: ni un paciente. Desde F2.2: clinica (el catálogo con su precio exacto, la semana de
  *    Norte y sus días distintos, con su contrato) es lo que dice la base, y crear, buscar y mover dicen el doctor de la
- *    cita, el mismo que tiene en la base.
+ *    cita, el mismo que tiene en la base. Desde F2.3: por-recordar trae justo las citas de mañana en Norte que dice la
+ *    base (con el teléfono y el primer nombre, nada más), el recordatorio se aparta una sola vez, confirmar anota el «sí»
+ *    (por WhatsApp, sin subir la versión) y la bitácora lo dice con la cuenta del asistente.
  * 3. Carrera: recepción de Norte (por la API, con aal2) y la puerta van por el mismo hueco a la vez, 5 veces: gana una.
  * 4. En pantalla (Playwright, 1280 × 800): recepción de Norte ve las citas de WhatsApp con su punto, y una nueva le
  *    llega en vivo; ve el pre-registro en Pacientes y lo completa. La dueña revoca la llave en «Personal», y la puerta
@@ -25,7 +27,18 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { createServer } from "vite";
 import { lunesDe, masDias, minutoLocal } from "@crm/dominio/agenda";
-import { CITA_DEL_ASISTENTE, RESPUESTA_CLINICA, fechasDistintas, horaDelContrato, semanaDeLaSucursal, type Tramo } from "@crm/dominio/asistente";
+import {
+  CITA_BUSCADA,
+  CITA_DEL_ASISTENTE,
+  RESPUESTA_CLINICA,
+  RESPUESTA_CONFIRMAR,
+  RESPUESTA_POR_RECORDAR,
+  RESPUESTA_RECORDATORIO,
+  fechasDistintas,
+  horaDelContrato,
+  semanaDeLaSucursal,
+  type Tramo,
+} from "@crm/dominio/asistente";
 import { DOMINIO_DEL_ASISTENTE, correoDelAsistente, leerLlave } from "@crm/dominio/llave";
 import { totp } from "@crm/dominio/totp";
 import { fechaLocalYMD, instanteLocal } from "@crm/dominio/tiempo";
@@ -261,7 +274,8 @@ async function main() {
     );
     const doctoresDeBuscar = buscadas.cuerpo.citas.map((c: { id: string; doctor: string | null }) => c.doctor === doctorDe(c.id === cita1.id ? f1?.doctor_id : f2?.doctor_id));
     exigir(
-      doctoresDeBuscar.length === 2 && doctoresDeBuscar.every(Boolean) && buscadas.cuerpo.citas.every((c: unknown) => CITA_DEL_ASISTENTE.safeParse(c).success),
+      // desde F2.3, la cita de buscar trae además su confirmación y su recordatorio (CITA_BUSCADA)
+      doctoresDeBuscar.length === 2 && doctoresDeBuscar.every(Boolean) && buscadas.cuerpo.citas.every((c: unknown) => CITA_BUSCADA.safeParse(c).success),
       "y cada una con su doctor, el de la base (con el otro doctor, la de su hermana)",
       JSON.stringify(buscadas.cuerpo.citas.map((c: { doctor: string | null }) => c.doctor)),
     );
@@ -291,6 +305,68 @@ async function main() {
     const { data: suAgenda } = await comoAsistente.from("citas").select("id").eq("sucursal_id", norte).limit(5);
     exigir((susPacientes ?? []).length === 0 && (suAgenda ?? []).length > 0, "con la llave, como el asistente: ve la agenda de Norte y ni un paciente");
     exigir(!respuestas.some((r) => r.includes("WhatsApp (ficticia)")), "y ninguna respuesta de la puerta trae un nombre de paciente");
+
+    // ── F2.3: el recordatorio del día anterior y lo que contesta el paciente (docs/decisiones/0016) ──
+    const manana = masDias(hoy, 1);
+    console.log(`\n   F2.3, el recordatorio y la confirmación (mañana, ${manana}, en Norte):`);
+    // Una cita de mañana para el teléfono de la prueba (su pre-registro), puesta directo en la base: mañana puede no haber
+    // horario en Norte y la puerta no agenda fuera de él. A las 20:00, donde no estorba a nadie de la semilla
+    const deManana = crypto.randomUUID();
+    await n.insertar("citas", [
+      {
+        id: deManana,
+        empresa_id: EMPRESA_EJEMPLO,
+        sucursal_id: norte,
+        doctor_id: solis.id,
+        paciente_id: f1!.paciente_id,
+        rango: `[${local(20 * 60, manana).toISOString()},${local(20 * 60 + 30, manana).toISOString()})`,
+        estado: "agendada",
+      },
+    ]);
+    try {
+      const lista = await puerta("por-recordar", {});
+      const contratoDeLaLista = RESPUESTA_POR_RECORDAR.safeParse(lista.cuerpo);
+      exigir(lista.status === 200 && contratoDeLaLista.success, "por-recordar: 200, y cumple su contrato (estricto: nada de más)", contratoDeLaLista.success ? "" : JSON.stringify(contratoDeLaLista.error.issues).slice(0, 300));
+      exigir(lista.cuerpo.fecha === manana && lista.cuerpo.zona === ZONA, `la lista es de mañana (${lista.cuerpo.fecha}) en la hora de Norte`);
+      const laDeLaPrueba = (lista.cuerpo.citas ?? []).find((c: { id: string }) => c.id === deManana);
+      exigir(laDeLaPrueba?.telefono === E164 && laDeLaPrueba?.nombre === "Paciente", `trae la de la prueba con su teléfono en E.164 y solo el primer nombre («${laDeLaPrueba?.nombre}»)`);
+      // lo que dice la base: las agendadas de mañana en Norte sin recordatorio ni respuesta, de pacientes con teléfono
+      const deLaBase = await n.leer<{ id: string; paciente_id: string }>(
+        "citas",
+        `select=id,paciente_id&sucursal_id=eq.${norte}&estado=eq.agendada&inicio=gte.${local(0, manana).toISOString()}&inicio=lt.${local(0, masDias(manana, 1)).toISOString()}&confirmacion=is.null&recordatorio_en=is.null`,
+      );
+      const pacientesDeLaBase = [...new Set(deLaBase.map((c) => c.paciente_id))];
+      const conTelefono = pacientesDeLaBase.length ? await n.leer<{ id: string }>("pacientes", `select=id&id=in.(${pacientesDeLaBase.join(",")})&telefono=not.is.null`) : [];
+      const esperadas = deLaBase.filter((c) => conTelefono.some((p) => p.id === c.paciente_id)).map((c) => c.id).sort();
+      exigir(
+        JSON.stringify((lista.cuerpo.citas ?? []).map((c: { id: string }) => c.id).sort()) === JSON.stringify(esperadas),
+        `y son justo las ${esperadas.length} de mañana en Norte que dice la base, sin recordatorio ni respuesta`,
+      );
+      exigir(!/\(ficticia\)|\(ficticio\)/.test(JSON.stringify(lista.cuerpo)), "ningún nombre completo de paciente");
+
+      const apartar = await puerta("recordatorio", { cita: deManana, version: 1, accion: "apartar" });
+      exigir(apartar.status === 200 && RESPUESTA_RECORDATORIO.safeParse(apartar.cuerpo).success && apartar.cuerpo.resultado === "listo", "recordatorio: la aparta antes de mandarla");
+      exigir((await puerta("recordatorio", { cita: deManana, version: 1, accion: "apartar" })).cuerpo.resultado === "ya", "otro corrido que llega después: «ya» (no sale dos veces)");
+      const [apartada] = await n.leer<{ recordatorio_en: string | null; version: number }>("citas", `select=recordatorio_en,version&id=eq.${deManana}`);
+      exigir(!!apartada?.recordatorio_en && apartada.version === 1, "en la base, con su hora, y la versión no subió");
+      exigir(!((await puerta("por-recordar", {})).cuerpo.citas ?? []).some((c: { id: string }) => c.id === deManana), "y ya no sale en la lista de por recordar");
+
+      exigir((await puerta("confirmar", { telefono: "5210000009999", cita: deManana, respuesta: "confirmada" })).status === 404, "confirmar con otro teléfono: 404");
+      const confirmar = await puerta("confirmar", { telefono: TELEFONO, cita: deManana, version: 1, respuesta: "confirmada" });
+      exigir(confirmar.status === 200 && RESPUESTA_CONFIRMAR.safeParse(confirmar.cuerpo).success && confirmar.cuerpo.resultado === "listo", "confirmar: el «sí» del paciente queda anotado");
+      const [confirmada] = await n.leer<{ confirmacion: string | null; confirmacion_origen: string | null; version: number }>("citas", `select=confirmacion,confirmacion_origen,version&id=eq.${deManana}`);
+      exigir(confirmada?.confirmacion === "confirmada" && confirmada.confirmacion_origen === "whatsapp" && confirmada.version === 1, "en la base: confirmada, por WhatsApp (lo pone la base), sin subir la versión");
+      const enBuscar = ((await puerta("buscar", { telefono: TELEFONO })).cuerpo.citas ?? []).find((c: { id: string }) => c.id === deManana);
+      exigir(enBuscar?.confirmacion === "confirmada" && !!enBuscar.recordatorio && CITA_BUSCADA.safeParse(enBuscar).success, "buscar la trae confirmada y con su recordatorio");
+      const bitacora = await n.leer<{ usuario_id: string; campos: string[] }>("bitacora", `select=usuario_id,campos&tabla=eq.public.citas&fila_id=eq.${deManana}&operacion=eq.cambio&order=id`);
+      exigir(
+        bitacora.length === 2 && bitacora.every((r) => r.usuario_id === emitida.usuario) && bitacora[0]!.campos.includes("recordatorio_en") && bitacora[1]!.campos.includes("confirmacion"),
+        "la bitácora anota el recordatorio y la confirmación con la cuenta del asistente",
+        JSON.stringify(bitacora),
+      );
+    } finally {
+      await n.borrar("citas", `id=eq.${deManana}`);
+    }
 
     // ── 3. La carrera ──
     console.log("\n3. Carrera: recepción de Norte (por la API) y la puerta van por el mismo hueco a la vez (de 15:00 en adelante solo atiende Solís):");

@@ -14,6 +14,12 @@
  * 4. Recepción de Norte mira el jueves en la agenda (Playwright). `npm run simulate` del bot manda los mensajes del
  *    paciente como los mandaría WhatsApp; el bot consulta el CRM y agenda, y la confirmación nombra al doctor (F2.2).
  * 5. La cita aparece en la pantalla de recepción en vivo, con el punto de WhatsApp: captura.
+ * 6. F2.3: Rosa (ficticia) tiene cita mañana en Norte. El cron de los recordatorios corre contra un Meta falso en local
+ *    (bot.ts: metaFalso) y le manda una vez la plantilla, con su primer nombre, la clínica, el día y la hora; otro corrido
+ *    no manda nada. Rosa toca «Sí, ahí estaré» (npm run simulate --boton): el bot usa confirmar_cita, la cita queda
+ *    confirmada por WhatsApp en el CRM y la agenda de recepción lo ve en vivo, con su ficha («Confirmó por WhatsApp · …»).
+ *    Después recepción anota por teléfono que siempre no puede. Al terminar, Rosa se va y las citas de la semilla de
+ *    mañana se quedan sin el recordatorio que les apartó el cron (a ellas les llegó solo al Meta falso).
  *
  * Trabaja en el jueves de dentro de 3 semanas en Norte (ese día solo atiende Solís). La cita se queda, para verla en la
  * app; la siguiente corrida de esta prueba, de e2e:dia o de e2e:asistente borra la cuenta del asistente y lo suyo. El
@@ -22,15 +28,15 @@
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser } from "playwright";
 import { createServer } from "vite";
-import { minutoLocal } from "@crm/dominio/agenda";
-import { fechaLocalYMD } from "@crm/dominio/tiempo";
+import { masDias, minutoLocal } from "@crm/dominio/agenda";
+import { fechaLocalYMD, instanteLocal } from "@crm/dominio/tiempo";
 import { emitirLlave } from "@crm/db/semilla/llave";
 import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { prepararUsuariosDeEjemplo } from "@crm/db/semilla/usuarios";
 import { rangoDe } from "../src/datos/rango.ts";
-import { arrancarBot, configDelBot, juevesDelBot, llaveDeAnthropic, quitarAsistentesViejos, type Bot } from "./bot.ts";
-import { bien, capturas, enClinica, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, irAlDia, salirDeClinica } from "./comun.ts";
+import { arrancarBot, configDelBot, correrRecordatorios, juevesDelBot, llaveDeAnthropic, metaFalso, quitarAsistentesViejos, type Bot } from "./bot.ts";
+import { bien, capturas, enClinica, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, irAlDia, medidas, salirDeClinica } from "./comun.ts";
 
 const CAPTURAS = new URL("../../../capturas/1.5/", import.meta.url);
 const { captura, seguir, dejarConstancia } = capturas(CAPTURAS);
@@ -49,6 +55,24 @@ const PRECIO_DEL_CONFIG = "$555 MXN";
 // Los dos pacientes que preguntan el precio, cada uno en su conversación (lada 000: ficticios)
 const PACIENTE_ANTES = "5210000004301";
 const PACIENTE_DESPUES = "5210000004302";
+// F2.3: Rosa tiene cita mañana y le sale el recordatorio. Ids fijos (ficticios): así una corrida que se quedó a medias
+// se limpia al empezar la siguiente
+const ROSA = "f2300000-0000-4000-8000-000000000001";
+const CITA_DE_ROSA = "f2300000-0000-4000-8000-000000000002";
+const ROSA_E164 = "+520000004303";
+const ROSA_WHATSAPP = "5210000004303"; // como la identifica WhatsApp: con el 1 de los celulares de México
+const PUERTO_META = 3020;
+const INICIO_DE_LA_PRUEBA = new Date().toISOString();
+const MANANA = masDias(hoy, 1);
+const DIAS_DE_LA_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const MANANA_DICHO = `${DIAS_DE_LA_SEMANA[new Date(`${MANANA}T12:00:00Z`).getUTCDay()]} ${Number(MANANA.slice(8))} de ${MESES[Number(MANANA.slice(5, 7)) - 1]}`;
+const mananaA = (min: number) => instanteLocal(`${MANANA}T${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}:00`, ZONA);
+/** Rosa y su cita se van (las pone la prueba) */
+async function quitarARosa() {
+  await n.borrar("citas", `paciente_id=eq.${ROSA}`);
+  await n.borrar("pacientes", `id=eq.${ROSA}`);
+}
 
 async function main() {
   const anthropic = await llaveDeAnthropic();
@@ -58,6 +82,7 @@ async function main() {
   const norte = credenciales.find((c) => c.clave === "norte")!;
   const duena = credenciales.find((c) => c.clave === "duena")!;
   await quitarAsistentesViejos(n);
+  await quitarARosa(); // F2.3: si una corrida anterior se quedó a medias
   // si una corrida anterior se quedó a medias, la limpieza regresa al precio de la semilla
   await n.cambiar("servicios", `${EMPRESA}&nombre=eq.Limpieza`, { precio: PRECIO_DE_LA_SEMILLA });
   const emitida = await emitirLlave(n, { empresa: EMPRESA_EJEMPLO, sucursal: "Norte", nombre: "Recepcionista de WhatsApp de Norte (prueba con el bot)" });
@@ -156,6 +181,87 @@ async function main() {
     await enPantalla.waitFor({ timeout: 15_000 });
     exigir((await enPantalla.locator(".agenda-cita-whatsapp").count()) === 1, "y aparece en vivo en la pantalla de recepción, con el punto de WhatsApp");
     await captura(pN, "6-whatsapp-simulado.png");
+
+    // ── F2.3: el recordatorio del día anterior, y el «sí» del paciente llega en vivo a la agenda ──
+    console.log(`\n   F2.3, el recordatorio de mañana (${MANANA}) y lo que contesta la paciente:`);
+    const [norteId, solisId] = [
+      (await n.leer<{ id: string }>("sucursales", `select=id&${EMPRESA}&nombre=eq.Norte`))[0]!.id,
+      (await n.leer<{ id: string }>("doctores", `select=id&${EMPRESA}&cedula=eq.0000004`))[0]!.id,
+    ];
+    await n.insertar("pacientes", [{ id: ROSA, empresa_id: EMPRESA_EJEMPLO, nombre: "Rosa Recordatorio (ficticia)", telefono: ROSA_E164 }]);
+    // Su cita de mañana en Norte, puesta como la agendaría recepción: en el primer hueco de Solís desde las 9:00
+    let suHora = -1;
+    for (let min = 9 * 60; min <= 18 * 60 && suHora < 0; min += 30) {
+      const ok = await n
+        .insertar("citas", [{ id: CITA_DE_ROSA, empresa_id: EMPRESA_EJEMPLO, sucursal_id: norteId, doctor_id: solisId, paciente_id: ROSA, rango: `[${mananaA(min).toISOString()},${mananaA(min + 30).toISOString()})`, estado: "agendada" }])
+        .then(() => true, () => false);
+      if (ok) suHora = min;
+    }
+    exigir(suHora > 0, `Rosa Recordatorio (ficticia) tiene cita mañana en Norte a las ${Math.floor(suHora / 60)}:${String(suHora % 60).padStart(2, "0")} con Solís`);
+
+    const meta = await metaFalso(PUERTO_META);
+    try {
+      const corrido = await correrRecordatorios({ crm: `http://localhost:${PUERTO_CRM}`, llave: emitida.llave, meta: PUERTO_META, config });
+      const resumen = corrido.registro.find((r) => r.includes("📬 [RECORDATORIOS]")) ?? "(sin resumen)";
+      exigir(corrido.codigo === 0, `el cron corre y termina bien (código ${corrido.codigo})`, corrido.registro.slice(-8).join(" | "));
+      console.log(`   ${resumen.trim()}`);
+      const aRosa = meta.recibidos.filter((m) => m.a === ROSA_WHATSAPP);
+      const hora = `${suHora / 60 % 12 === 0 ? 12 : Math.floor(suHora / 60) % 12}:${String(suHora % 60).padStart(2, "0")} ${suHora < 12 * 60 ? "a.m." : "p.m."}`;
+      exigir(
+        aRosa.length === 1 && aRosa[0]!.plantilla === "recordatorio_de_cita" && aRosa[0]!.idioma === "es_MX" &&
+          JSON.stringify(aRosa[0]!.valores) === JSON.stringify(["Rosa", "Clínica Dental Ejemplo (ficticia)", MANANA_DICHO, hora]),
+        `a Rosa le sale una vez la plantilla, con su primer nombre, la clínica, «mañana ${MANANA_DICHO}» y la hora (${hora})`,
+        JSON.stringify(aRosa),
+      );
+      exigir(meta.recibidos.every((m) => m.plantilla === "recordatorio_de_cita"), `todo lo que salió es la plantilla (${meta.recibidos.length} recordatorios de mañana en Norte, al Meta falso)`);
+      const [apartada] = await n.leer<{ recordatorio_en: string | null }>("citas", `select=recordatorio_en&id=eq.${CITA_DE_ROSA}`);
+      exigir(!!apartada?.recordatorio_en, "en el CRM, su cita ya tiene su recordatorio");
+      const antes = meta.recibidos.length;
+      const otroCorrido = await correrRecordatorios({ crm: `http://localhost:${PUERTO_CRM}`, llave: emitida.llave, meta: PUERTO_META, config });
+      exigir(otroCorrido.codigo === 0 && meta.recibidos.length === antes, "el cron otra vez (el de las 13:00): no manda nada, ni a ella ni a nadie");
+    } finally {
+      await meta.cerrar();
+    }
+
+    // Recepción mira mañana, en vivo
+    await irAlDia(pN, MANANA);
+    await pN.getByText("En vivo", { exact: true }).waitFor({ timeout: 15_000 });
+    const suBloque = pN.locator(`[data-cita="${CITA_DE_ROSA}"]`);
+    await suBloque.waitFor({ timeout: 15_000 });
+    exigir((await suBloque.getAttribute("data-confirmacion")) === null, "recepción ve mañana la cita de Rosa, todavía sin confirmar");
+
+    // La paciente toca «Sí, ahí estaré» (y, si el bot le pregunta de cuál cita, le dice que la de mañana)
+    let confirmada = false;
+    const respuestasDeRosa = await bot.conversar(
+      ["🔘 Sí, ahí estaré", "Sí, la de mañana", "Sí, confírmala por favor"],
+      async () => {
+        const [c] = await n.leer<{ confirmacion: string | null; confirmacion_origen: string | null }>("citas", `select=confirmacion,confirmacion_origen&id=eq.${CITA_DE_ROSA}`);
+        confirmada = c?.confirmacion === "confirmada" && c.confirmacion_origen === "whatsapp";
+        return confirmada;
+      },
+      ROSA_WHATSAPP,
+    );
+    exigir(confirmada, `el «sí» quedó anotado en el CRM: confirmada, por WhatsApp (${respuestasDeRosa.length} mensaje(s) de la paciente)`);
+    exigir(!respuestasDeRosa.some((r) => r.includes("Te comunico con el equipo")), "y el bot no la pasó a una persona (el candado no se disparó)", respuestasDeRosa.join(" | "));
+    await pN.locator(`[data-cita="${CITA_DE_ROSA}"][data-confirmacion="confirmada"]`).waitFor({ timeout: 15_000 });
+    bien("la agenda de recepción lo ve en vivo: la cita se marca como confirmada");
+    await captura(pN, "8-recordatorio-confirmado.png");
+    await suBloque.click();
+    const ficha = pN.locator(`[data-ficha="${CITA_DE_ROSA}"]`);
+    await ficha.waitFor();
+    const dicho = (await ficha.locator("dd[data-confirmacion]").textContent()) ?? "";
+    exigir(/^Confirmó por WhatsApp · /.test(dicho), `y su ficha dice quién y cuándo: «${dicho}»`);
+    await captura(pN, "9-ficha-confirmada.png");
+    await medidas(pN, "la ficha de la cita confirmada en 1280");
+
+    // Rosa llama: siempre no puede. Recepción lo anota desde la ficha
+    await ficha.getByRole("button", { name: "Avisó que no puede", exact: true }).click();
+    await pN.locator(`[data-cita="${CITA_DE_ROSA}"][data-confirmacion="no_puede"]`).waitFor({ timeout: 15_000 });
+    const [porTelefono] = await n.leer<{ confirmacion: string | null; confirmacion_origen: string | null }>("citas", `select=confirmacion,confirmacion_origen&id=eq.${CITA_DE_ROSA}`);
+    exigir(porTelefono?.confirmacion === "no_puede" && porTelefono.confirmacion_origen === "recepcion", "recepción anota por teléfono que no puede: en la base, «no_puede» por recepción");
+    await suBloque.click();
+    exigir(/^Avisó que no puede venir \(lo anotó recepción\) · /.test((await pN.locator(`[data-ficha="${CITA_DE_ROSA}"] dd[data-confirmacion]`).textContent()) ?? ""), "y la ficha lo dice");
+    await captura(pN, "10-recepcion-no-puede.png");
     console.log(`   El modelo contestó ${bot.vueltas()} veces (cada vuelta, en el registro del bot: 📊 Tokens).`);
   } catch (e) {
     await dejarConstancia();
@@ -167,6 +273,9 @@ async function main() {
     await servidor.close();
     // la limpieza regresa al precio de la semilla (lo cambió la dueña en la prueba)
     await n.cambiar("servicios", `${EMPRESA}&nombre=eq.Limpieza`, { precio: PRECIO_DE_LA_SEMILLA }).catch((e: Error) => console.error(`No se pudo regresar el precio: ${e.message}`));
+    // F2.3: Rosa y su cita se van, y las citas de la semilla de mañana se quedan sin el recordatorio que les apartó el cron
+    await quitarARosa().catch((e: Error) => console.error(`No se pudo quitar a Rosa: ${e.message}`));
+    await n.cambiar("citas", `${EMPRESA}&recordatorio_en=gte.${INICIO_DE_LA_PRUEBA}`, { recordatorio_en: null }).catch((e: Error) => console.error(`No se pudieron quitar los recordatorios: ${e.message}`));
   }
 
   console.log(fallas.length === 0 ? "\nTODO EN VERDE." : `\n${fallas.length} FALLA(S):\n - ${fallas.join("\n - ")}`);

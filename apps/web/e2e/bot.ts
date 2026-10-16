@@ -79,6 +79,71 @@ function entornoDelBot(extra: Record<string, string>): NodeJS.ProcessEnv {
   return { ...limpio, ...extra };
 }
 
+/** Lo que recibió el Meta falso: a quién, la plantilla y sus valores */
+export interface EnvioAMeta {
+  a: string;
+  plantilla: string | null;
+  idioma: string | null;
+  valores: string[];
+}
+
+/**
+ * Un Meta falso en local (F2.3): recibe lo que el bot manda a /v25.0/<número>/messages (con WHATSAPP_API_BASE apuntando
+ * aquí), lo anota y contesta como Meta, con su wamid. Así el recordatorio sale «de verdad» por la red sin llegarle a
+ * nadie: los números de la prueba y de la semilla son ficticios, y aquí ni siquiera salen de la PC.
+ */
+export async function metaFalso(puerto: number): Promise<{ recibidos: EnvioAMeta[]; cerrar: () => Promise<void> }> {
+  const { createServer } = await import("node:http");
+  const recibidos: EnvioAMeta[] = [];
+  const servidor = createServer((req, res) => {
+    let cuerpo = "";
+    req.on("data", (d: Buffer) => (cuerpo += d.toString()));
+    req.on("end", () => {
+      const m = JSON.parse(cuerpo || "{}");
+      recibidos.push({
+        a: m.to,
+        plantilla: m.template?.name ?? null,
+        idioma: m.template?.language?.code ?? null,
+        valores: (m.template?.components?.[0]?.parameters ?? []).map((p: { text: string }) => p.text),
+      });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ messaging_product: "whatsapp", contacts: [{ input: m.to, wa_id: m.to }], messages: [{ id: `wamid.FALSO${recibidos.length}` }] }));
+    });
+  });
+  await new Promise<void>((listo) => servidor.listen(puerto, listo));
+  return { recibidos, cerrar: () => new Promise((listo) => servidor.close(() => listo())) };
+}
+
+/**
+ * Un corrido del cron de los recordatorios (F2.3; `npm run recordatorios` en Railway), en local: con el CRM que se
+ * prueba y el Meta falso. Sin Supabase: la conversación de cada paciente vive en la memoria de ESE proceso, así que el
+ * bot de la prueba no ve el recordatorio en su conversación (en producción los dos usan el mismo Supabase); por eso
+ * buscar_mis_citas dice qué cita espera respuesta. Devuelve su código de salida y su registro.
+ */
+export async function correrRecordatorios(o: { crm: string; llave: string; meta: number; config: object }): Promise<{ codigo: number | null; registro: string[] }> {
+  const vacio = fileURLToPath(new URL("../../../.pruebas/bot-sin-env", import.meta.url));
+  writeFileSync(vacio, "# vacío: el cron de la prueba no lee el .env de verdad\n");
+  const registro: string[] = [];
+  const proceso = spawn(process.execPath, ["--import", "tsx", "src/cron-recordatorios.ts"], {
+    cwd: BOT,
+    env: entornoDelBot({
+      DOTENV_CONFIG_PATH: vacio,
+      CLINIC_CONFIG_JSON: JSON.stringify(o.config),
+      CRM_URL: o.crm,
+      CRM_LLAVE: o.llave,
+      WHATSAPP_TOKEN: "token-de-prueba",
+      WHATSAPP_PHONE_NUMBER_ID: "111",
+      WHATSAPP_VERIFY_TOKEN: "verifica",
+      WHATSAPP_API_BASE: `http://localhost:${o.meta}/v25.0`,
+      WHATSAPP_PLANTILLA_RECORDATORIO: "recordatorio_de_cita",
+    }),
+  });
+  proceso.stdout?.on("data", (d: Buffer) => registro.push(...d.toString().split(/\r?\n/)));
+  proceso.stderr?.on("data", (d: Buffer) => registro.push(...d.toString().split(/\r?\n/)));
+  const codigo = await new Promise<number | null>((fin) => proceso.on("close", fin));
+  return { codigo, registro };
+}
+
 export interface Bot {
   /** todo lo que el bot escribió en su registro */
   registro: string[];
@@ -88,7 +153,7 @@ export interface Bot {
   /**
    * Manda los mensajes del paciente uno por uno, imprime cada respuesta y para en cuanto `listo` dice que sí. Devuelve
    * lo que contestó el bot a cada uno. Con `de`, desde otro número (otra conversación; F2.2): el de siempre es el de
-   * `npm run simulate`
+   * `npm run simulate`. Un texto que empieza con «🔘 » es un toque en ese botón del recordatorio (F2.3)
    */
   conversar(textos: string[], listo: () => Promise<boolean>, de?: string): Promise<string[]>;
   /** cuántas veces contestó el modelo (cada vuelta deja «📊 Tokens» en el registro) */
@@ -135,7 +200,8 @@ export async function arrancarBot(o: { crm: string; llave: string; anthropic: st
       const respuestas: string[] = [];
       for (const texto of textos) {
         const antes = registro.length;
-        const argumentos = ["--import", "tsx", "scripts/simulate.ts", ...(de ? ["--de", de] : []), texto];
+        const boton = texto.startsWith("🔘 ");
+        const argumentos = ["--import", "tsx", "scripts/simulate.ts", ...(de ? ["--de", de] : []), ...(boton ? ["--boton", texto.slice(3)] : [texto])];
         const simulate = spawn(process.execPath, argumentos, { cwd: BOT, env: entornoDelBot({ PORT: String(o.puerto) }) });
         await new Promise((fin) => simulate.on("close", fin));
         console.log(`   👤 ${texto}`);
