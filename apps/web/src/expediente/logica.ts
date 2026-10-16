@@ -4,6 +4,14 @@
  */
 import type { NotaLeida } from "./datos";
 
+/**
+ * El lugar que propone un consentimiento nuevo (9.6.9.9 de la NOM-013): la sucursal y, si el dueño ya lo puso en «Clínica»,
+ * su domicilio (F2.1, lo abierto de 0010). Quien lo llena lo puede cambiar
+ */
+export function lugarDelConsentimiento(sucursal: { nombre: string; domicilio?: string | null }): string {
+  return sucursal.domicilio ? `${sucursal.nombre}, ${sucursal.domicilio}` : sucursal.nombre;
+}
+
 /** «8 oct 2026, 20:41», en la hora de la sucursal */
 export function fechaHora(iso: string, zona: string): string {
   return new Date(iso)

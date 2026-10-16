@@ -336,6 +336,15 @@ export async function avisoSinTapar(pagina: Page, donde: string) {
   );
 }
 
+/** Elige la opción de un campo cuyo texto empieza así («Limpieza · 45 min»): desde F2.1, el servicio sigue con su precio */
+export async function elegirPorInicio(campo: Locator, inicio: string) {
+  const valor = await campo
+    .locator("option")
+    .evaluateAll((os, i) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? "").startsWith(i))?.value ?? null, inicio);
+  if (valor === null) throw new Error(`no hay ninguna opción que empiece con «${inicio}»`);
+  await campo.selectOption(valor);
+}
+
 // ── La agenda en pantalla ────────────────────────────────────────────────────────────────────────────
 // (de agenda.e2e.ts, 1.4; también los usan asistente.e2e.ts, whatsapp.e2e.ts y el guion del día, 1.7)
 

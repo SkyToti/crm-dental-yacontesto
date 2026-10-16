@@ -43,6 +43,15 @@ export const IconoEquipo = (p: P) => (
   </Base>
 );
 
+/** Clínica (F2.1): la fachada del consultorio, con su puerta */
+export const IconoClinica = (p: P) => (
+  <Base {...p}>
+    <path d="M4.5 19.5V9.2L12 4.5l7.5 4.7v10.3Z" />
+    <path d="M10 19.5v-4.8h4v4.8" opacity=".75" />
+    <path d="M12 8.6v3.2M10.4 10.2h3.2" opacity=".75" />
+  </Base>
+);
+
 /** La bitácora (1.7): renglones con su hora, como un registro */
 export const IconoBitacora = (p: P) => (
   <Base {...p}>

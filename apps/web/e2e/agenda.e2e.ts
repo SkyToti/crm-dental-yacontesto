@@ -41,6 +41,7 @@ import {
   clicEnHueco,
   clienteDeLaApi,
   codigoDe,
+  elegirPorInicio,
   enLaFicha,
   entrar,
   esperarAgenda,
@@ -309,7 +310,7 @@ async function main() {
     const nombreA = (await opcion.textContent()) ?? "";
     exigir(/gonz[aá]lez/i.test(nombreA), `«Gonzales» encuentra a ${nombreA}`);
     await opcion.click();
-    await nueva.getByLabel("Servicio").selectOption({ label: "Limpieza · 45 min" });
+    await elegirPorInicio(nueva.getByLabel("Servicio"), "Limpieza · 45 min");
     await nueva.getByLabel("Doctor").selectOption({ label: "Dr. Solís" });
     await medidas(pN, "La cita nueva en 1280");
     await captura(pN, "2-cita-nueva.png");

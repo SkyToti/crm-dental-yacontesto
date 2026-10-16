@@ -797,8 +797,12 @@ button.agenda-celda:focus-visible {
 }
 
 /* la cita nueva */
+/* minmax(0, 1fr) y min-width: 0: un <select> mide su opción más larga y, sin esto, ensancha la hoja (en 390, la cita nueva
+   se salía por la derecha cuando el servicio empezó a llevar su precio, F2.1) */
 .agenda-campo {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 4px;
   margin-top: 6px;
   font-size: 13.5px;
@@ -806,6 +810,7 @@ button.agenda-celda:focus-visible {
 }
 .agenda-campo input,
 .agenda-campo select {
+  min-width: 0;
   min-height: 44px;
   padding: 0 12px;
   border: 0;
@@ -1094,7 +1099,7 @@ button.agenda-celda:focus-visible {
 
 /* ── Lo de por fecha y el motivo de una cancelación (F2.1) ─────────────────────────────────────────── */
 /* Un día cerrado: en tinta sobre la pastilla, a todo lo ancho del resumen. No es ámbar: el ámbar es un choque */
-.agenda-cerrado {
+.agenda-dia-cerrado {
   flex-basis: 100%;
   margin: 0;
   padding: 9px 14px;
@@ -1104,7 +1109,7 @@ button.agenda-celda:focus-visible {
   font-size: 15px;
   line-height: 1.35;
 }
-.agenda-cerrado strong {
+.agenda-dia-cerrado strong {
   font-weight: 600;
 }
 .agenda-no-vienen {

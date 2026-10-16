@@ -1,6 +1,6 @@
 /**
  * Lo que no se ve al abrir baja aparte (subfase 1.7): Pacientes (con Zod), el expediente (con la firma), Importar,
- * Personal, la bitácora y la cita nueva. Así la primera pantalla (entrar) y la agenda no esperan a lo que solo abre
+ * Personal, la bitácora, la cita nueva y, desde F2.1, «Clínica». Así la primera pantalla (entrar) y la agenda no esperan a lo que solo abre
  * alguien a veces. Es el truco de src/perezosas.ts del prototipo: mientras no llega, React.lazy; ya llegado, el
  * componente tal cual. React.lazy suspendería el primer dibujo aunque el módulo ya estuviera, y React retrasa ~300 ms
  * lo que sale de un Suspense: para entonces el botón de origen ya cambió y la pantalla no crecería desde él (layoutId).
@@ -84,7 +84,8 @@ const importar = perezosa(() => import("./pacientes/Importar"));
 const personal = perezosa(() => import("./clinica/Personal"));
 const fichaNueva = perezosa(() => import("./agenda/FichaNueva"));
 const bitacora = perezosa(() => import("./bitacora/Bitacora"));
-const todas = [pacientes, expediente, importar, personal, fichaNueva, bitacora];
+const configuracion = perezosa(() => import("./configuracion/Configuracion"));
+const todas = [pacientes, expediente, importar, personal, fichaNueva, bitacora, configuracion];
 
 export const Pacientes = pacientes.Componente;
 export const Expediente = expediente.Componente;
@@ -92,6 +93,7 @@ export const Importar = importar.Componente;
 export const Personal = personal.Componente;
 export const FichaNueva = fichaNueva.Componente;
 export const Bitacora = bitacora.Componente;
+export const Configuracion = configuracion.Componente;
 
 let pedidas = false;
 /**

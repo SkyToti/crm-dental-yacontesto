@@ -24,7 +24,7 @@ import { masDias } from "@crm/dominio/agenda";
 import { fechaLocalYMD, instanteLocal } from "@crm/dominio/tiempo";
 import { nube } from "@crm/db/semilla/nube";
 import { PILOTO_FICTICIO } from "@crm/db/semilla/plantilla";
-import { capturas, clicEnHueco, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, irAlDia, medidas } from "./comun.ts";
+import { capturas, clicEnHueco, codigoDe, elegirPorInicio, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, irAlDia, medidas } from "./comun.ts";
 
 const CAPTURAS = new URL("../../../capturas/f2.0/", import.meta.url);
 const { captura, seguir, dejarConstancia } = capturas(CAPTURAS);
@@ -176,7 +176,7 @@ async function main() {
     await alta.getByLabel("Teléfono (celular)").fill(`000 8${String(Date.now()).slice(-2)} ${String(Date.now()).slice(-4)}`);
     await alta.getByRole("button", { name: "Dar de alta" }).click();
     await ficha.locator(".agenda-nueva-paciente", { hasText: paciente }).waitFor();
-    await ficha.getByLabel("Servicio").selectOption({ label: "Valoración · 30 min" });
+    await elegirPorInicio(ficha.getByLabel("Servicio"), "Valoración · 30 min"); // desde F2.1 sigue el precio
     await ficha.getByLabel("Doctor").selectOption({ label: "Dra. Piloto" });
     await captura(pR, "recepcion-cita-nueva.png");
     await ficha.getByRole("button", { name: "Agendar", exact: true }).click();

@@ -21,7 +21,7 @@ import { firmarConsentimiento, identificarse, leerConsentimientos, subirFirma, t
 import type { ContextoExpediente } from "./Expediente";
 import Firmante, { type DatosFirmante } from "./Firmante";
 import ImagenFirma from "./ImagenFirma";
-import { fecha, fechaHora, firmasEnOrden, nombreDeDoctor } from "./logica";
+import { fecha, fechaHora, firmasEnOrden, lugarDelConsentimiento, nombreDeDoctor } from "./logica";
 
 type Vista = { tipo: "lista" } | { tipo: "ver"; id: string } | { tipo: "nuevo" };
 
@@ -139,7 +139,7 @@ function Carta({ ctx, c }: { ctx: ContextoExpediente; c: ConsentimientoLeido }) 
 
 function Nuevo({ ctx, alGuardar, alCancelar }: { ctx: ContextoExpediente; alGuardar: (id: string) => void; alCancelar: () => void }) {
   const [tratamiento, setTratamiento] = useState("");
-  const [contenido, setContenido] = useState<Record<string, string>>({ lugar: ctx.sucursal.nombre });
+  const [contenido, setContenido] = useState<Record<string, string>>({ lugar: lugarDelConsentimiento(ctx.sucursal) });
   const [porElPaciente, setPorElPaciente] = useState<DatosFirmante>(() => {
     const quien = firmanteSugerido(ctx.edad);
     return { quien, nombre: quien === "paciente" ? ctx.paciente.nombre : "", parentesco: "" };

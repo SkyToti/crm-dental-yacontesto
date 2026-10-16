@@ -568,8 +568,8 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
               <span className="agenda-cifra-etiqueta">por atender</span>
             </p>
             <EnVivo canal={canal} />
-            {cierre && (
-              <p className="agenda-cerrado" role="status">
+            {cierre && (bloques.length > 0 || vivas.length > 0) && (
+              <p className="agenda-dia-cerrado" role="status">
                 <strong>{sucursal.nombre} cierra este día</strong>
                 {cierre.motivo ? `: ${cierre.motivo}` : ""}.{bloques.length > 0 ? " Solo se atiende en las horas que se abrieron para ese día." : ""}
               </p>

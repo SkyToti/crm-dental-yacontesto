@@ -1,7 +1,8 @@
 /**
  * Adentro (subfase 1.2): la sesión ya está completa. Se lee dónde trabaja quien entró, se elige la empresa y
  * la sucursal activas (sola, si solo hay una) y se muestra la agenda (1.4; antes, Hoy). El dueño abre además
- * «Personal». Todo lo de aquí se desmonta al cambiar de usuario (App lo monta con la clave del usuario): nada de
+ * «Personal», la bitácora y, desde F2.1, «Clínica»: lo que cambia ahí lo vuelven a leer la agenda (refresco) y la lista de
+ * sucursales. Todo lo de aquí se desmonta al cambiar de usuario (App lo monta con la clave del usuario): nada de
  * una persona queda en la pantalla de la siguiente.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -12,9 +13,9 @@ import { elegirDonde, opcionesDe, type Donde, type Opcion } from "../sesion/dond
 import { almacenLocal, guardarRecientes, leerRecientes, recordar } from "../sesion/recientes";
 import type { CopiaDelDia } from "../sinRed/copia";
 import { useEnLinea } from "../sinRed/useEnLinea";
-import { Arcada, IconoBitacora, IconoBuscar, IconoEquipo } from "../ui/iconos";
+import { Arcada, IconoBitacora, IconoBuscar, IconoClinica, IconoEquipo } from "../ui/iconos";
 import Agenda from "../agenda/Agenda";
-import { Bitacora, Pacientes, Personal } from "../perezosas";
+import { Bitacora, Configuracion, Pacientes, Personal } from "../perezosas";
 import Pantalla from "../ui/PantallaCompleta";
 import { dondeTrabajo, NOMBRE_DEL_PUESTO } from "./datos";
 
@@ -58,6 +59,9 @@ export default function Clinica({
   const [eligiendo, setEligiendo] = useState(false);
   const [personal, setPersonal] = useState(false);
   const [bitacora, setBitacora] = useState(false);
+  const [configurando, setConfigurando] = useState(false);
+  // sube con cada cambio en «Clínica» (F2.1): la agenda vuelve a leer sus horarios, y aquí se vuelven a leer las sucursales
+  const [refresco, setRefresco] = useState(0);
   const [pacientes, setPacientes] = useState(false);
   // desde una cita: abrir la ficha de su paciente; desde la ficha de un paciente: agendarlo en la agenda
   const [pacienteInicial, setPacienteInicial] = useState<string | null>(null);
@@ -87,7 +91,7 @@ export default function Clinica({
         }
       })
       .catch((e: Error) => setError(e.message));
-  }, [supabase, usuario, sesion.user.email, copia]);
+  }, [supabase, usuario, sesion.user.email, copia, refresco]);
 
   const elegir = (d: Donde) => {
     setDonde(d);
@@ -103,7 +107,7 @@ export default function Clinica({
 
   // «/» abre Pacientes desde Hoy, como la búsqueda del prototipo (ya abierta, «/» lleva a su campo)
   useEffect(() => {
-    if (!vePacientes || sinRed || pacientes || personal || bitacora || eligiendo) return;
+    if (!vePacientes || sinRed || pacientes || personal || bitacora || configurando || eligiendo) return;
     const tecla = (e: KeyboardEvent) => {
       const en = e.target as HTMLElement | null;
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || en?.closest("input, textarea, select, [contenteditable]")) return;
@@ -112,7 +116,7 @@ export default function Clinica({
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [vePacientes, sinRed, pacientes, personal, bitacora, eligiendo]);
+  }, [vePacientes, sinRed, pacientes, personal, bitacora, configurando, eligiendo]);
 
   if (error) {
     return (
@@ -186,6 +190,12 @@ export default function Clinica({
           </motion.button>
         )}
         {yo?.puesto === "dueno" && sinRed !== "oculto" && (
+          <motion.button layoutId="clinica" type="button" className="boton barra-boton" onClick={() => setConfigurando(true)} disabled={sinRed === "apagado"}>
+            <IconoClinica tam={20} />
+            Clínica
+          </motion.button>
+        )}
+        {yo?.puesto === "dueno" && sinRed !== "oculto" && (
           <motion.button layoutId="bitacora" type="button" className="boton barra-boton" onClick={() => setBitacora(true)} disabled={sinRed === "apagado"}>
             <IconoBitacora tam={20} />
             Bitácora
@@ -197,7 +207,7 @@ export default function Clinica({
         supabase={supabase}
         donde={donde}
         usuario={usuario}
-        tapada={pacientes || personal || bitacora || eligiendo}
+        tapada={pacientes || personal || bitacora || configurando || eligiendo}
         agendarA={agendarA}
         alTerminarDeAgendar={() => setAgendarA(null)}
         alElegirSucursal={(s) => elegir({ opcion: donde.opcion, sucursal: s })}
@@ -206,6 +216,7 @@ export default function Clinica({
           setPacientes(true);
         }}
         copia={copia}
+        refresco={refresco}
       />
 
       <footer className="agenda-nota">
@@ -220,6 +231,9 @@ export default function Clinica({
         )}
         {personal && yo && <Personal supabase={supabase} opcion={yo} usuario={usuario} alCerrar={() => setPersonal(false)} />}
         {bitacora && yo && <Bitacora supabase={supabase} opcion={yo} alCerrar={() => setBitacora(false)} />}
+        {configurando && yo && (
+          <Configuracion supabase={supabase} opcion={yo} alCambiar={() => setRefresco((n) => n + 1)} alCerrar={() => setConfigurando(false)} />
+        )}
         {pacientes && yo && (
           <Pacientes
             supabase={supabase}

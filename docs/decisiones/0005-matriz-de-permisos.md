@@ -1,6 +1,6 @@
 # 0005 · La matriz de permisos: quién ve y quién cambia qué
 
-**Fecha:** 7-oct-2026 · **Estado:** vigente (la aprobó Diego antes de escribir la subfase 1.1; el alta de personal entró en 1.2, también aprobada por él)
+**Fecha:** 7-oct-2026 · **Estado:** vigente (la aprobó Diego antes de escribir la subfase 1.1; el alta de personal entró en 1.2, también aprobada por él; desde F2.1, el aviso de privacidad del dueño y los días cerrados y abiertos, con el plan de F2.1 que aprobó Diego el 16-oct: `docs/decisiones/0014`)
 
 ## Contexto
 
@@ -24,13 +24,14 @@
 
 | Tabla | Dueño | Doctor | Recepción | Asistente (WhatsApp) |
 |---|---|---|---|---|
-| empresas | L | L | L | L |
+| empresas | L, y C solo del aviso de privacidad, sin quitarlo (F2.1) | L | L | L |
 | sucursales | L A C (E) | L (E) | L (E) | L (E) |
 | miembros | L, y A solo de doctores y recepción (E) | solo su renglón | solo su renglón | solo su renglón |
 | miembro_sucursales | L A, quita (E) | los suyos | los suyos | los suyos |
 | doctores | L A C (E) | L (E) | L (E) | L (E) |
 | sillones | L A C (S) | L (S) | L (S) | L (S) |
 | horarios_doctor | L A C, quita (S) | L (S) | L (S) | L (S) |
+| dias_cerrados, dias_abiertos (F2.1) | L A C, quita (S) | L (S) | L (S) | L (S): los necesita para no ofrecer un día cerrado |
 | servicios | L A C (E) | L (E) | L (E) | L (E) |
 | pacientes | L A C (E) | L A C (E) | L A C (E) | — |
 | citas | L A C (S) | L A C (S) | L A C (S) | L A C (S): agenda, mueve y cancela, solo dentro del horario del doctor (desde 1.4); no puede marcar «en sillón», «atendida» ni «no llegó» |
@@ -64,6 +65,7 @@
   - **La ficha de un paciente muestra las citas de las sucursales que ve quien la abre**: las citas son de cada sucursal. La dueña ve todas.
   - **«Importar» solo lo ve el dueño en la app.** La base deja dar de alta pacientes también a doctor y recepción, como dice la matriz.
 - **Nadie borra** pacientes, citas, doctores, sillones ni servicios: la cita se cancela y lo demás se archiva con `activo`.
+- **Desde F2.1** (`docs/decisiones/0014`): el dueño cambia desde «Clínica» lo que esta matriz ya le dejaba (sucursales con su domicilio, horarios, servicios y sillones), quita turnos y días cerrados o abiertos (la bitácora guarda lo que había), y cambia el enlace del aviso de privacidad de su empresa sin poder quitarlo: de `empresas`, solo esa columna. El motivo de una cancelación (`citas.motivo_cancelacion`) lo pone quien cancela, con el mismo permiso con que cancela.
 - **La base pone el origen de la cita** según el puesto de quien la crea (`privado.sellar_cita`). Nadie lo elige: ni siquiera tiene permiso sobre esa columna.
 - **Las llaves foráneas llevan la empresa o la sucursal.** Una cita no puede apuntar a un paciente, doctor o sillón de otra empresa.
 - **Choques:** cuentan las citas vivas (agendada, en sillón y atendida). Una cancelada o una de «no llegó» libera el hueco. Desde 1.4 no se empalman por doctor, por sillón ni por paciente (`docs/decisiones/0008`).
@@ -76,7 +78,7 @@
 
 ## Consecuencias
 
-- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente`, `007_bitacora_y_consultas`; desde 1.2, `009_doble_factor` y `010_alta_de_personal`; desde 1.3, `011_busqueda_y_duplicados`; y desde 1.4, `012_agenda`.
+- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente`, `007_bitacora_y_consultas`; desde 1.2, `009_doble_factor` y `010_alta_de_personal`; desde 1.3, `011_busqueda_y_duplicados`; desde 1.4, `012_agenda`; y desde F2.1, `020_aviso_de_privacidad` (el permiso del dueño), `023_por_fecha`, `024_motivo_de_cancelacion` y `025_sucursales`.
   - Cambiar un permiso es cambiar su prueba primero.
   - El 7-oct se comprobó que las pruebas vigilan de verdad: se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja la prueba que le tocaba.
 - **Un intento de lectura negado no queda en `consultas`:** PostgreSQL deshace todo lo que hizo una función que truena. Anotar los intentos y avisar de las lecturas masivas es el control P1-9 de REVISION-STACK, para después.

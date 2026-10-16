@@ -22,6 +22,8 @@ export interface Sucursal {
   empresa_id: string;
   nombre: string;
   zona_horaria: string;
+  /** desde F2.1, lo pone el dueño en «Clínica»; el consentimiento lo propone como su lugar */
+  domicilio?: string | null;
 }
 
 export interface Opcion {

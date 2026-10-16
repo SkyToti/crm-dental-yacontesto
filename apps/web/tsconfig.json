@@ -3,7 +3,9 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // @crm/dominio/clinica usa las reglas de la plantilla, que importa ./hojas.ts con su extensión (F2.1)
+    "allowImportingTsExtensions": true
   },
   "include": ["src"]
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NotaLeida } from "./datos";
-import { diaSinHora, enOrden, fechaHora, firmasEnOrden, nombreDeDoctor, resumenDeNota } from "./logica";
+import { diaSinHora, enOrden, fechaHora, firmasEnOrden, lugarDelConsentimiento, nombreDeDoctor, resumenDeNota } from "./logica";
 
 const nota = (id: string, creada: string, adenda_de: string | null = null, datos: Record<string, string> = {}): NotaLeida => ({
   id,
@@ -55,5 +55,11 @@ describe("el expediente en la pantalla", () => {
     expect(nombreDeDoctor(doctores, "d")).toBe("Dra. Elena Ruiz (ficticia) · céd. 0000001");
     expect(nombreDeDoctor(doctores, "e")).toBe("Dr. Sin Cédula");
     expect(nombreDeDoctor(doctores, "x")).toBe("Doctor");
+  });
+
+  it("el lugar de un consentimiento nuevo: la sucursal con su domicilio, si lo tiene (F2.1, lo abierto de 0010)", () => {
+    expect(lugarDelConsentimiento({ nombre: "Norte", domicilio: "Av. Morelos 10, Cuernavaca (ficticio)" })).toBe("Norte, Av. Morelos 10, Cuernavaca (ficticio)");
+    expect(lugarDelConsentimiento({ nombre: "Norte", domicilio: null })).toBe("Norte");
+    expect(lugarDelConsentimiento({ nombre: "Norte" })).toBe("Norte");
   });
 });

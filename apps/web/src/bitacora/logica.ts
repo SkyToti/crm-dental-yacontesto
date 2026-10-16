@@ -8,7 +8,7 @@
  */
 import type { Database, Json } from "@crm/db/tipos";
 import { instanteLocal } from "@crm/dominio/tiempo";
-import { doctorCorto } from "../agenda/logica";
+import { doctorCorto, pesos } from "../agenda/logica";
 import { NOMBRE_DEL_PUESTO, type Puesto } from "../clinica/datos";
 
 export type FilaBitacora = Database["public"]["Tables"]["bitacora"]["Row"];
@@ -43,6 +43,8 @@ export const TEMAS: { tema: Tema; nombre: string; tablas: string[] }[] = [
       "public.servicios",
       "public.sillones",
       "public.horarios_doctor",
+      "public.dias_cerrados",
+      "public.dias_abiertos",
       "public.llaves_asistente",
       "public.restablecimientos",
     ],
@@ -76,6 +78,21 @@ function dia(d: Date, zona: string): string {
   const parte = (tipo: Intl.DateTimeFormatPartTypes) => partes.find((p) => p.type === tipo)?.value ?? "";
   return `${parte("weekday")} ${parte("day")} de ${parte("month")}`;
 }
+
+/** «jueves 15 de octubre» de una fecha AAAA-MM-DD (lo de por fecha, F2.1): a mediodía en UTC, para que ninguna zona la mueva */
+const diaDeLaFecha = (ymd: string) => dia(new Date(`${ymd}T12:00:00Z`), "UTC");
+/** «el viernes 20 de noviembre», «del lunes 21 al jueves 24 de diciembre» (el mes una vez) o «del lunes 28 de diciembre al viernes 1 de enero» */
+function lasFechas(desde: string, hasta: string): string {
+  if (desde === hasta) return `el ${diaDeLaFecha(desde)}`;
+  const primero = desde.slice(0, 7) === hasta.slice(0, 7) ? diaDeLaFecha(desde).replace(/ de \S+$/, "") : diaDeLaFecha(desde);
+  return `del ${primero} al ${diaDeLaFecha(hasta)}`;
+}
+/** «la Dra. Ruiz», «el Dr. Solís» */
+function conArticulo(nombre: string): string {
+  const corto = doctorCorto(nombre);
+  return `${corto.startsWith("Dra.") ? "la " : corto.startsWith("Dr.") ? "el " : ""}${corto}`;
+}
+const precioDe = (v: Json | undefined) => (typeof v === "number" ? pesos(v) : typeof v === "string" && v !== "" ? pesos(Number(v)) : "—");
 
 /** «con la Dra. Ruiz», «con el Dr. Solís» */
 function conDoctor(nombre: string | undefined): string {
@@ -115,6 +132,13 @@ const CAMPO: Record<string, string> = {
   cierra: "cierra",
   dia: "día",
   zona_horaria: "zona horaria",
+  domicilio: "domicilio",
+  aviso_de_privacidad: "aviso de privacidad",
+  motivo_cancelacion: "motivo",
+  motivo: "motivo",
+  desde: "desde",
+  hasta: "hasta",
+  fecha: "fecha",
 };
 
 const ESTADO: Record<string, string> = {
@@ -165,7 +189,10 @@ function fraseDeCita(f: FilaBitacora, n: Nombres): string {
       cancelada: `Canceló la cita de ${paciente}`,
       agendada: `Reactivó la cita de ${paciente}`,
     };
-    return `${verbo[texto(despues.estado) ?? ""] ?? `Cambió el estado de la cita de ${paciente}`}${deLas}`;
+    // con su motivo, si lo dijo quien canceló (F2.1)
+    const motivo = texto(despues.estado) === "cancelada" ? texto(despues.motivo_cancelacion) : null;
+    const porque = motivo ? `: ${motivo.charAt(0).toLowerCase()}${motivo.slice(1)}` : "";
+    return `${verbo[texto(despues.estado) ?? ""] ?? `Cambió el estado de la cita de ${paciente}`}${deLas}${porque}`;
   }
   if (campos.includes("sucursal_id")) {
     // la holgura (CRM-H1): la misma cita, en otra sucursal; con su día, su hora y su doctor de ahora
@@ -245,6 +272,7 @@ export function frase(f: FilaBitacora, n: Nombres): string {
       if (campos.includes("usuario_id")) return `Ligó la ficha de ${nombre} a su usuario`;
       return `${f.operacion === "baja" ? "Borró" : "Cambió"} la ficha de ${nombre}`;
     case "public.servicios":
+      if (f.operacion === "cambio" && campos.includes("precio")) return `Cambió el precio de ${nombre}: de ${precioDe(antes.precio)} a ${precioDe(despues.precio)}`;
       return f.operacion === "alta" ? `Agregó el servicio ${nombre}` : `${f.operacion === "baja" ? "Quitó" : "Cambió"} el servicio ${nombre}`;
     case "public.sillones":
       return f.operacion === "alta" ? `Agregó el ${nombre}` : `${f.operacion === "baja" ? "Quitó" : "Cambió"} el ${nombre}`;
@@ -255,7 +283,27 @@ export function frase(f: FilaBitacora, n: Nombres): string {
     case "public.sucursales":
       return f.operacion === "alta" ? `Dio de alta la sucursal ${nombre}` : `${f.operacion === "baja" ? "Borró" : "Cambió"} la sucursal ${nombre}`;
     case "public.empresas":
-      return f.operacion === "alta" ? `Dio de alta la clínica ${nombre}` : `Cambió los datos de la clínica`;
+      if (f.operacion === "alta") return `Dio de alta la clínica ${nombre}`;
+      return campos.includes("aviso_de_privacidad") ? "Cambió el enlace del aviso de privacidad" : "Cambió los datos de la clínica";
+    case "public.dias_cerrados": {
+      // lo de por fecha (F2.1): toda la sucursal, o un doctor en ella
+      const sucursal = n.sucursales.get(texto(ahora.sucursal_id) ?? "") ?? "una sucursal";
+      const doctor = n.doctores.get(texto(ahora.doctor_id) ?? "");
+      const para = doctor ? ` para ${conArticulo(doctor)}` : "";
+      const cuando = lasFechas(texto(ahora.desde) ?? "", texto(ahora.hasta) ?? texto(ahora.desde) ?? "");
+      const motivo = texto(ahora.motivo) ? `: ${texto(ahora.motivo)}` : "";
+      if (f.operacion === "baja") return `Quitó el cierre de ${sucursal}${para} ${cuando.replace(/^el /, "del ")}`;
+      return `${f.operacion === "alta" ? "Cerró" : "Cambió el cierre de"} ${sucursal}${para} ${cuando}${motivo}`;
+    }
+    case "public.dias_abiertos": {
+      const sucursal = n.sucursales.get(texto(ahora.sucursal_id) ?? "") ?? "una sucursal";
+      const doctor = conArticulo(n.doctores.get(texto(ahora.doctor_id) ?? "") ?? "un doctor");
+      const fecha = diaDeLaFecha(texto(ahora.fecha) ?? "");
+      const horas = `de ${(texto(ahora.abre) ?? "").slice(0, 5)} a ${(texto(ahora.cierra) ?? "").slice(0, 5)}`;
+      const motivo = texto(ahora.motivo) ? `: ${texto(ahora.motivo)}` : "";
+      if (f.operacion === "baja") return `Quitó la apertura de ${doctor} en ${sucursal} del ${fecha}`;
+      return `${f.operacion === "alta" ? "Abrió" : "Cambió la apertura de"} ${sucursal} para ${doctor} el ${fecha}, ${horas}${motivo}`;
+    }
     default:
       return `${f.operacion === "alta" ? "Alta" : f.operacion === "baja" ? "Baja" : "Cambio"} en ${f.tabla}`;
   }
@@ -296,6 +344,8 @@ const COSAS: Record<string, [string, string]> = {
   "public.sillones": ["Agregó", "sillones"],
   "public.servicios": ["Agregó", "servicios"],
   "public.horarios_doctor": ["Agregó", "horarios"],
+  "public.dias_cerrados": ["Agregó", "días cerrados"],
+  "public.dias_abiertos": ["Agregó", "días abiertos"],
   "public.doctores": ["Dio de alta", "fichas de doctor"],
   "public.sucursales": ["Dio de alta", "sucursales"],
   "public.miembros": ["Dio de alta a", "personas del equipo"],

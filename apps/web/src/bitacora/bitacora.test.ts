@@ -136,6 +136,31 @@ describe("la bitácora, en frases", () => {
     expect(TEMAS.find((t) => t.tema === "equipo")?.tablas).toContain("public.restablecimientos");
   });
 
+  it("lo de por fecha, el aviso, el precio y el motivo de una cancelación (F2.1)", () => {
+    const cierre = { sucursal_id: "suc-norte", doctor_id: null, desde: "2026-11-20", hasta: "2026-11-20", motivo: "Día festivo" };
+    expect(frase(fila("public.dias_cerrados", "alta", { despues: cierre }), nombres)).toBe("Cerró Norte el viernes 20 de noviembre: Día festivo");
+    const vacaciones = { sucursal_id: "suc-norte", doctor_id: RUIZ, desde: "2026-12-21", hasta: "2026-12-24", motivo: null };
+    expect(frase(fila("public.dias_cerrados", "alta", { despues: vacaciones }), nombres)).toBe("Cerró Norte para la Dra. Ruiz del lunes 21 al jueves 24 de diciembre");
+    const finDeAno = { ...vacaciones, desde: "2026-12-28", hasta: "2027-01-01" };
+    expect(frase(fila("public.dias_cerrados", "alta", { despues: finDeAno }), nombres)).toBe("Cerró Norte para la Dra. Ruiz del lunes 28 de diciembre al viernes 1 de enero");
+    expect(frase(fila("public.dias_cerrados", "baja", { antes: cierre }), nombres)).toBe("Quitó el cierre de Norte del viernes 20 de noviembre");
+    const apertura = { sucursal_id: "suc-norte", doctor_id: RUIZ, fecha: "2026-11-21", abre: "10:00:00", cierra: "12:00:00", motivo: "Campaña" };
+    expect(frase(fila("public.dias_abiertos", "alta", { despues: apertura }), nombres)).toBe("Abrió Norte para la Dra. Ruiz el sábado 21 de noviembre, de 10:00 a 12:00: Campaña");
+    expect(frase(fila("public.dias_abiertos", "baja", { antes: apertura }), nombres)).toBe("Quitó la apertura de la Dra. Ruiz en Norte del sábado 21 de noviembre");
+    const aviso = { antes: { nombre: "Clínica (ficticia)", aviso_de_privacidad: "https://a.example/1" }, despues: { nombre: "Clínica (ficticia)", aviso_de_privacidad: "https://a.example/2" } };
+    expect(frase(fila("public.empresas", "cambio", { ...aviso, campos: ["aviso_de_privacidad"] }), nombres)).toBe("Cambió el enlace del aviso de privacidad");
+    const precio = fila("public.servicios", "cambio", { antes: { nombre: "Limpieza", precio: 600 }, despues: { nombre: "Limpieza", precio: 650 }, campos: ["precio"] });
+    expect(frase(precio, nombres)).toBe("Cambió el precio de Limpieza: de $600.00 a $650.00");
+    const rango = '["2026-10-15 16:00:00+00","2026-10-15 16:45:00+00")';
+    const conMotivo = fila("public.citas", "cambio", {
+      antes: cita(rango),
+      despues: cita(rango, { estado: "cancelada", motivo_cancelacion: "El paciente avisó que no viene" }),
+      campos: ["estado", "motivo_cancelacion", "version"],
+    });
+    expect(frase(conMotivo, nombres)).toBe("Canceló la cita de Ana López Ruiz (cita de las 10:00): el paciente avisó que no viene");
+    expect(TEMAS.find((t) => t.tema === "equipo")?.tablas).toEqual(expect.arrayContaining(["public.dias_cerrados", "public.dias_abiertos"]));
+  });
+
   it("qué cambió, con nombres y horas en vez de ids, y sin los campos que pone la base", () => {
     const rango = '["2026-10-15 16:00:00+00","2026-10-15 16:45:00+00")';
     const cambio = fila("public.citas", "cambio", {

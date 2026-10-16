@@ -42,6 +42,17 @@ async function abrirExpediente(p: Page, pestana: string) {
   await p.locator(".exp-cuenta").first().filter({ hasNotText: "Abriendo" }).waitFor().catch(() => undefined);
 }
 
+/** «Clínica» (F2.1, solo el dueño), en una de sus pestañas, ya leída */
+async function abrirClinica(p: Page, pestana: string) {
+  await esperarAgenda(p);
+  await p.getByRole("button", { name: "Clínica", exact: true }).click();
+  const dialogo = p.getByRole("dialog", { name: "Clínica", exact: true });
+  await dialogo.waitFor();
+  await dialogo.locator(".conf-cuerpo[aria-busy='false']").waitFor();
+  await dialogo.getByRole("tab", { name: pestana, exact: true }).click();
+  await dialogo.locator(".conf-panel").waitFor();
+}
+
 /** Un hueco del primer sillón donde no hay cita ni horario cerrado; si hoy no hay, el día siguiente */
 async function clicEnHueco(p: Page) {
   for (let dia = 0; dia < 7; dia++) {
@@ -148,6 +159,18 @@ export const PANTALLAS: Pantalla[] = [
     },
   },
   {
+    // F2.1: cancelar pregunta el motivo en la misma ficha (solo se abre la pregunta: no se cancela nada)
+    id: "cita-cancelar",
+    nombre: "Cancelar la cita (el motivo)",
+    quien: "norte",
+    ir: async (p) => {
+      await esperarAgenda(p);
+      await abrirUnaCitaAgendada(p);
+      await p.locator("[data-accion-cita='cancelada']").first().click();
+      await p.locator(".agenda-cancelar").waitFor();
+    },
+  },
+  {
     id: "cita-nueva",
     nombre: "La cita nueva",
     quien: "norte",
@@ -235,6 +258,13 @@ export const PANTALLAS: Pantalla[] = [
       await p.getByRole("dialog", { name: "¿Dónde trabajas hoy?" }).waitFor();
     },
   },
+  // F2.1: «Clínica», la dueña en cada pestaña
+  { id: "clinica-sucursales", nombre: "Clínica · Sucursales", quien: "duena", ir: (p) => abrirClinica(p, "Sucursales") },
+  { id: "clinica-horarios", nombre: "Clínica · Horarios", quien: "duena", ir: (p) => abrirClinica(p, "Horarios") },
+  { id: "clinica-por-fecha", nombre: "Clínica · Días cerrados y abiertos", quien: "duena", ir: (p) => abrirClinica(p, "Días cerrados y abiertos") },
+  { id: "clinica-servicios", nombre: "Clínica · Servicios", quien: "duena", ir: (p) => abrirClinica(p, "Servicios") },
+  { id: "clinica-sillones", nombre: "Clínica · Sillones", quien: "duena", ir: (p) => abrirClinica(p, "Sillones") },
+  { id: "clinica-aviso", nombre: "Clínica · Aviso de privacidad", quien: "duena", ir: (p) => abrirClinica(p, "Aviso de privacidad") },
   { id: "expediente-notas", nombre: "Expediente · Notas", quien: "ruiz", ir: (p) => abrirExpediente(p, "Notas") },
   { id: "expediente-historia", nombre: "Expediente · Historia clínica", quien: "ruiz", ir: (p) => abrirExpediente(p, "Historia clínica") },
   { id: "expediente-odontograma", nombre: "Expediente · Odontograma", quien: "ruiz", ir: (p) => abrirExpediente(p, "Odontograma") },

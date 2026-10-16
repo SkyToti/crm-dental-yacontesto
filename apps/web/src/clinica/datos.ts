@@ -27,7 +27,7 @@ const falla = (que: string) => new Error(`No pude leer ${que}. Revisa tu conexi√
 export async function dondeTrabajo(supabase: Cliente, usuario: string) {
   const [miembros, sucursales, mias] = await Promise.all([
     supabase.from("miembros").select("empresa_id, puesto, nombre, activo, empresas(nombre, aviso_de_privacidad)").eq("usuario_id", usuario),
-    supabase.from("sucursales").select("id, empresa_id, nombre, zona_horaria"),
+    supabase.from("sucursales").select("id, empresa_id, nombre, zona_horaria, domicilio"),
     supabase.from("miembro_sucursales").select("sucursal_id").eq("usuario_id", usuario),
   ]);
   if (miembros.error || sucursales.error || mias.error) throw falla("d√≥nde trabajas");
