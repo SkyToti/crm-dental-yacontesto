@@ -10,7 +10,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { revisarApertura, revisarCierre } from "@crm/dominio/clinica";
 import { doctorCorto } from "../agenda/logica";
-import { CampoElegir, fechas, hhmm, hora, horasDelDia, Motivo } from "./comun";
+import { CampoElegir, conArticulo, fechas, hhmm, hora, horasDelDia, Motivo } from "./comun";
 import type { Contexto } from "./Configuracion";
 import { abrirDia, cerrarDias, citasVivasEntre, quitarApertura, quitarCierre, type AperturaDeLaClinica, type CierreDeLaClinica } from "./datos";
 import { Campo } from "../sesion/Acceso";
@@ -37,14 +37,14 @@ export default function PorFecha({ ctx }: { ctx: Contexto }) {
       const c = r.c;
       const problema = await quitarCierre(ctx.supabase, c.id);
       if (problema) return ctx.hecho(problema);
-      ctx.hecho(`Listo: ${sucursalDe(c.sucursal_id)} ya no cierra ${fechas(c.desde, c.hasta, ctx.hoy)}${c.doctor_id ? ` para ${doctorDe(c.doctor_id)}` : ""}.`, () =>
+      ctx.hecho(`Listo: ${sucursalDe(c.sucursal_id)} ya no cierra ${fechas(c.desde, c.hasta, ctx.hoy)}${c.doctor_id ? ` para ${conArticulo(doctorDe(c.doctor_id))}` : ""}.`, () =>
         cerrarDias(ctx.supabase, ctx.empresa, { sucursales: [c.sucursal_id], doctor: c.doctor_id, desde: c.desde, hasta: c.hasta, motivo: c.motivo }),
       );
     } else {
       const a = r.a;
       const problema = await quitarApertura(ctx.supabase, a.id);
       if (problema) return ctx.hecho(problema);
-      ctx.hecho(`Listo: ${doctorDe(a.doctor_id)} ya no abre el ${fechas(a.fecha, a.fecha, ctx.hoy)} en ${sucursalDe(a.sucursal_id)}.`, () =>
+      ctx.hecho(`Listo: ${conArticulo(doctorDe(a.doctor_id), true)} ya no abre el ${fechas(a.fecha, a.fecha, ctx.hoy)} en ${sucursalDe(a.sucursal_id)}.`, () =>
         abrirDia(ctx.supabase, ctx.empresa, { sucursal: a.sucursal_id, doctor: a.doctor_id, fecha: a.fecha, abre: hhmm(a.abre), cierra: hhmm(a.cierra), motivo: a.motivo }),
       );
     }
@@ -58,7 +58,7 @@ export default function PorFecha({ ctx }: { ctx: Contexto }) {
             <>
               <span className="conf-nombre">
                 Cierra {sucursalDe(r.c.sucursal_id)}
-                {r.c.doctor_id ? ` para ${doctorDe(r.c.doctor_id)}` : ""}
+                {r.c.doctor_id ? ` para ${conArticulo(doctorDe(r.c.doctor_id))}` : ""}
               </span>
               <button type="button" className="boton conf-boton" onClick={() => void quitar(r)} aria-label={`Quitar el cierre de ${sucursalDe(r.c.sucursal_id)} ${fechas(r.c.desde, r.c.hasta, ctx.hoy)}`}>
                 Quitar
@@ -71,9 +71,9 @@ export default function PorFecha({ ctx }: { ctx: Contexto }) {
           ) : (
             <>
               <span className="conf-nombre">
-                Abre {doctorDe(r.a.doctor_id)} en {sucursalDe(r.a.sucursal_id)}
+                Abre {sucursalDe(r.a.sucursal_id)} para {conArticulo(doctorDe(r.a.doctor_id))}
               </span>
-              <button type="button" className="boton conf-boton" onClick={() => void quitar(r)} aria-label={`Quitar la apertura de ${doctorDe(r.a.doctor_id)} el ${fechas(r.a.fecha, r.a.fecha, ctx.hoy)}`}>
+              <button type="button" className="boton conf-boton" onClick={() => void quitar(r)} aria-label={`Quitar la apertura de ${conArticulo(doctorDe(r.a.doctor_id))} el ${fechas(r.a.fecha, r.a.fecha, ctx.hoy)}`}>
                 Quitar
               </button>
               <span className="conf-detalle">
@@ -157,7 +157,7 @@ function FormCierre({ ctx }: { ctx: Contexto }) {
     setEnviando(false);
     if (problema) return setErrores({ general: problema });
     const donde = sucursal === "todas" ? (ctx.clinica.sucursales.length > 1 ? "Todas las sucursales cierran" : `${sucursales[0]?.nombre ?? "La sucursal"} cierra`) : `${sucursales[0]!.nombre} cierra`;
-    const quien = doctor ? ` para ${doctorCorto(ctx.clinica.doctores.find((d) => d.id === doctor)?.nombre ?? "el doctor")}` : "";
+    const quien = doctor ? ` para ${conArticulo(doctorCorto(ctx.clinica.doctores.find((d) => d.id === doctor)?.nombre ?? "el doctor"))}` : "";
     const aviso = citas ? ` Esos días hay ${citas} ${citas === 1 ? "cita agendada: sigue" : "citas agendadas: siguen"} en la agenda; avísales y muévelas.` : "";
     ctx.hecho(`Listo: ${donde}${quien} ${fechas(r.datos.desde, r.datos.hasta, ctx.hoy)}.${aviso}`);
     setDesde("");
@@ -247,7 +247,7 @@ function FormApertura({ ctx }: { ctx: Contexto }) {
     const problema = await abrirDia(ctx.supabase, ctx.empresa, r.datos);
     setEnviando(false);
     if (problema) return setErrores({ general: problema });
-    const quien = doctorCorto(doctores.find((d) => d.id === doctor)?.nombre ?? "El doctor");
+    const quien = conArticulo(doctorCorto(doctores.find((d) => d.id === doctor)?.nombre ?? "El doctor"), true);
     const donde = ctx.clinica.sucursales.find((s) => s.id === sucursal)?.nombre ?? "la sucursal";
     ctx.hecho(`Listo: ${quien} abre el ${fechas(fecha, fecha, ctx.hoy)} en ${donde}, de ${hora(abre)} a ${hora(cierra)}.`);
     setFecha("");

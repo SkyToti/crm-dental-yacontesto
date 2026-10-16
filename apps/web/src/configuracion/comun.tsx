@@ -14,6 +14,12 @@ export function horasDelDia(cerrar: boolean): string[] {
 /** «al Dr. Solís», «a la Dra. Ruiz», «a Ana»: el nombre después de «a» */
 export const aQuien = (nombre: string) => (/^Dr\.\s/.test(nombre) ? `al ${nombre}` : /^Dra\.\s/.test(nombre) ? `a la ${nombre}` : `a ${nombre}`);
 
+/** «el Dr. Solís», «la Dra. Ruiz», «Ana»; con `mayuscula`, «La Dra. Ruiz» para empezar una oración */
+export function conArticulo(nombre: string, mayuscula = false): string {
+  const articulo = /^Dr\.\s/.test(nombre) ? "el " : /^Dra\.\s/.test(nombre) ? "la " : "";
+  return `${mayuscula ? articulo.charAt(0).toUpperCase() + articulo.slice(1) : articulo}${nombre}`;
+}
+
 /** «09:00:00» (como llega un time de la base) → «9:00» */
 export const hora = (t: string) => `${Number(t.slice(0, 2))}:${t.slice(3, 5)}`;
 /** «09:00:00» → «09:00» (el valor de un campo de horas) */
