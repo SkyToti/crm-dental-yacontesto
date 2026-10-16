@@ -103,7 +103,12 @@ select set_eq(
     ('privado.pacientes_de_la_bitacora'), ('public.pacientes_de_la_bitacora'),
     -- recuperar el acceso (la holgura, CRM-H1): a quién puede restablecerle el acceso un dueño. La usa la regla por fila
     -- de los restablecimientos
-    ('privado.se_puede_restablecer')$$,
+    ('privado.se_puede_restablecer'),
+    -- los recordatorios y la confirmación (F2.3): anotar que el paciente va o no puede, apartar el recordatorio y las
+    -- citas de mañana con el teléfono y el primer nombre (solo el asistente). Las de privado corren con privilegios y
+    -- revisan el puesto; las de public son su envoltura
+    ('privado.confirmar_cita'), ('privado.recordatorio_de_cita'), ('privado.citas_por_recordar'),
+    ('public.confirmar_cita'), ('public.recordatorio_de_cita'), ('public.citas_por_recordar')$$,
   'authenticated ejecuta justo las funciones de su lista'
 );
 select set_eq(
@@ -128,7 +133,9 @@ select set_eq(
     ('public.catalogo_del_esquema'),
     -- (F2.0) la ruta y la huella de cada firma, para su copia fuera de Supabase: solo la llave secreta (la de privado lee
     -- el expediente; la de public es su envoltura)
-    ('privado.huellas_de_las_firmas'), ('public.huellas_de_las_firmas')$$,
+    ('privado.huellas_de_las_firmas'), ('public.huellas_de_las_firmas'),
+    -- (F2.3) el disparador que borra la confirmación y el recordatorio de una cita que se mueve o se cancela
+    ('privado.olvidar_confirmacion')$$,
   'las funciones internas son justo estas: nadie de la API las ejecuta'
 );
 

@@ -8,7 +8,7 @@
 -- mismo nombre es el mismo paciente; si no lo hay, entra un pre-registro) y las próximas citas de un teléfono, sin
 -- nombres. Datos ficticios (pruebas/escenario.sql): la llave del asistente de Centro de la empresa A.
 begin;
-select plan(50);
+select plan(62);
 select pruebas.escenario();
 
 -- Un lunes de dentro de unas semanas, a una hora de Cuernavaca: las citas de un teléfono son las de hoy en adelante,
@@ -169,6 +169,68 @@ select results_eq(
   $$select nombre from public.doctores order by nombre$$,
   $$values ('Dr. Centro (ficticio)'::text), ('Dra. Rota (ficticia)')$$,
   'y el nombre de los doctores de su empresa (con el que confirma la cita), no los de otra');
+
+-- ── El recordatorio del día anterior (F2.3; docs/decisiones/0016): la frontera crece ────────────────
+-- Para mandarlo, la recepcionista de WhatsApp necesita el teléfono y el primer nombre de quien tiene cita MAÑANA en su
+-- sucursal (decisión de Diego, 16-oct-2026: las familias comparten teléfono, y sin el nombre a la mamá le llegaría «tu
+-- cita» por la del hijo). Solo eso, y solo de mañana: la base decide cuál es mañana, en la hora de la sucursal, así que
+-- con una llave robada salen los de un día a la vez, nunca los de toda la agenda.
+select pruebas.como_postgres();
+create function pruebas.dentro_de(p_dias integer, p_hora text) returns timestamptz language sql stable as $$
+  select (((now() at time zone 'America/Mexico_City')::date + p_dias) + p_hora::time) at time zone 'America/Mexico_City'
+$$;
+grant execute on function pruebas.dentro_de(integer, text) to authenticated;
+insert into pruebas.ids (nombre) values
+  ('sin_telefono'), ('manana_luis'), ('manana_carla'), ('manana_norte'), ('pasado_manana'), ('manana_cancelada'),
+  ('manana_sin_telefono'), ('manana_b');
+insert into public.pacientes (id, empresa_id, nombre) values
+  (pruebas.id('sin_telefono'), pruebas.id('empresa_a'), 'Sin Teléfono (ficticio)');
+insert into public.citas (id, empresa_id, sucursal_id, doctor_id, paciente_id, rango, estado) values
+  (pruebas.id('manana_luis'), pruebas.id('empresa_a'), pruebas.id('a_centro'), pruebas.id('dr_centro'), pruebas.id('paciente_a_2'),
+   tstzrange(pruebas.dentro_de(1, '10:00'), pruebas.dentro_de(1, '10:45')), 'agendada'),
+  (pruebas.id('manana_carla'), pruebas.id('empresa_a'), pruebas.id('a_centro'), pruebas.id('dr_centro'), pruebas.id('pre_nuevo'),
+   tstzrange(pruebas.dentro_de(1, '11:00'), pruebas.dentro_de(1, '11:30')), 'agendada'),
+  (pruebas.id('manana_norte'), pruebas.id('empresa_a'), pruebas.id('a_norte'), pruebas.id('dra_rota'), pruebas.id('paciente_a_2'),
+   tstzrange(pruebas.dentro_de(1, '12:00'), pruebas.dentro_de(1, '12:30')), 'agendada'),
+  (pruebas.id('pasado_manana'), pruebas.id('empresa_a'), pruebas.id('a_centro'), pruebas.id('dr_centro'), pruebas.id('paciente_a_2'),
+   tstzrange(pruebas.dentro_de(2, '10:00'), pruebas.dentro_de(2, '10:30')), 'agendada'),
+  (pruebas.id('manana_cancelada'), pruebas.id('empresa_a'), pruebas.id('a_centro'), pruebas.id('dr_centro'), pruebas.id('pre_hermana'),
+   tstzrange(pruebas.dentro_de(1, '12:00'), pruebas.dentro_de(1, '12:30')), 'cancelada'),
+  (pruebas.id('manana_sin_telefono'), pruebas.id('empresa_a'), pruebas.id('a_centro'), pruebas.id('dr_centro'), pruebas.id('sin_telefono'),
+   tstzrange(pruebas.dentro_de(1, '13:00'), pruebas.dentro_de(1, '13:30')), 'agendada'),
+  (pruebas.id('manana_b'), pruebas.id('empresa_b'), pruebas.id('b_sur'), pruebas.id('dr_b'), pruebas.id('paciente_b_1'),
+   tstzrange(pruebas.dentro_de(1, '10:00'), pruebas.dentro_de(1, '10:30')), 'agendada');
+
+select pruebas.como(pruebas.id('asistente_a_centro'));
+select results_eq(
+  $$select cita_id, telefono, nombre from public.citas_por_recordar(pruebas.id('empresa_a'))$$,
+  $$values (pruebas.id('manana_luis'), '+520000000002'::text, 'Luis'::text), (pruebas.id('manana_carla'), '+520000000077', 'Carla')$$,
+  'las citas de mañana de su sucursal, en orden, con el teléfono y solo el primer nombre: ni la de Norte, ni la de pasado mañana, ni la cancelada, ni la de un paciente sin teléfono, ni las de otra empresa');
+select results_eq(
+  $$select version, inicio, fin from public.citas_por_recordar(pruebas.id('empresa_a')) where cita_id = pruebas.id('manana_luis')$$,
+  $$values (1, pruebas.dentro_de(1, '10:00'), pruebas.dentro_de(1, '10:45'))$$,
+  'cada una con su versión y sus horas');
+select is(pg_get_function_result('public.citas_por_recordar(uuid)'::regprocedure),
+  'TABLE(cita_id uuid, version integer, inicio timestamp with time zone, fin timestamp with time zone, telefono text, nombre text)',
+  'del paciente, solo el teléfono y el primer nombre');
+select is_empty('select 1 from public.pacientes', 'y sigue sin leer pacientes');
+select throws_ok($$select 1 from public.citas_por_recordar(pruebas.id('empresa_b'))$$, '42501', null, 'en otra empresa, nada');
+select pruebas.como(pruebas.id('asistente_a_centro'), 'aal1');
+select throws_ok($$select 1 from public.citas_por_recordar(pruebas.id('empresa_a'))$$, '42501', null, 'sin la sesión completa, nada');
+select pruebas.como(pruebas.id('recepcion_a_norte'));
+select throws_ok($$select 1 from public.citas_por_recordar(pruebas.id('empresa_a'))$$, '42501', null,
+  'recepción no la usa: ve la agenda con los nombres');
+select pruebas.como(pruebas.id('duena_a'));
+select throws_ok($$select 1 from public.citas_por_recordar(pruebas.id('empresa_a'))$$, '42501', null,
+  'ni la dueña: es solo para mandar el recordatorio');
+
+select pruebas.como(pruebas.id('asistente_a_centro'));
+select is(public.recordatorio_de_cita(pruebas.id('manana_luis'), 1, true), 'listo', 'aparta el recordatorio de Luis antes de mandarlo');
+select results_eq($$select cita_id from public.citas_por_recordar(pruebas.id('empresa_a'))$$, $$values (pruebas.id('manana_carla'))$$,
+  'la que ya tiene su recordatorio deja de salir');
+select results_eq($$select resultado from public.confirmar_cita(pruebas.id('manana_carla'), 1, 'confirmada')$$, $$values ('listo'::text)$$,
+  'Carla confirma por WhatsApp');
+select is_empty($$select 1 from public.citas_por_recordar(pruebas.id('empresa_a'))$$, 'y la que ya confirmó, tampoco');
 
 -- ── La dueña revoca la llave: la cuenta se apaga en la base, y la llave no revive ────────────────────
 select pruebas.como(pruebas.id('duena_a'));

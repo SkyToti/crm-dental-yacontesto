@@ -116,6 +116,9 @@ export type Database = {
       }
       citas: {
         Row: {
+          confirmacion: Database["public"]["Enums"]["confirmacion_cita"] | null
+          confirmacion_en: string | null
+          confirmacion_origen: Database["public"]["Enums"]["origen_cita"] | null
           creada_en: string
           creada_por: string | null
           doctor_id: string
@@ -127,12 +130,18 @@ export type Database = {
           origen: Database["public"]["Enums"]["origen_cita"]
           paciente_id: string
           rango: unknown
+          recordatorio_en: string | null
           servicio_id: string | null
           sillon_id: string | null
           sucursal_id: string
           version: number
         }
         Insert: {
+          confirmacion?: Database["public"]["Enums"]["confirmacion_cita"] | null
+          confirmacion_en?: string | null
+          confirmacion_origen?:
+            | Database["public"]["Enums"]["origen_cita"]
+            | null
           creada_en?: string
           creada_por?: string | null
           doctor_id: string
@@ -144,12 +153,18 @@ export type Database = {
           origen?: Database["public"]["Enums"]["origen_cita"]
           paciente_id: string
           rango: unknown
+          recordatorio_en?: string | null
           servicio_id?: string | null
           sillon_id?: string | null
           sucursal_id: string
           version?: number
         }
         Update: {
+          confirmacion?: Database["public"]["Enums"]["confirmacion_cita"] | null
+          confirmacion_en?: string | null
+          confirmacion_origen?:
+            | Database["public"]["Enums"]["origen_cita"]
+            | null
           creada_en?: string
           creada_por?: string | null
           doctor_id?: string
@@ -161,6 +176,7 @@ export type Database = {
           origen?: Database["public"]["Enums"]["origen_cita"]
           paciente_id?: string
           rango?: unknown
+          recordatorio_en?: string | null
           servicio_id?: string | null
           sillon_id?: string | null
           sucursal_id?: string
@@ -870,6 +886,29 @@ export type Database = {
           version: number
         }[]
       }
+      citas_por_recordar: {
+        Args: { p_empresa: string }
+        Returns: {
+          cita_id: string
+          fin: string
+          inicio: string
+          nombre: string
+          telefono: string
+          version: number
+        }[]
+      }
+      confirmar_cita: {
+        Args: {
+          p_cita: string
+          p_respuesta: Database["public"]["Enums"]["confirmacion_cita"]
+          p_version: number
+        }
+        Returns: {
+          cita_id: string
+          resultado: string
+          version: number
+        }[]
+      }
       descartar_nota: { Args: { p_nota: string }; Returns: undefined }
       editar_nota: {
         Args: { p_datos?: Json; p_nota: string; p_texto: string }
@@ -1008,9 +1047,14 @@ export type Database = {
           por: string
         }[]
       }
+      recordatorio_de_cita: {
+        Args: { p_apartar: boolean; p_cita: string; p_version: number }
+        Returns: string
+      }
       reiniciar_la_demostracion: { Args: never; Returns: string }
     }
     Enums: {
+      confirmacion_cita: "confirmada" | "no_puede"
       estado_cita:
         | "agendada"
         | "en_sillon"
@@ -1146,6 +1190,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      confirmacion_cita: ["confirmada", "no_puede"],
       estado_cita: [
         "agendada",
         "en_sillon",
