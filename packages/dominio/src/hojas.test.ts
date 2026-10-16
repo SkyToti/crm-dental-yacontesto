@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { escribirXlsx, leerCsv, leerHoja, zipear } from "./hojas";
+import { escribirLibro, escribirXlsx, leerCsv, leerHoja, leerLibro, zipear } from "./hojas";
 
 const bytes = (texto: string) => new TextEncoder().encode(texto);
 
@@ -78,8 +78,46 @@ describe("el Excel (.xlsx)", () => {
     ]);
   });
 
+  it("un libro con varias hojas: cada una por su nombre, en su orden, con su encabezado (la plantilla de F2.0)", async () => {
+    const archivo = await escribirLibro([
+      { nombre: "Instrucciones", filas: [["Llene una hoja por tema."]], encabezado: false, anchos: [100] },
+      { nombre: "Clínica", filas: [["Nombre de la clínica", "Aviso"], ["Clínica Uno (ficticia)", "https://uno.example/aviso"]] },
+      // las horas, como las guarda Excel: la fracción del día, con formato de hora
+      { nombre: "Horarios", filas: [["Doctor", "Abre", "Cierra"], ["Dra. Uno", 0.375, 0.5833333333333334], [], ["Dr. Dos", "16:00", null]], horas: [1, 2] },
+    ]);
+    const libro = await leerLibro(archivo);
+    expect(libro.hojas.map((h) => h.nombre)).toEqual(["Instrucciones", "Clínica", "Horarios"]);
+    expect(libro.hojas[1]!.filas).toEqual([
+      ["Nombre de la clínica", "Aviso"],
+      ["Clínica Uno (ficticia)", "https://uno.example/aviso"],
+    ]);
+    // denso: el renglón vacío sigue en su lugar (el 3 de Excel) y los huecos en null
+    expect(libro.hojas[2]!.filas).toEqual([
+      ["Doctor", "Abre", "Cierra"],
+      ["Dra. Uno", 0.375, 0.5833333333333334],
+      [null, null, null],
+      ["Dr. Dos", "16:00", null],
+    ]);
+    expect(libro.fechas1904).toBe(false);
+    // leerHoja sigue leyendo la primera
+    expect((await leerHoja(archivo, "plantilla.xlsx")).encabezados).toEqual(["Llene una hoja por tema."]);
+  });
+
+  it("escribe un libro que Excel abre: encabezado en negritas y fijo, anchos y formato de hora", async () => {
+    const archivo = await escribirLibro([{ nombre: "Horarios", filas: [["Abre"], [0.375]], horas: [0], anchos: [12] }], { comprimir: false });
+    const texto = new TextDecoder().decode(archivo);
+    expect(texto).toContain('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
+    expect(texto).toContain('<col min="1" max="1" width="12" customWidth="1"/>');
+    expect(texto).toMatch(/<c r="A1" t="s" s="1">/); // el encabezado, en negritas
+    expect(texto).toMatch(/<c r="A2" s="2"><v>0.375<\/v>/); // la hora, con su formato (h:mm)
+    expect(texto).toContain('numFmtId="20"');
+    await expect(escribirLibro([{ nombre: "Una/hoja", filas: [] }])).rejects.toThrow(/nombre de hoja/);
+  });
+
   it("un archivo que no es ni CSV ni .xlsx dice qué hacer", async () => {
     await expect(leerHoja(bytes("cualquier cosa"), "pacientes.xls")).rejects.toThrow(/\.xlsx o \.csv/);
     await expect(leerHoja(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]), "roto.xlsx")).rejects.toThrow(/No se pudo leer/);
+    await expect(leerLibro(bytes("Nombre,Correo"))).rejects.toThrow(/no es un archivo de Excel/);
+    await expect(leerLibro(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]))).rejects.toThrow(/No se pudo leer/);
   });
 });
