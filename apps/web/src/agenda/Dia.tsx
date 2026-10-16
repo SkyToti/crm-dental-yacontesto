@@ -315,6 +315,7 @@ function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendien
       data-inicio={hh(desde)}
       data-estado={c.estado}
       data-origen={c.origen}
+      data-confirmacion={c.confirmacion?.respuesta}
       data-tam={tam}
       data-estrecha={estrecha || undefined}
       data-minima={minima || undefined}
@@ -329,7 +330,7 @@ function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendien
       onPointerUp={puntero.onPointerUp}
       onPointerCancel={puntero.onPointerCancel}
       style={{ left: x + 1.5, width: Math.max(8, w - 3) }}
-      aria-label={`${hh(desde)}, ${textos.paciente(c)}${servicio ? `, ${servicio}` : ""}, ${ESTADO[c.estado].toLowerCase()}${c.origen === "whatsapp" ? ", agendada por WhatsApp" : ""}${choque ? ", choca con otra cita" : ""}. Arrástrala, o ábrela para cambiarla`}
+      aria-label={`${hh(desde)}, ${textos.paciente(c)}${servicio ? `, ${servicio}` : ""}, ${ESTADO[c.estado].toLowerCase()}${c.origen === "whatsapp" ? ", agendada por WhatsApp" : ""}${c.confirmacion ? (c.confirmacion.respuesta === "confirmada" ? ", confirmada" : ", avisó que no puede venir") : ""}${choque ? ", choca con otra cita" : ""}. Arrástrala, o ábrela para cambiarla`}
       title={tam === "ancha" ? undefined : `${hh(desde)}–${hh(desde + dura)} · ${textos.paciente(c)}${servicio ? ` · ${servicio}` : ""}`}
     >
       {!minima && (
@@ -344,6 +345,11 @@ function BloqueCita({ c, textos, desde, x, w, abierta, choque, moviendo, pendien
       {tam === "media" && servicio && <span className="agenda-cita-que">{servicio.split(" ")[0]}</span>}
       {c.estado === "en_sillon" && <span className="agenda-cita-ahora" aria-hidden="true" />}
       {c.origen === "whatsapp" && <span className="agenda-cita-whatsapp" aria-hidden="true" />}
+      {c.confirmacion && !minima && (
+        <span className="agenda-cita-confirmada" aria-hidden="true">
+          {c.confirmacion.respuesta === "confirmada" ? "✓" : "✕"}
+        </span>
+      )}
     </motion.button>
   );
 }

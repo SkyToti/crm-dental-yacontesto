@@ -8,7 +8,7 @@ import { fechaLocalYMD, instanteLocal } from "@crm/dominio/tiempo";
 // «2026-10-12 16:00:00+00», «2026-10-12 10:00:00.5-06» o ISO con «T» y «+05:30»
 const INSTANTE = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}(?::?\d{2})?)$/;
 
-function instante(texto: string): Date | null {
+export function instante(texto: string): Date | null {
   const m = texto.match(INSTANTE);
   if (!m) return null;
   const zona = m[3] === "Z" ? "Z" : m[3]!.length === 3 ? `${m[3]}:00` : m[3]!.replace(/^([+-]\d{2})(\d{2})$/, "$1:$2");

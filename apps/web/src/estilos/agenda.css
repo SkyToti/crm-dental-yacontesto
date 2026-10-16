@@ -375,6 +375,20 @@
   border-radius: 50%;
   background: #fff;
 }
+/* lo que dijo el paciente (F2.3): una palomita si confirmó, una tache si avisó que no puede venir. Abajo a la derecha, en
+   el lugar que el punto de WhatsApp deja libre; en el color del texto del bloque (sin rojo: no es clínico). La etiqueta
+   del bloque y su ficha lo dicen en palabras */
+.agenda-cita[data-confirmacion][data-tam] {
+  padding-bottom: 20px;
+}
+.agenda-cita-confirmada {
+  position: absolute;
+  right: 7px;
+  bottom: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
 .agenda-cita[data-tam="media"] {
   padding: 7px 6px;
 }

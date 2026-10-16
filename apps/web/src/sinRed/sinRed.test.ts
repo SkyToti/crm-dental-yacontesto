@@ -61,6 +61,25 @@ describe("la agenda del día guardada en el aparato", () => {
     expect(leida?.citas[0]?.inicio).toBeInstanceOf(Date);
   });
 
+  it("lo que dijo el paciente y su recordatorio (F2.3) también vuelven como fechas: la ficha los dice sin internet", () => {
+    const a = almacen();
+    const conRespuesta: CopiaDelDia = {
+      ...copia,
+      citas: [
+        {
+          ...copia.citas[0]!,
+          confirmacion: { respuesta: "confirmada", origen: "whatsapp", en: new Date("2026-10-08T16:12:00Z") },
+          recordatorio: new Date("2026-10-08T16:00:03Z"),
+        },
+      ],
+    };
+    guardarCopia(a, conRespuesta);
+    const leida = leerCopia(a, "u-1", new Date("2026-10-09T19:00:00Z"));
+    expect(leida).toEqual(conRespuesta);
+    expect(leida?.citas[0]?.confirmacion?.en).toBeInstanceOf(Date);
+    expect(leida?.citas[0]?.recordatorio).toBeInstanceOf(Date);
+  });
+
   it("solo sirve a quien la guardó, y solo el mismo día en la hora de su sucursal", () => {
     const a = almacen();
     guardarCopia(a, copia);

@@ -18,10 +18,18 @@ import {
   type Lado,
   type PorFecha,
 } from "@crm/dominio/agenda";
-import { rangoDe } from "../datos/rango";
+import { fechaLocalYMD, partesEnZona } from "@crm/dominio/tiempo";
+import { instante, rangoDe } from "../datos/rango";
 
 export type Vista = "dia" | "semana" | "mes";
 export type Origen = "recepcion" | "doctor" | "whatsapp";
+
+/** Lo que dijo el paciente de su cita (F2.3): que va o que no puede, por dónde llegó (lo pone la base) y cuándo */
+export interface Confirmacion {
+  respuesta: "confirmada" | "no_puede";
+  origen: Origen;
+  en: Date;
+}
 
 export interface Cita {
   id: string;
@@ -38,6 +46,10 @@ export interface Cita {
   servicio: string | null;
   /** por qué se canceló (F2.1), si se canceló con motivo; la base lo borra al reactivarla */
   motivo?: string | null;
+  /** lo que dijo el paciente (F2.3), o null; la base lo borra si la cita se mueve a otra hora u otra sucursal o se cancela */
+  confirmacion?: Confirmacion | null;
+  /** cuándo le salió el recordatorio por WhatsApp (F2.3), o null */
+  recordatorio?: Date | null;
 }
 
 /** Una fila de citas tal como llega de la API o de Realtime (el rango, como texto) */
@@ -53,6 +65,11 @@ export interface FilaCita {
   paciente_id: string;
   servicio_id: string | null;
   motivo_cancelacion?: string | null;
+  /** F2.3: las fechas llegan con «T» de la API y sin ella de Realtime */
+  confirmacion?: "confirmada" | "no_puede" | null;
+  confirmacion_origen?: Origen | null;
+  confirmacion_en?: string | null;
+  recordatorio_en?: string | null;
 }
 
 /** La fila como cita; null si su rango no se entiende (no debería pasar: la base lo valida) */
@@ -71,7 +88,39 @@ export function citaDe(f: FilaCita): Cita | null {
     paciente: f.paciente_id,
     servicio: f.servicio_id,
     motivo: f.motivo_cancelacion ?? null,
+    confirmacion: confirmacionDe(f),
+    recordatorio: f.recordatorio_en ? instante(f.recordatorio_en) : null,
   };
+}
+
+/** Lo que dijo el paciente, si la fila lo trae completo (la base no deja una parte sin la otra) */
+function confirmacionDe(f: FilaCita): Confirmacion | null {
+  const en = f.confirmacion_en ? instante(f.confirmacion_en) : null;
+  return f.confirmacion && f.confirmacion_origen && en ? { respuesta: f.confirmacion, origen: f.confirmacion_origen, en } : null;
+}
+
+const DICHO_DE_LA_CONFIRMACION: Record<Confirmacion["respuesta"], Record<Origen, string>> = {
+  confirmada: { whatsapp: "Confirmó por WhatsApp", recepcion: "Recepción la confirmó por teléfono", doctor: "El doctor la confirmó" },
+  no_puede: {
+    whatsapp: "Avisó por WhatsApp que no puede venir",
+    recepcion: "Avisó que no puede venir (lo anotó recepción)",
+    doctor: "Avisó que no puede venir (lo anotó el doctor)",
+  },
+};
+
+/**
+ * Lo que dijo el paciente de su cita, para la ficha (F2.3): quién la confirmó, o que avisó que no puede, y cuándo, en la
+ * hora de la sucursal («Confirmó por WhatsApp · mié 21, 10:12»). Sin respuesta pero con recordatorio, que salió y no ha
+ * contestado; sin nada, null.
+ */
+export function textoDeConfirmacion(c: Pick<Cita, "confirmacion" | "recordatorio">, zona: string): string | null {
+  const cuando = (d: Date) => {
+    const { diaSemana, minutosDelDia } = partesEnZona(d, zona);
+    return `${DIA_CORTO[(diaSemana + 6) % 7]} ${Number(fechaLocalYMD(d, zona).slice(8))}, ${hh(minutosDelDia)}`;
+  };
+  if (c.confirmacion) return `${DICHO_DE_LA_CONFIRMACION[c.confirmacion.respuesta][c.confirmacion.origen]} · ${cuando(c.confirmacion.en)}`;
+  if (c.recordatorio) return `Recordatorio por WhatsApp · ${cuando(c.recordatorio)} · sin respuesta`;
+  return null;
 }
 
 export const paraReglas = (c: Cita): CitaParaReglas => ({

@@ -53,7 +53,18 @@ export function leerCopia(almacen: Almacen | null, usuario: string, ahora = new 
     if (fechaLocalYMD(ahora, c.donde.sucursal.zona_horaria) !== c.dia) return null;
     // una guardada antes de F2.1 no trae los días cerrados y abiertos: se lee con nada por fecha
     const catalogo = { ...c.catalogo, porFecha: c.catalogo?.porFecha ?? SIN_FECHAS };
-    return { ...c, catalogo, citas: c.citas.map((x) => ({ ...x, inicio: new Date(x.inicio), fin: new Date(x.fin) })) };
+    return {
+      ...c,
+      catalogo,
+      citas: c.citas.map((x) => ({
+        ...x,
+        inicio: new Date(x.inicio),
+        fin: new Date(x.fin),
+        // F2.3: lo que dijo el paciente y cuándo salió su recordatorio; JSON los guardó como texto
+        ...(x.confirmacion && { confirmacion: { ...x.confirmacion, en: new Date(x.confirmacion.en) } }),
+        ...(x.recordatorio && { recordatorio: new Date(x.recordatorio) }),
+      })),
+    };
   } catch {
     return null;
   }

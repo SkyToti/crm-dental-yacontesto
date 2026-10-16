@@ -28,6 +28,7 @@ import {
   tamDelBloque,
   tapadaPorAhora,
   textoDelChoque,
+  textoDeConfirmacion,
   tituloDe,
   type Cita,
   type FilaCita,
@@ -367,5 +368,41 @@ describe("las fechas que se ven", () => {
     expect(diasDeLaVista("dia", "2026-10-14")).toEqual({ desde: "2026-10-14", dias: 1 });
     expect(diasDeLaVista("semana", "2026-10-14")).toEqual({ desde: "2026-10-12", dias: 7 });
     expect(diasDeLaVista("mes", "2026-10-14")).toEqual({ desde: "2026-09-28", dias: 35 });
+  });
+});
+
+describe("lo que dijo el paciente (F2.3): la confirmación y el recordatorio", () => {
+  it("de la base a la pantalla: la respuesta, por dónde y cuándo, y cuándo salió el recordatorio (con «T» de la API o sin ella de Realtime)", () => {
+    const c = cita("k", "2026-10-22T10:00", "2026-10-22T10:45", {
+      confirmacion: "confirmada",
+      confirmacion_origen: "whatsapp",
+      confirmacion_en: "2026-10-21T16:12:00+00:00",
+      recordatorio_en: "2026-10-21 16:00:03.5+00",
+    });
+    expect(c.confirmacion).toEqual({ respuesta: "confirmada", origen: "whatsapp", en: new Date("2026-10-21T16:12:00Z") });
+    expect(c.recordatorio).toEqual(new Date("2026-10-21T16:00:03.500Z"));
+    const sin = cita("l", "2026-10-22T11:00", "2026-10-22T11:30");
+    expect([sin.confirmacion, sin.recordatorio]).toEqual([null, null]);
+  });
+
+  it("en palabras para la ficha: quién la confirmó o avisó que no puede, y cuándo, en la hora de la sucursal", () => {
+    const zona = "America/Mexico_City";
+    const en = new Date("2026-10-21T16:12:00Z"); // miércoles 21, 10:12 en Cuernavaca
+    const dicho = (respuesta: "confirmada" | "no_puede", origen: "whatsapp" | "recepcion" | "doctor") =>
+      textoDeConfirmacion({ confirmacion: { respuesta, origen, en }, recordatorio: null }, zona);
+    expect(dicho("confirmada", "whatsapp")).toBe("Confirmó por WhatsApp · mié 21, 10:12");
+    expect(dicho("confirmada", "recepcion")).toBe("Recepción la confirmó por teléfono · mié 21, 10:12");
+    expect(dicho("confirmada", "doctor")).toBe("El doctor la confirmó · mié 21, 10:12");
+    expect(dicho("no_puede", "whatsapp")).toBe("Avisó por WhatsApp que no puede venir · mié 21, 10:12");
+    expect(dicho("no_puede", "recepcion")).toBe("Avisó que no puede venir (lo anotó recepción) · mié 21, 10:12");
+    expect(dicho("no_puede", "doctor")).toBe("Avisó que no puede venir (lo anotó el doctor) · mié 21, 10:12");
+    expect(textoDeConfirmacion({ confirmacion: null, recordatorio: new Date("2026-10-21T16:00:03Z") }, zona)).toBe(
+      "Recordatorio por WhatsApp · mié 21, 10:00 · sin respuesta",
+    );
+    expect(textoDeConfirmacion({ confirmacion: null, recordatorio: null }, zona)).toBeNull();
+    // en Tijuana, la misma hora es otra
+    expect(textoDeConfirmacion({ confirmacion: { respuesta: "confirmada", origen: "whatsapp", en }, recordatorio: null }, "America/Tijuana")).toBe(
+      "Confirmó por WhatsApp · mié 21, 9:12",
+    );
   });
 });

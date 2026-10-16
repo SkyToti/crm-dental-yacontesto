@@ -47,7 +47,7 @@ import { FichaNueva } from "../perezosas";
 import ListaDia from "./ListaDia";
 import Mes from "./Mes";
 import Semana from "./Semana";
-import { cambiarEstado, citaPorId, mover, type Respuesta } from "./datos";
+import { cambiarEstado, citaPorId, confirmar, mover, type Respuesta } from "./datos";
 import {
   carrilesDe,
   corto,
@@ -312,6 +312,32 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
       const r = await cambiarEstado(supabase, c, estado, motivo);
       const dicho = estado === "cancelada" && motivo ? `${DICHO.cancelada}: ${motivo.charAt(0).toLowerCase()}${motivo.slice(1)}` : DICHO[estado];
       await trasCambio(r, c, despues, `${textos.pacienteCorto(c)}, ${hh(minutoLocal(c.inicio, zona))}: ${dicho}.`, (actual) => void cambiarA(actual, c.estado, c.motivo ?? null));
+    } catch (e) {
+      setAviso({ texto: (e as Error).message });
+    } finally {
+      marcar(c.id, false);
+    }
+  }
+
+  /**
+   * Lo que dijo el paciente por teléfono (F2.3): que va o que no puede. La base pone cuándo y por dónde (recepción o el
+   * doctor) y no sube la versión, así que no le estorba a otra pantalla; llega en vivo a las demás. No tiene «Deshacer»:
+   * se cambia con el otro botón.
+   */
+  async function anotarConfirmacion(c: Cita, respuesta: "confirmada" | "no_puede") {
+    setFicha(null);
+    marcar(c.id, true);
+    try {
+      const r = await confirmar(supabase, c, respuesta);
+      if (r === "listo") {
+        poner({ ...c, confirmacion: { respuesta, origen: puesto === "doctor" ? "doctor" : "recepcion", en: new Date() } });
+        setAviso({ texto: `${textos.pacienteCorto(c)}, ${hh(minutoLocal(c.inicio, zona))}: ${respuesta === "confirmada" ? "confirmó por teléfono" : "avisó que no puede venir"}.` });
+      } else if (r === "cambio") {
+        await recargar();
+        setAviso({ texto: "Otra pantalla cambió esta cita un instante antes: ya ves cómo quedó. No se anotó nada." });
+      } else {
+        setAviso({ texto: "Esa cita ya no se puede confirmar: ya empezó o se canceló. No se anotó nada." });
+      }
     } catch (e) {
       setAviso({ texto: (e as Error).message });
     } finally {
@@ -723,6 +749,8 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
             soloLectura={soloLectura}
             alCerrar={() => setFicha(null)}
             alEstado={(e, motivo) => void cambiarA(abierta, e, motivo ?? null)}
+            zona={zona}
+            {...(puesto !== "asistente" && !soloLectura && { alConfirmar: (r: "confirmada" | "no_puede") => void anotarConfirmacion(abierta, r) })}
             alMover={() => {
               const k = carriles.findIndex((x) => x.id === abierta.sillon);
               setMoviendo({ id: abierta.id, desde: minutos.get(abierta.id)?.desde ?? 0, carril: Math.max(0, k) });

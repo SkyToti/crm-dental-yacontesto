@@ -70,7 +70,10 @@ export async function catalogo(supabase: Cliente, empresa: string): Promise<Cata
   };
 }
 
-const COLUMNAS = "id, version, rango, estado, origen, sucursal_id, doctor_id, sillon_id, paciente_id, servicio_id, motivo_cancelacion";
+const COLUMNAS =
+  "id, version, rango, estado, origen, sucursal_id, doctor_id, sillon_id, paciente_id, servicio_id, motivo_cancelacion, " +
+  // F2.3: lo que dijo el paciente y cuándo salió su recordatorio
+  "confirmacion, confirmacion_origen, confirmacion_en, recordatorio_en";
 /** La API entrega a lo más 1,000 renglones por petición (lo fija Supabase): un mes lleno de una sucursal puede pasar */
 const PAGINA = 1000;
 
@@ -193,6 +196,20 @@ export async function cambiarEstado(supabase: Cliente, c: { id: string; version:
   return respuesta(
     await supabase.rpc("cambiar_estado_cita", { p_cita: c.id, p_version: c.version, p_estado: estado, ...(estado === "cancelada" && motivo && { p_motivo: motivo }) }),
   );
+}
+
+/**
+ * Anota lo que dijo el paciente (F2.3): recepción, por teléfono, o el doctor. Con la versión que vio la pantalla: si la
+ * movieron en otra, «cambio»; si ya empezó o se canceló, «no_se_puede». Cuándo y por dónde los pone la base.
+ */
+export async function confirmar(supabase: Cliente, c: { id: string; version: number }, respuesta: "confirmada" | "no_puede"): Promise<"listo" | "cambio" | "no_se_puede"> {
+  const { data, error } = await supabase.rpc("confirmar_cita", { p_cita: c.id, p_version: c.version, p_respuesta: respuesta });
+  if (error) {
+    if (error.code === "42501") throw new Error("Tu puesto no puede hacer eso en esta sucursal, o la cita ya no la ves.");
+    throw new Error("No se pudo guardar. Revisa tu conexión e intenta de nuevo.");
+  }
+  const r = data?.[0]?.resultado;
+  return r === "listo" || r === "cambio" ? r : "no_se_puede";
 }
 
 // ── En vivo ────────────────────────────────────────────────────────────────────────────────────────
