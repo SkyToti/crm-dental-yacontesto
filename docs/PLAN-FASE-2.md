@@ -6,8 +6,8 @@
 
 | | Subfase | Estado | Evidencia |
 |---|---|---|---|
-| F2.0 | Producción y puesta en marcha | **Siguiente** (el encargo CRM-F2.0, en `../ESTADO.md`) | |
-| F2.1 | La clínica se configura sola | Pendiente | |
+| F2.0 | Producción y puesta en marcha | **Hecha** (16-oct; decisión 0013 y `docs/PRODUCCION.md`). En producción no se creó ni se pagó nada: D3, D4 y D8 siguen abiertas | `check` 166 + 50 + 111 y el build, con las pruebas nuevas vistas fallar antes: pgTAP `020` (20), `021` (16) y `022` (12); la plantilla (11) y el libro de varias hojas (2); el alta (4), el esquema (3), las firmas (3) y a qué proyecto apunta cada script (4). La «Clínica Piloto Ficticia» se dio de alta en desarrollo con `alta.ts --si`, sin SQL: el ensayo y la nube cuadran en sus 10 cuentas (1 empresa, 2 sucursales, 3 sillones, 6 servicios, 3 doctores, 16 horarios, 4 cuentas, 4 miembros, 2 sucursales asignadas y 2 fichas ligadas), y repetirlo se niega. `e2e:piloto` 24 de 24: sus dos dueños entran con su temporal y su factor, recepción da de alta a un paciente con el aviso a la vista y le agenda, la doctora ve la cita, y nada del expediente. `esquema.ts`, igual: 677 de 677 con las 17 migraciones; por la versión, las 137 NOT NULL de PostgreSQL 18 se comparan por columna, y se arreglaron dos diferencias que no eran de versión (la zona de la sesión y el `\r` de git). `firmas.ts`: 38 de 38 en número y en huella (`353fbc22…`), la misma que da la base con SQL. Las 3 migraciones en la nube con su md5, las guardas vacías, el Asesor sin avisos del esquema y los tipos. La cadena `e2e` 297 de 297 (61 + 57 + 62 + 43 + 50 + 24): los conteos de las otras, los del 13-oct. ~1.4 h activas (de 08:09 a 09:35, con la espera del OK del plan), contra las 4.5 a 6 que calculé |
+| F2.1 | La clínica se configura sola | **Siguiente** (el encargo CRM-F2.1, en `../ESTADO.md`) | |
 | F2.2 | El bot lee al CRM | Pendiente | |
 | F2.3 | Recordatorios y confirmación | Pendiente | |
 | F2.4 | Presupuestos y cobros | Pendiente | |
@@ -124,6 +124,8 @@ Las horas son activas: las de las 12 sesiones de Claude Code del CRM (sus regist
 
 Sin esto no hay piloto. No pide pantallas grandes, y no se crea ni se paga nada en producción sin el OK de Diego (D4).
 
+**Hecha el 16-oct** (decisión 0013; el paso a paso, en `docs/PRODUCCION.md`). Lo que cambió contra lo de abajo, con el OK de Diego: la plantilla es una hoja de Excel, y el esquema se compara con una función del catálogo que solo ejecuta la llave secreta, no con `execute_sql`.
+
 - **El alta de una clínica real, con un comando** (en `packages/db/semilla/`, junto a `usuarios.ts`):
   - lee una plantilla que llena la clínica: la empresa; sus sucursales con su zona horaria; los doctores con su cédula, su correo y sus sucursales; los horarios; los servicios con duración y precio; los sillones; y **dos dueños** (0012, D3);
   - la plantilla es una hoja `.xlsx` (con el lector de `@crm/dominio/hojas`) o JSON: se decide en la sesión;
@@ -160,6 +162,7 @@ Sin esto no hay piloto. No pide pantallas grandes, y no se crea ni se paga nada 
   - los sillones;
   - nada se borra: se archiva con `activo` (0005).
 - **El motivo de una cancelación** (lo abierto de 1.4).
+- **El aviso de privacidad de la clínica** (lo abierto de F2.0, decisión 0013): el dueño cambia su enlace en «Clínica». Es cambio de permiso (la matriz 0005: hoy nadie de la app cambia `empresas`), así que su prueba pgTAP va primero.
 - **D1:** el aviso, arriba en el teléfono.
 - **En la base:** una migración para lo de por fecha y el domicilio.
   - `privado.en_horario` toma en cuenta lo de por fecha, y `@crm/dominio/agenda` también: la prueba que compara las dos (los 17,280 casos de 1.4, con el cambio de hora de Tijuana) crece con fechas cerradas y abiertas.

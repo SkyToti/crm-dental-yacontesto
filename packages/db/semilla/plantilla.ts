@@ -69,6 +69,7 @@ const INSTRUCCIONES = [
   "• Sillones: uno por renglón, con su sucursal escrita como en la hoja Sucursales.",
   "• Servicios: el nombre, la duración en minutos y el precio en pesos (por ejemplo, 30 y 600).",
   "• Doctores: el nombre como se le dice al paciente, la cédula profesional, la especialidad y el correo si va a entrar al CRM. Sin correo, su agenda existe pero no entra.",
+  "• Si la cédula empieza con cero, se escribe con un apóstrofo antes ('0123456): si no, Excel le quita los ceros.",
   "• Horarios: un renglón por doctor, sucursal y turno. Días: «lunes a viernes», «martes y jueves» o «sábado». Horas: 9:00, 14:30 o 2 pm. Un turno partido son dos renglones.",
   "• Personal: al menos dos dueños (si uno pierde su acceso, el otro se lo restablece) y recepción con su sucursal: una, varias separadas por coma, o «todas». Un doctor que también es dueño va aquí como dueño y en Doctores con el mismo correo.",
   "• Las contraseñas no van en esta hoja: cada persona recibe una temporal el día de la instalación y la cambia al entrar.",
