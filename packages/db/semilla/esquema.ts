@@ -88,7 +88,7 @@ export function explicar(diferencias: Diferencia[], explicaciones: Explicacion[]
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const n = nube();
-  console.log(`Proyecto: ${new URL(n.url).hostname.split(".")[0]}`);
+  console.log(`Proyecto: ${new URL(n.url).hostname.split(".")[0]} (${n.entorno})`);
   const [local, enLaNube] = await Promise.all([catalogoLocal(), catalogoNube(n)]);
   const { iguales, diferencias } = comparar(local, enLaNube);
   const explicadas = explicar(diferencias);

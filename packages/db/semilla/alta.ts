@@ -200,7 +200,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         console.log("Es el ensayo: no se escribió nada. Con --si se crea en el proyecto de CRM-DENTAL/.env.local.");
       } else {
         const n = nube();
-        console.log(`Proyecto: ${new URL(n.url).hostname.split(".")[0]}`);
+        console.log(`Proyecto: ${new URL(n.url).hostname.split(".")[0]} (${n.entorno})`);
         const problemas = await antesDeEscribir(n, f);
         if (problemas.length > 0) {
           for (const p of problemas) console.error(`No se creó nada. ${p}`);

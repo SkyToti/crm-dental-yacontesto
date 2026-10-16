@@ -798,6 +798,13 @@ export type Database = {
         }
         Returns: number
       }
+      huellas_de_las_firmas: {
+        Args: never
+        Returns: {
+          archivo: string
+          huella: string
+        }[]
+      }
       leer_consentimientos: {
         Args: { p_paciente: string }
         Returns: {

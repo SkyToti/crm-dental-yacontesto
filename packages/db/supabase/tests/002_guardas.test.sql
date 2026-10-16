@@ -125,7 +125,10 @@ select set_eq(
     -- (la holgura, CRM-H1) el disparador que anota de qué sucursal salió una cita: así la pantalla de esa sucursal la quita
     ('privado.anotar_cambio_de_sucursal'),
     -- (F2.0) el catálogo del esquema, para comparar la nube y producción con el código: solo la llave secreta
-    ('public.catalogo_del_esquema')$$,
+    ('public.catalogo_del_esquema'),
+    -- (F2.0) la ruta y la huella de cada firma, para su copia fuera de Supabase: solo la llave secreta (la de privado lee
+    -- el expediente; la de public es su envoltura)
+    ('privado.huellas_de_las_firmas'), ('public.huellas_de_las_firmas')$$,
   'las funciones internas son justo estas: nadie de la API las ejecuta'
 );
 
