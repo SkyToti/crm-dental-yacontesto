@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogoLocal, comparar, explicar, type Renglon } from "../semilla/esquema";
+import { migraciones } from "./entorno";
 
 /**
  * La comparación del esquema (F2.0; docs/decisiones/0013): el catálogo que sale de aplicar las migraciones desde cero en
@@ -19,6 +20,12 @@ describe("la comparación del esquema (F2.0)", () => {
     expect(una.find((x) => x.clave === "public.sucursales.sucursales_zona_horaria_check")?.definicion).toBe(
       "CHECK ((('2000-01-01 00:00:00+00'::timestamp with time zone AT TIME ZONE zona_horaria) IS NOT NULL))",
     );
+  });
+
+  it("PGlite aplica las migraciones en LF, como las tiene la nube, aunque git las saque con \\r\\n en Windows", () => {
+    // Con core.autocrlf, una migración sacada otra vez por git llega con \r\n: sus funciones de varios renglones guardaban el
+    // \r en su cuerpo y la foto ya no era la de la nube (lo encontró la segunda comparación del 16-oct, en dos funciones)
+    expect(migraciones().filter((m) => m.sql.includes("\r")).map((m) => m.nombre)).toEqual([]);
   });
 
   it("dice lo que solo está de un lado y lo que cambió, y aparta lo que se explica por la versión", () => {

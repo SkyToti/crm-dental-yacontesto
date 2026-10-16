@@ -1,5 +1,6 @@
 /**
- * La base de las pruebas: un PostgreSQL 17 completo dentro de Node (PGlite), sin Docker ni internet.
+ * La base de las pruebas: un PostgreSQL completo dentro de Node (PGlite 0.5.8 corre el 18.3; la nube, el 17), sin Docker ni
+ * internet.
  * Se arma igual que el proyecto real: primero lo que Supabase trae de fábrica (supabase.sql), después cada
  * migración en orden. Las pruebas son archivos pgTAP en supabase/tests, los mismos que algún día correrá
  * `supabase test db` contra el proyecto de la nube.
@@ -15,13 +16,17 @@ import { readFileSync, readdirSync } from "node:fs";
 const carpeta = (ruta: string) => new URL(ruta, import.meta.url);
 const leer = (url: URL) => readFileSync(url, "utf8");
 
-/** Los archivos .sql de una carpeta de supabase/, en orden de nombre (el de la CLI de Supabase) */
+/**
+ * Los archivos .sql de una carpeta de supabase/, en orden de nombre (el de la CLI de Supabase), con fin de línea LF: así los
+ * tiene la nube, y git en Windows (core.autocrlf) los puede sacar con \r\n. Con el \r, el cuerpo de una función de varios
+ * renglones ya no era el de la nube (F2.0: lo encontró la comparación del esquema).
+ */
 function sqlDe(sub: string, sufijo: string): { nombre: string; sql: string }[] {
   const dir = carpeta(`../supabase/${sub}/`);
   return readdirSync(dir)
     .filter((f) => f.endsWith(sufijo))
     .sort()
-    .map((nombre) => ({ nombre, sql: leer(new URL(nombre, dir)) }));
+    .map((nombre) => ({ nombre, sql: leer(new URL(nombre, dir)).replace(/\r\n/g, "\n") }));
 }
 
 export const migraciones = () => sqlDe("migrations", ".sql");
