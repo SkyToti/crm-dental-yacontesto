@@ -8,7 +8,7 @@
 -- mismo nombre es el mismo paciente; si no lo hay, entra un pre-registro) y las próximas citas de un teléfono, sin
 -- nombres. Datos ficticios (pruebas/escenario.sql): la llave del asistente de Centro de la empresa A.
 begin;
-select plan(48);
+select plan(50);
 select pruebas.escenario();
 
 -- Un lunes de dentro de unas semanas, a una hora de Cuernavaca: las citas de un teléfono son las de hoy en adelante,
@@ -155,6 +155,20 @@ select throws_ok($$select 1 from public.citas_del_telefono(pruebas.id('empresa_a
 select pruebas.como(pruebas.id('recepcion_a_norte'));
 select throws_ok($$select 1 from public.citas_del_telefono(pruebas.id('empresa_a'), '+520000000002')$$,
   '42501', null, 'recepción no la usa: ella ve la ficha del paciente');
+
+-- ── Lo que el bot le dice al paciente de la clínica (F2.2; docs/decisiones/0015) ──────────────────────
+-- La frontera no cambió: el asistente ya leía el catálogo y a los doctores de su empresa (003_lecturas_por_puesto), y la
+-- puerta solo deja ver una parte. Estas dos fijan las columnas de las que ahora depende el bot, para que cerrarlas (D6:
+-- quién ve los precios) ponga esto en rojo y se decida a propósito.
+select pruebas.como(pruebas.id('asistente_a_centro'));
+select results_eq(
+  $$select nombre, duracion_min, precio::text from public.servicios order by nombre$$,
+  $$values ('Limpieza'::text, 45, '600.00'::text)$$,
+  'el asistente lee el catálogo de su empresa con su duración y su precio exacto (la puerta se lo dice al paciente)');
+select results_eq(
+  $$select nombre from public.doctores order by nombre$$,
+  $$values ('Dr. Centro (ficticio)'::text), ('Dra. Rota (ficticia)')$$,
+  'y el nombre de los doctores de su empresa (con el que confirma la cita), no los de otra');
 
 -- ── La dueña revoca la llave: la cuenta se apaga en la base, y la llave no revive ────────────────────
 select pruebas.como(pruebas.id('duena_a'));

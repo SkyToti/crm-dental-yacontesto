@@ -7,9 +7,13 @@
  * Por qué lo libre va por doctor y no junto: si una doctora está libre de 9 a 10 y otro de 9:30 a 11, juntos se ve
  * libre de 9 a 11, pero una cita de 90 min a las 9 no cabe con ninguno. El bot calcula las horas de inicio doctor por
  * doctor, y así no ofrece una hora que la base va a rechazar.
+ *
+ * Desde F2.2, también lo que la recepcionista le dice al paciente de la clínica (docs/decisiones/0015): el horario de la
+ * sucursal en la semana y los días de una ventana en que no es ese, con la misma regla que lo abierto de un día. Sin
+ * motivos de cierre ni nombres: solo fechas y horas.
  */
 import { z } from "zod";
-import { bloquesDeLaFecha, enHorario, enLaSucursal, masDias, type Horario, type PorFecha } from "./agenda";
+import { bloquesDeLaFecha, bloquesDelDia, diaIsoDe, enHorario, enLaSucursal, masDias, type Bloque, type Horario, type PorFecha } from "./agenda";
 import { telefonoMx } from "./pacientes";
 import { instanteLocal, traeZonaHoraria } from "./tiempo";
 
@@ -175,6 +179,53 @@ export function siguienteDiaConHorario(a: {
   return null;
 }
 
+// ── Lo que la recepcionista dice de la clínica (F2.2) ────────────────────────────────────────────────
+
+/** Lo abierto de unos bloques, solo con los doctores activos: la misma cuenta que `abierto` en diaDelAsistente */
+const abiertoDe = (bloques: readonly Bloque[], activos: ReadonlySet<string>): Tramo[] =>
+  juntar(bloques.filter((b) => activos.has(b.doctor)).map((b) => ({ desde: b.abre, hasta: b.cierra })));
+
+const mismosTramos = (a: readonly Tramo[], b: readonly Tramo[]) => a.length === b.length && a.every((t, i) => t.desde === b[i]!.desde && t.hasta === b[i]!.hasta);
+
+/**
+ * El horario de la sucursal en la semana: lo abierto cada día (1 = lunes … 7 = domingo), la unión de los turnos de sus
+ * doctores activos, sin lo de por fecha. Un turno partido son dos tramos; un día en que nadie atiende ahí, ninguno.
+ */
+export function semanaDeLaSucursal(a: { sucursal: string; horarios: readonly Horario[]; doctores: readonly string[] }): { dia: number; abierto: Tramo[] }[] {
+  const activos = new Set(a.doctores);
+  return [1, 2, 3, 4, 5, 6, 7].map((dia) => ({ dia, abierto: abiertoDe(bloquesDelDia(a.horarios, a.sucursal, dia), activos) }));
+}
+
+/**
+ * Los días de [desde, desde + dias) en que lo abierto de la sucursal no es el de su semana (F2.1: un cierre o una
+ * apertura que lo cambia), con lo que sí está abierto (ninguno = cerrado). Las vacaciones de un doctor que otro cubre no
+ * cambian lo abierto, así que no salen. La regla es la de `ocupados` (bloquesDeLaFecha).
+ */
+export function fechasDistintas(a: {
+  sucursal: string;
+  horarios: readonly Horario[];
+  porFecha: PorFecha;
+  doctores: readonly string[];
+  desde: string;
+  dias: number;
+}): { fecha: string; abierto: Tramo[] }[] {
+  const activos = new Set(a.doctores);
+  const semana = semanaDeLaSucursal(a);
+  const distintas: { fecha: string; abierto: Tramo[] }[] = [];
+  for (let i = 0; i < a.dias; i++) {
+    const fecha = masDias(a.desde, i);
+    const abierto = abiertoDe(bloquesDeLaFecha(a.horarios, a.porFecha, a.sucursal, fecha), activos);
+    if (!mismosTramos(abierto, semana[diaIsoDe(fecha) - 1]!.abierto)) distintas.push({ fecha, abierto });
+  }
+  return distintas;
+}
+
+/** Un minuto del día como lo dice el contrato: «09:00», y «24:00» para un turno que cierra a medianoche */
+export function horaDelContrato(minuto: number): string {
+  const m = Math.floor(minuto);
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
 // ── Lo que llega a la puerta (/api/asistente/v1/): lo valida la función de Vercel ─────────────────
 
 const fecha = z
@@ -214,9 +265,42 @@ export const ESQUEMAS_DEL_ASISTENTE = {
     servicio: z.string().trim().min(1).max(120).optional(),
   }),
   cancelar: z.object({ telefono, cita, version: z.number().int().optional() }),
+  // F2.2: el catálogo y el horario, con los días distintos de [desde, desde + dias): el bot pide los de su tabla de días
+  clinica: z.object({ desde: fecha, dias: z.number().int().min(1).max(60).default(30) }),
 };
 export type OperacionDelAsistente = keyof typeof ESQUEMAS_DEL_ASISTENTE;
 export const OPERACIONES_DEL_ASISTENTE = Object.keys(ESQUEMAS_DEL_ASISTENTE) as OperacionDelAsistente[];
+
+// ── Lo que contesta la puerta (F2.2): estrictos, para que no se cuele nada de más (un motivo, un paciente) ──
+
+const hora = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/, "una hora HH:MM (24:00 es la medianoche del cierre)");
+const abiertoEnHoras = z.array(z.strictObject({ abre: hora, cierra: hora }));
+
+/** clinica: el catálogo con el precio exacto (texto: es numeric y no se redondea), la semana completa y los días distintos */
+export const RESPUESTA_CLINICA = z.strictObject({
+  zona: z.string().min(1),
+  servicios: z.array(
+    z.strictObject({
+      nombre: z.string().min(1),
+      duracion_min: duracion,
+      precio: z.string().regex(/^\d+(?:\.\d{1,2})?$/, "pesos con punto decimal, como «650.00»"),
+    }),
+  ),
+  semana: z.array(z.strictObject({ dia: z.number().int().min(1).max(7), abierto: abiertoEnHoras })).length(7),
+  fechas: z.array(z.strictObject({ fecha, abierto: abiertoEnHoras })),
+});
+export type RespuestaClinica = z.infer<typeof RESPUESTA_CLINICA>;
+
+/** Una cita como la contestan crear, mover y buscar: desde F2.2 con el nombre del doctor (null si no se sabe) */
+export const CITA_DEL_ASISTENTE = z.strictObject({
+  id: z.guid(),
+  version: z.number().int(),
+  inicio: instante,
+  fin: instante,
+  servicio: z.string().nullable(),
+  doctor: z.string().nullable(),
+});
+export type CitaDelAsistente = z.infer<typeof CITA_DEL_ASISTENTE>;
 
 /**
  * El teléfono de WhatsApp en E.164: los de México con su regla (+52 y 10 dígitos, sin el 1 de antes: WhatsApp manda

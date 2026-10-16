@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { enHorario, SIN_FECHAS, type Horario, type PorFecha } from "./agenda";
 import {
+  CITA_DEL_ASISTENTE,
   ESQUEMAS_DEL_ASISTENTE,
   OPERACIONES_DEL_ASISTENTE,
+  RESPUESTA_CLINICA,
   aInstante,
   candidatos,
   diaDelAsistente,
+  fechasDistintas,
+  horaDelContrato,
   juntar,
   restar,
+  semanaDeLaSucursal,
   siguienteDiaConHorario,
   telefonoDeWhatsapp,
   tramoEnElDia,
@@ -258,6 +263,116 @@ describe("lo que llega a la puerta", () => {
     expect(ESQUEMAS_DEL_ASISTENTE.ocupados.safeParse({ fecha: "2026-10-26" }).success).toBe(true);
     expect(ESQUEMAS_DEL_ASISTENTE["siguiente-dia"].parse({ despues: "2026-10-26" })).toEqual({ despues: "2026-10-26", dias: 30 });
     expect(ESQUEMAS_DEL_ASISTENTE.mover.safeParse({ telefono: "1", cita: "no-es-id", inicio: bien.inicio, duracion_min: 30 }).success).toBe(false);
-    expect(OPERACIONES_DEL_ASISTENTE).toEqual(["ocupados", "siguiente-dia", "crear", "buscar", "mover", "cancelar"]);
+    expect(OPERACIONES_DEL_ASISTENTE).toEqual(["ocupados", "siguiente-dia", "crear", "buscar", "mover", "cancelar", "clinica"]);
+  });
+
+  it("clinica (F2.2) pide desde qué fecha y cuántos días: 30 si no se dice, de 1 a 60", () => {
+    const clinica = ESQUEMAS_DEL_ASISTENTE.clinica;
+    expect(clinica.parse({ desde: "2026-10-26" })).toEqual({ desde: "2026-10-26", dias: 30 });
+    expect(clinica.parse({ desde: "2026-10-26", dias: 60 })).toEqual({ desde: "2026-10-26", dias: 60 });
+    for (const malo of [{}, { desde: "2026-02-30" }, { desde: "26/10/2026" }, { desde: "2026-10-26", dias: 0 }, { desde: "2026-10-26", dias: 61 }, { desde: "2026-10-26", dias: 1.5 }]) {
+      expect(clinica.safeParse(malo).success, JSON.stringify(malo)).toBe(false);
+    }
+  });
+});
+
+describe("lo que la recepcionista dice de la clínica (F2.2): el horario de la sucursal", () => {
+  const todos = ["ruiz", "ibarra", "vidal", "solis"];
+  const semana = (doctores: string[], horarios: Horario[] = HORARIOS) => semanaDeLaSucursal({ sucursal: NORTE, horarios, doctores });
+
+  it("la semana es la unión de los turnos de sus doctores activos, día por día (1 = lunes … 7 = domingo)", () => {
+    // el lunes, Ruiz de 9 a 13 y de 15 a 19 e Ibarra de 11 a 18: de 9 a 19 sin hueco; el martes, Vidal de 9 a 14
+    expect(semana(todos)).toEqual([
+      { dia: 1, abierto: [{ desde: 540, hasta: 1140 }] },
+      { dia: 2, abierto: [{ desde: 540, hasta: 840 }] },
+      { dia: 3, abierto: [] },
+      { dia: 4, abierto: [] },
+      { dia: 5, abierto: [] },
+      { dia: 6, abierto: [] },
+      { dia: 7, abierto: [] },
+    ]);
+  });
+
+  it("un turno partido son dos tramos; el doctor que ya no está activo y el de otra sucursal no abren nada", () => {
+    expect(semana(["ruiz"])[0]).toEqual({ dia: 1, abierto: [{ desde: 540, hasta: 780 }, { desde: 900, hasta: 1140 }] });
+    expect(semana(["ruiz", "ibarra"])[1]).toEqual({ dia: 2, abierto: [] }); // Vidal ya no está activa
+    expect(semana(["solis"]).every((d) => d.abierto.length === 0)).toBe(true); // Solís atiende en otra sucursal
+  });
+
+  it("un turno que cierra a medianoche llega a las 24:00, y así sale en el contrato", () => {
+    const tarde: Horario[] = [{ doctor: "ruiz", sucursal: NORTE, dia: 5, abre: "18:00:00", cierra: "24:00:00" }];
+    expect(semana(["ruiz"], tarde)[4]).toEqual({ dia: 5, abierto: [{ desde: 1080, hasta: 1440 }] });
+    expect([0, 540, 630, 1080, 1439, 1440].map(horaDelContrato)).toEqual(["00:00", "09:00", "10:30", "18:00", "23:59", "24:00"]);
+  });
+
+  describe("los días distintos de la ventana", () => {
+    // los mismos de F2.1: Norte cierra el martes 27 (un festivo: ese día solo atendía Vidal), Ruiz se va de vacaciones el
+    // lunes 2 de noviembre y Vidal abre el sábado 31 de 10 a 13 (una campaña)
+    const POR_FECHA: PorFecha = {
+      cerrados: [
+        { sucursal: NORTE, doctor: null, desde: "2026-10-27", hasta: "2026-10-27", motivo: "Día festivo" },
+        { sucursal: NORTE, doctor: "ruiz", desde: "2026-11-02", hasta: "2026-11-02", motivo: "Vacaciones de la Dra. Ruiz" },
+      ],
+      abiertos: [{ sucursal: NORTE, doctor: "vidal", fecha: "2026-10-31", abre: "10:00", cierra: "13:00", motivo: "Campaña" }],
+    };
+    const distintas = (desde: string, dias: number, porFecha = POR_FECHA, horarios = HORARIOS, doctores = todos) =>
+      fechasDistintas({ sucursal: NORTE, horarios, porFecha, doctores, desde, dias });
+
+    it("solo los días en que lo abierto no es el de la semana: el festivo, la apertura y las vacaciones que lo cambian", () => {
+      expect(distintas(LUNES, 14)).toEqual([
+        { fecha: "2026-10-27", abierto: [] },
+        { fecha: "2026-10-31", abierto: [{ desde: 600, hasta: 780 }] },
+        { fecha: "2026-11-02", abierto: [{ desde: 660, hasta: 1080 }] }, // sin Ruiz, solo Ibarra
+      ]);
+      expect(distintas(LUNES, 14, { cerrados: [], abiertos: [] })).toEqual([]);
+    });
+
+    it("las vacaciones de un doctor que otro cubre no cambian lo abierto, así que no salen", () => {
+      const conCampos: Horario[] = [...HORARIOS, { doctor: "campos", sucursal: NORTE, dia: 1, abre: "09:00:00", cierra: "19:00:00" }];
+      expect(distintas(LUNES, 14, POR_FECHA, conCampos, [...todos, "campos"]).map((d) => d.fecha)).toEqual(["2026-10-27", "2026-10-31"]);
+    });
+
+    it("la ventana empieza en `desde` y dura `dias`: lo de afuera no sale", () => {
+      expect(distintas("2026-10-27", 1)).toEqual([{ fecha: "2026-10-27", abierto: [] }]);
+      expect(distintas("2026-10-28", 3)).toEqual([]);
+      expect(distintas("2026-11-03", 30)).toEqual([]);
+    });
+
+    it("no dice el motivo de ningún cierre ni el nombre de nadie: solo fechas y horas", () => {
+      const texto = JSON.stringify(distintas(LUNES, 30));
+      expect(texto).not.toMatch(/festivo|Vacaciones|Campaña|ruiz|ibarra|vidal/i);
+    });
+  });
+});
+
+describe("lo que contesta la puerta (F2.2): el contrato, sin nada de más", () => {
+  const bien = {
+    zona: "America/Mexico_City",
+    servicios: [{ nombre: "Limpieza", duracion_min: 45, precio: "650.00" }],
+    semana: [1, 2, 3, 4, 5, 6, 7].map((dia) => ({ dia, abierto: dia === 1 ? [{ abre: "09:00", cierra: "24:00" }] : [] })),
+    fechas: [{ fecha: "2026-10-27", abierto: [] }],
+  };
+
+  it("clinica: el catálogo con el precio exacto, la semana completa y las fechas distintas", () => {
+    expect(RESPUESTA_CLINICA.parse(bien)).toEqual(bien);
+    const malos: [string, unknown][] = [
+      ["el precio con coma", { ...bien, servicios: [{ ...bien.servicios[0], precio: "650,00" }] }],
+      ["el precio como número", { ...bien, servicios: [{ ...bien.servicios[0], precio: 650 }] }],
+      ["la semana incompleta", { ...bien, semana: bien.semana.slice(0, 6) }],
+      ["una hora sin su cero", { ...bien, semana: [{ dia: 1, abierto: [{ abre: "9:00", cierra: "13:00" }] }, ...bien.semana.slice(1)] }],
+      ["una hora que no existe", { ...bien, fechas: [{ fecha: "2026-10-27", abierto: [{ abre: "24:30", cierra: "25:00" }] }] }],
+      ["el motivo de un cierre", { ...bien, fechas: [{ fecha: "2026-10-27", abierto: [], motivo: "Día festivo" }] }],
+      ["la lista de doctores", { ...bien, doctores: [{ nombre: "Dra. Ruiz" }] }],
+    ];
+    for (const [que, malo] of malos) expect(RESPUESTA_CLINICA.safeParse(malo).success, que).toBe(false);
+  });
+
+  it("la cita: con el nombre del doctor (o null), y nada de pacientes", () => {
+    const cita = { id: "c17a0000-0000-4000-8000-000000000001", version: 1, inicio: "2026-10-26T16:00:00.000Z", fin: "2026-10-26T16:45:00.000Z", servicio: "Limpieza", doctor: "Dra. Ruiz" };
+    expect(CITA_DEL_ASISTENTE.parse(cita)).toEqual(cita);
+    expect(CITA_DEL_ASISTENTE.parse({ ...cita, servicio: null, doctor: null })).toEqual({ ...cita, servicio: null, doctor: null });
+    expect(CITA_DEL_ASISTENTE.safeParse({ ...cita, paciente: "Ana" }).success).toBe(false);
+    const { doctor: _, ...sinDoctor } = cita;
+    expect(CITA_DEL_ASISTENTE.safeParse(sinDoctor).success).toBe(false);
   });
 });

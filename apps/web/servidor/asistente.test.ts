@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { CITA_DEL_ASISTENTE, RESPUESTA_CLINICA } from "@crm/dominio/asistente";
 import { instanteLocal } from "@crm/dominio/tiempo";
 import { atenderAsistente, type Operacion } from "./asistente";
 import { asistenteFalso, CENTRO, IBARRA, LIMPIEZA, LLAVE, NORTE, PARTES, RUIZ, SILLON_1 } from "./asistenteFalso";
@@ -197,7 +198,7 @@ describe("crear", () => {
     const { cuerpo } = await crear();
     expect(cuerpo).toEqual({
       resultado: "listo",
-      cita: { id: expect.any(String), version: 1, inicio: iso("12:00"), fin: iso("12:45"), servicio: "Limpieza" },
+      cita: { id: expect.any(String), version: 1, inicio: iso("12:00"), fin: iso("12:45"), servicio: "Limpieza", doctor: "Dra. Ruiz (ficticia)" },
     });
     expect(s.estado.pacientes).toEqual([{ id: expect.any(String), nombre: "Ana Prueba (ficticia)", telefono: E164, pre_registro: true }]);
     const [agendar] = s.llamadasA("POST", "/rest/v1/rpc/agendar_cita");
@@ -271,8 +272,8 @@ describe("buscar, mover y cancelar: solo las citas de ese teléfono", () => {
     const { cuerpo } = await pedirJson("buscar", { telefono: TELEFONO });
     expect(cuerpo).toEqual({
       citas: [
-        { id: suya.id, version: 1, inicio: iso("10:00"), fin: iso("10:45"), servicio: "Limpieza" },
-        { id: delHijo.id, version: 1, inicio: iso("15:00"), fin: iso("15:30"), servicio: null },
+        { id: suya.id, version: 1, inicio: iso("10:00"), fin: iso("10:45"), servicio: "Limpieza", doctor: "Dra. Ruiz (ficticia)" },
+        { id: delHijo.id, version: 1, inicio: iso("15:00"), fin: iso("15:30"), servicio: null, doctor: "Dr. Ibarra (ficticio)" },
       ],
     });
     expect((s.llamadasA("POST", "/rest/v1/rpc/citas_del_telefono")[0]!.cuerpo as { p_telefono: string }).p_telefono).toBe(E164);
@@ -281,7 +282,10 @@ describe("buscar, mover y cancelar: solo las citas de ese teléfono", () => {
   it("mover: con el mismo doctor y el mismo sillón si siguen libres", async () => {
     const { suya } = preparar();
     const { cuerpo } = await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: iso("11:00"), duracion_min: 45 });
-    expect(cuerpo).toEqual({ resultado: "listo", cita: { id: suya.id, version: 2, inicio: iso("11:00"), fin: iso("11:45"), servicio: "Limpieza" } });
+    expect(cuerpo).toEqual({
+      resultado: "listo",
+      cita: { id: suya.id, version: 2, inicio: iso("11:00"), fin: iso("11:45"), servicio: "Limpieza", doctor: "Dra. Ruiz (ficticia)" },
+    });
     expect(s.estado.citas.find((c) => c.id === suya.id)).toMatchObject({ doctor_id: RUIZ, sillon_id: SILLON_1 });
   });
 
@@ -304,9 +308,12 @@ describe("buscar, mover y cancelar: solo las citas de ese teléfono", () => {
 
   it("mover con otro servicio: la cita cambia de hora y de servicio (con su versión), y el nuevo se liga por nombre", async () => {
     const { suya } = preparar();
-    s.estado.servicios.push({ id: "5e000000-0000-4000-8000-000000000002", nombre: "Valoración", activo: true });
+    s.estado.servicios.push({ id: "5e000000-0000-4000-8000-000000000002", nombre: "Valoración", duracion_min: 30, precio: 350, activo: true });
     const { cuerpo } = await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: iso("11:00"), duracion_min: 30, servicio: "valoracion" });
-    expect(cuerpo).toEqual({ resultado: "listo", cita: { id: suya.id, version: 3, inicio: iso("11:00"), fin: iso("11:30"), servicio: "Valoración" } });
+    expect(cuerpo).toEqual({
+      resultado: "listo",
+      cita: { id: suya.id, version: 3, inicio: iso("11:00"), fin: iso("11:30"), servicio: "Valoración", doctor: "Dra. Ruiz (ficticia)" },
+    });
     expect(s.estado.citas.find((c) => c.id === suya.id)).toMatchObject({ servicio_id: "5e000000-0000-4000-8000-000000000002", version: 3 });
     const [cambio] = s.llamadasA("PATCH", "/rest/v1/citas");
     expect(cambio?.busqueda).toContain("version=eq.2");
@@ -340,5 +347,127 @@ describe("buscar, mover y cancelar: solo las citas de ese teléfono", () => {
     });
     s.estado.forzar.cambiar_estado_cita = [{ status: 403, code: "42501", message: "no puedes cambiar el estado" }];
     expect((await pedirJson("cancelar", { telefono: TELEFONO, cita: delHijo.id })).cuerpo).toEqual({ resultado: "no_se_puede" });
+  });
+});
+
+describe("clinica (F2.2): el catálogo y el horario que le dice la recepcionista al paciente", () => {
+  const CAMPOS = "d0c00000-0000-4000-8000-000000000003";
+  const clinica = (cuerpo: unknown = { desde: "2027-01-03", dias: 14 }) => pedirJson("clinica", cuerpo);
+
+  it("los servicios activos por nombre, con su duración y su precio exacto (texto), sin ids", async () => {
+    s.estado.servicios.push(
+      { id: "5e000000-0000-4000-8000-000000000002", nombre: "Valoración", duracion_min: 30, precio: 350, activo: true },
+      { id: "5e000000-0000-4000-8000-000000000003", nombre: "Endodoncia", duracion_min: 90, precio: 1250.5, activo: true },
+      { id: "5e000000-0000-4000-8000-000000000004", nombre: "Blanqueamiento", duracion_min: 60, precio: 3000, activo: false },
+    );
+    const { status, cuerpo } = await clinica();
+    expect(status).toBe(200);
+    expect(cuerpo.servicios).toEqual([
+      { nombre: "Endodoncia", duracion_min: 90, precio: "1250.50" },
+      { nombre: "Limpieza", duracion_min: 45, precio: "600.00" },
+      { nombre: "Valoración", duracion_min: 30, precio: "350.00" },
+    ]);
+    expect(RESPUESTA_CLINICA.parse(cuerpo)).toEqual(cuerpo);
+    // el precio se pide como texto: el numeric de la base no pasa por un número de JavaScript, y no se redondea
+    expect(new URLSearchParams(s.llamadasA("GET", "/rest/v1/servicios")[0]!.busqueda).get("select")).toMatch(/precio::text/);
+    expect(JSON.stringify(cuerpo)).not.toMatch(/5e000000|Blanqueamiento/);
+  });
+
+  it("la semana de Norte: la unión de los turnos de sus doctores activos, con el turno partido y los días sin nadie", async () => {
+    s.estado.horarios.push(
+      { doctor_id: RUIZ, sucursal_id: NORTE, dia: 3, abre: "09:00:00", cierra: "13:00:00" },
+      { doctor_id: RUIZ, sucursal_id: NORTE, dia: 3, abre: "16:00:00", cierra: "20:00:00" },
+      { doctor_id: CAMPOS, sucursal_id: NORTE, dia: 4, abre: "09:00:00", cierra: "14:00:00" }, // ya no está activo
+    );
+    s.estado.doctores.push({ id: CAMPOS, nombre: "Dr. Campos (ficticio)", activo: false });
+    const { cuerpo } = await clinica();
+    // el lunes, Ruiz de 9 a 13 e Ibarra de 11 a 18; el martes Ibarra atiende en Centro, no en Norte
+    expect(cuerpo.semana).toEqual([
+      { dia: 1, abierto: [{ abre: "09:00", cierra: "18:00" }] },
+      { dia: 2, abierto: [] },
+      { dia: 3, abierto: [{ abre: "09:00", cierra: "13:00" }, { abre: "16:00", cierra: "20:00" }] },
+      { dia: 4, abierto: [] },
+      { dia: 5, abierto: [] },
+      { dia: 6, abierto: [] },
+      { dia: 7, abierto: [] },
+    ]);
+    expect(cuerpo.zona).toBe("America/Mexico_City");
+    expect(cuerpo.fechas).toEqual([]);
+  });
+
+  it("las fechas distintas: el festivo, la apertura de un sábado y las vacaciones que cambian lo abierto, sin motivos ni nombres", async () => {
+    s.estado.cerrados.push(
+      { sucursal_id: NORTE, doctor_id: null, desde: LUNES, hasta: LUNES, motivo: "Día festivo (ficticio)" },
+      { sucursal_id: NORTE, doctor_id: RUIZ, desde: "2027-01-11", hasta: "2027-01-11", motivo: "Vacaciones de la Dra. Ruiz (ficticias)" },
+    );
+    s.estado.abiertos.push({ sucursal_id: NORTE, doctor_id: RUIZ, fecha: "2027-01-09", abre: "10:00:00", cierra: "13:00:00", motivo: "Campaña (ficticia)" });
+    const { cuerpo } = await clinica({ desde: "2027-01-03", dias: 14 });
+    expect(cuerpo.fechas).toEqual([
+      { fecha: "2027-01-04", abierto: [] },
+      { fecha: "2027-01-09", abierto: [{ abre: "10:00", cierra: "13:00" }] },
+      { fecha: "2027-01-11", abierto: [{ abre: "11:00", cierra: "18:00" }] }, // sin Ruiz, solo Ibarra
+    ]);
+    expect(RESPUESTA_CLINICA.parse(cuerpo)).toEqual(cuerpo);
+    expect(JSON.stringify(cuerpo)).not.toMatch(/festivo|Vacaciones|Campaña|Ruiz|Ibarra|d0c00000/);
+    // lo pide de su sucursal, como ocupados
+    expect(s.llamadasA("GET", "/rest/v1/dias_cerrados")[0]!.busqueda).toContain(`sucursal_id=eq.${NORTE}`);
+    expect(s.llamadasA("GET", "/rest/v1/dias_abiertos")[0]!.busqueda).toContain(`sucursal_id=eq.${NORTE}`);
+    // fuera de la ventana, nada
+    expect((await clinica({ desde: "2027-01-12", dias: 5 })).cuerpo.fechas).toEqual([]);
+  });
+
+  it("si no puede leer el catálogo, los horarios, los doctores o lo de por fecha: 502, y no inventa nada", async () => {
+    for (const tabla of ["servicios", "horarios_doctor", "doctores", "dias_cerrados", "dias_abiertos"]) {
+      s.estado.falla = tabla;
+      expect((await pedir("clinica", { desde: LUNES })).status, tabla).toBe(502);
+    }
+  });
+
+  it("los datos que no sirven son 400; con la llave revocada, 401", async () => {
+    expect((await pedir("clinica", { desde: "2027-02-30" })).status).toBe(400);
+    expect((await pedir("clinica", { desde: LUNES, dias: 61 })).status).toBe(400);
+    s.estado.miembro.activo = false;
+    expect((await pedir("clinica", { desde: LUNES })).status).toBe(401);
+  });
+});
+
+describe("el doctor al confirmar (F2.2): su nombre, nunca el de pacientes", () => {
+  const CAMPOS = "d0c00000-0000-4000-8000-000000000003";
+
+  it("crear dice con qué doctor quedó la cita", async () => {
+    // a las 10 solo atiende Ruiz (Ibarra entra a las 11)
+    const { cuerpo } = await pedirJson("crear", { telefono: TELEFONO, nombre: "Ana Prueba (ficticia)", servicio: "Limpieza", inicio: iso("10:00"), duracion_min: 45 });
+    expect(cuerpo.cita.doctor).toBe("Dra. Ruiz (ficticia)");
+    expect(CITA_DEL_ASISTENTE.parse(cuerpo.cita)).toEqual(cuerpo.cita);
+    expect(JSON.stringify(cuerpo)).not.toContain("Ana Prueba");
+  });
+
+  it("mover dice el doctor con que quedó: el mismo si sigue libre, u otro si el suyo no atiende a esa hora", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    const suya = s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: t("10:00"), fin: t("10:45") });
+    expect((await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: iso("11:00"), duracion_min: 45 })).cuerpo.cita.doctor).toBe("Dra. Ruiz (ficticia)");
+    const aOtro = await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: iso("14:00"), duracion_min: 45 });
+    expect(aOtro.cuerpo.cita.doctor).toBe("Dr. Ibarra (ficticio)");
+    expect(CITA_DEL_ASISTENTE.parse(aOtro.cuerpo.cita)).toEqual(aOtro.cuerpo.cita);
+  });
+
+  it("buscar trae el doctor de cada cita, también el de uno que ya no está activo, y ningún nombre de paciente", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    s.estado.doctores.push({ id: CAMPOS, nombre: "Dr. Campos (ficticio)", activo: false });
+    s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: t("10:00"), fin: t("10:45") });
+    s.cita({ doctor_id: CAMPOS, paciente_id: ana.id, inicio: t("12:00"), fin: t("12:30") });
+    const { cuerpo } = await pedirJson("buscar", { telefono: TELEFONO });
+    expect(cuerpo.citas.map((c: { doctor: string | null }) => c.doctor)).toEqual(["Dra. Ruiz (ficticia)", "Dr. Campos (ficticio)"]);
+    for (const c of cuerpo.citas) expect(CITA_DEL_ASISTENTE.parse(c)).toEqual(c);
+    expect(JSON.stringify(cuerpo)).not.toContain("Ana Prueba");
+  });
+
+  it("sin citas, buscar no lee doctores; si no puede leerlos, 502 (no contesta a medias)", async () => {
+    expect((await pedirJson("buscar", { telefono: TELEFONO })).cuerpo).toEqual({ citas: [] });
+    expect(s.llamadasA("GET", "/rest/v1/doctores")).toEqual([]);
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: t("10:00"), fin: t("10:45") });
+    s.estado.falla = "doctores";
+    expect((await pedir("buscar", { telefono: TELEFONO })).status).toBe(502);
   });
 });

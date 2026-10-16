@@ -7,7 +7,9 @@
  * - las funciones: paciente_del_asistente, citas_del_telefono, agendar_cita, mover_cita y cambiar_estado_cita, con los
  *   choques por doctor, sillón y paciente, y la versión;
  * - desde F2.1, los días cerrados y abiertos de su sucursal. Como en la base, cerrar un día no estorba a las funciones de
- *   aquí: lo que se prueba es que la puerta no lo ofrezca.
+ *   aquí: lo que se prueba es que la puerta no lo ofrezca;
+ * - desde F2.2, el catálogo con su duración y su precio, las columnas que se piden (`select`, con `precio::text` como
+ *   lo da PostgreSQL: con sus dos decimales) y los filtros `in.(…)` de citas y doctores.
  * Anota cada llamada (con qué llave y qué token) para revisarla. Los datos son ficticios.
  */
 import { armarLlave, correoDelAsistente, type PartesDeLlave } from "@crm/dominio/llave";
@@ -73,6 +75,21 @@ const leerToken = (autorizacion: string | null): Record<string, unknown> | null 
   }
 };
 
+/**
+ * Las columnas que pidió el `select`, como PostgREST: con `col::text`, el texto que da PostgreSQL (un numeric(12, 2)
+ * sale con sus dos decimales: 600 → «600.00»). Sin `select`, la fila entera.
+ */
+function proyectar(fila: Record<string, unknown>, select: string | null): Record<string, unknown> {
+  if (!select || select === "*") return fila;
+  return Object.fromEntries(
+    select.split(",").map((pedida) => {
+      const [columna, cast] = pedida.trim().split("::") as [string, string | undefined];
+      const valor = fila[columna];
+      return [columna, cast === "text" && typeof valor === "number" ? valor.toFixed(2) : valor];
+    }),
+  );
+}
+
 let siguienteId = 1;
 const nuevoId = () => `c17a0000-0000-4000-8000-${String(siguienteId++).padStart(12, "0")}`;
 const VIVAS = ["agendada", "en_sillon", "atendida"];
@@ -97,7 +114,14 @@ export function asistenteFalso() {
       { id: RUIZ, nombre: "Dra. Ruiz (ficticia)", activo: true },
       { id: IBARRA, nombre: "Dr. Ibarra (ficticio)", activo: true },
     ],
-    servicios: [{ id: LIMPIEZA, nombre: "Limpieza", activo: true }],
+    servicios: [{ id: LIMPIEZA, nombre: "Limpieza", duracion_min: 45, precio: 600, activo: true }] as {
+      id: string;
+      nombre: string;
+      duracion_min: number;
+      /** numeric(12, 2) en la base */
+      precio: number;
+      activo: boolean;
+    }[],
     // lo de por fecha (F2.1): los días cerrados y abiertos de cada sucursal
     cerrados: [] as { sucursal_id: string; doctor_id: string | null; desde: string; hasta: string; motivo: string | null }[],
     abiertos: [] as { sucursal_id: string; doctor_id: string; fecha: string; abre: string; cierra: string; motivo: string | null }[],
@@ -192,7 +216,8 @@ export function asistenteFalso() {
       const claims = leerToken(autorizacion);
       const completa = claims?.aal === "aal2" && claims?.sub === estado.usuario;
       const activo = completa && estado.miembro.activo;
-      const igual = (col: string) => u.searchParams.get(col)?.replace(/^eq\./, "");
+      const igual = (col: string) => u.searchParams.get(col)?.match(/^eq\.(.*)$/)?.[1];
+      const enLista = (col: string) => u.searchParams.get(col)?.match(/^in\.\((.*)\)$/)?.[1]?.split(",");
       const tabla = u.pathname.slice("/rest/v1/".length);
 
       if (req.method === "GET" && tabla === estado.falla) {
@@ -212,14 +237,26 @@ export function asistenteFalso() {
             return Response.json(activo ? estado.cerrados.filter((c) => c.sucursal_id === igual("sucursal_id")) : []);
           case "dias_abiertos":
             return Response.json(activo ? estado.abiertos.filter((a) => a.sucursal_id === igual("sucursal_id")) : []);
-          case "doctores":
-            return Response.json(activo ? estado.doctores.filter((d) => d.activo).map(({ id, nombre }) => ({ id, nombre })) : []);
-          case "servicios":
-            return Response.json(activo ? estado.servicios.filter((s) => s.activo).map(({ id, nombre }) => ({ id, nombre })) : []);
+          case "doctores": {
+            // la regla por fila del asistente deja ver a todos los de su empresa, también a los que ya no están activos
+            let doctores = activo ? estado.doctores : [];
+            if (igual("activo") === "true") doctores = doctores.filter((d) => d.activo);
+            const ids = enLista("id");
+            if (ids) doctores = doctores.filter((d) => ids.includes(d.id));
+            return Response.json(doctores.map(({ id, nombre }) => ({ id, nombre })));
+          }
+          case "servicios": {
+            // como en la base: el asistente ve todo el catálogo de su empresa, también lo archivado, si no pide solo lo activo
+            let servicios = activo ? estado.servicios : [];
+            if (igual("activo") === "true") servicios = servicios.filter((s) => s.activo);
+            return Response.json(servicios.map((s) => proyectar(s, u.searchParams.get("select"))));
+          }
           case "citas": {
             const mias = estado.miembroSucursales.map((m) => m.sucursal_id);
             let citas = activo ? estado.citas.filter((c) => mias.includes(c.sucursal_id)) : [];
             if (igual("id")) citas = citas.filter((c) => c.id === igual("id"));
+            const ids = enLista("id");
+            if (ids) citas = citas.filter((c) => ids.includes(c.id));
             if (igual("sucursal_id")) citas = citas.filter((c) => c.sucursal_id === igual("sucursal_id"));
             const estados = u.searchParams.get("estado")?.match(/^in\.\((.*)\)$/)?.[1]?.split(",");
             if (estados) citas = citas.filter((c) => estados.includes(c.estado));

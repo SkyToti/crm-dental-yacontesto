@@ -19,12 +19,22 @@
  *   mover          { telefono, cita, version?, inicio, duracion_min, servicio? }
  *                                                                   → lo mismo que crear, o { resultado: "cambio" }
  *   cancelar       { telefono, cita, version? }                     → { resultado: "listo" | "cambio" | "no_se_puede" }
+ *   clinica        { desde, dias? }                                 → { zona, servicios: [{ nombre, duracion_min, precio }],
+ *                                                                       semana: [{ dia, abierto }], fechas: [{ fecha, abierto }] }
  *
  * - Las horas son instantes ISO con su zona; las fechas, AAAA-MM-DD en la zona de la sucursal (va en `zona`).
- * - Una cita es { id, version, inicio, fin, servicio }, y un rango, { desde, hasta }.
+ * - Una cita es { id, version, inicio, fin, servicio, doctor }, y un rango, { desde, hasta }.
  * - Lo libre va por doctor y sin nombres (por qué, en @crm/dominio/asistente).
  * - Desde F2.1, con los días cerrados y abiertos de la sucursal: un día cerrado no se ofrece (ocupados, siguiente-dia) y se
  *   contesta «fuera_de_horario»; una apertura sí se ofrece. El contrato no cambia, y el bot tampoco.
+ * - Desde F2.2 (docs/decisiones/0015), lo que el bot le dice al paciente sale de aquí:
+ *   - clinica: los servicios activos por nombre, con su duración y su precio como texto exacto («650.00»); la semana de la
+ *     sucursal (dia 1 = lunes … 7 = domingo; abierto, la unión de los turnos de sus doctores activos, [{ abre, cierra }] en
+ *     «HH:MM» de la sucursal, con «24:00» si cierra a medianoche); y los días de [desde, desde + dias) en que lo abierto
+ *     no es el de la semana. Sin motivos de cierre, sin doctores, sin ids;
+ *   - la cita de crear, mover y buscar trae `doctor`: el nombre de su ficha («Dra. Elena Ruiz Campos»), o null. Nunca el
+ *     de un paciente.
+ *   Lo que contesta se describe con Zod en @crm/dominio/asistente (RESPUESTA_CLINICA y CITA_DEL_ASISTENTE, estrictos).
  * - El teléfono va siempre en el cuerpo, nunca en la URL: las URL quedan en los registros.
  * - Errores, como { error }: 400 (los datos), 401 (la llave no sirve o la revocaron), 404 (esa cita no es de ese
  *   teléfono o ya no está agendada), 405, 409 (la cuenta del asistente no tiene una sola sucursal), 503 (Supabase Auth
@@ -37,11 +47,16 @@ import {
   aInstante,
   candidatos,
   diaDelAsistente,
+  fechasDistintas,
+  horaDelContrato,
+  semanaDeLaSucursal,
   siguienteDiaConHorario,
   telefonoDeWhatsapp,
+  type CitaDelAsistente,
   type CitaOcupada,
   type DiaDelAsistente,
   type OperacionDelAsistente,
+  type RespuestaClinica,
   type Tramo,
 } from "@crm/dominio/asistente";
 import { normalizarNombre } from "@crm/dominio/pacientes";
@@ -140,12 +155,58 @@ async function operar(op: Operacion, ctx: Contexto, cuerpo: unknown): Promise<Re
     case "crear":
       return crear(ctx, tel!, datos as Datos<"crear">);
     case "buscar":
-      return json(200, { citas: await citasDelTelefono(ctx, tel!) });
+      return json(200, { citas: await conSuDoctor(ctx, await citasDelTelefono(ctx, tel!)) });
     case "mover":
       return mover(ctx, tel!, datos as Datos<"mover">);
     case "cancelar":
       return cancelar(ctx, tel!, datos as Datos<"cancelar">);
+    case "clinica":
+      return json(200, await clinica(ctx, datos as Datos<"clinica">));
   }
+}
+
+const porNombre = new Intl.Collator("es", { sensitivity: "base" });
+/** El nombre de la ficha de un doctor (F2.2), o null si no está en la lista */
+const nombreDe = (doctores: readonly { id: string; nombre: string }[], id: string) => doctores.find((x) => x.id === id)?.nombre ?? null;
+
+/**
+ * Lo que la recepcionista le dice al paciente de la clínica (F2.2): el catálogo con su duración y su precio, la semana de
+ * la sucursal y los días distintos de la ventana. Es lo que el asistente ya lee en la base con su regla por fila, sin
+ * motivos de cierre, ids ni nombres. Si algo no se pudo leer, 502: el bot usa su copia o dice que no lo tiene a la mano.
+ */
+async function clinica(ctx: Contexto, d: Datos<"clinica">): Promise<RespuestaClinica> {
+  const [{ horarios, porFecha, doctores }, servicios] = await Promise.all([
+    horariosYDoctores(ctx),
+    // el precio como texto: el numeric de la base no pasa por un número de JavaScript, y no se redondea
+    leer(ctx.como.from("servicios").select("nombre, duracion_min, precio::text").eq("activo", true)),
+  ]);
+  const activos = doctores.map((x) => x.id);
+  const enHoras = (tramos: readonly Tramo[]) => tramos.map((t) => ({ abre: horaDelContrato(t.desde), cierra: horaDelContrato(t.hasta) }));
+  return {
+    zona: ctx.zona,
+    servicios: [...servicios]
+      .sort((a, b) => porNombre.compare(a.nombre, b.nombre))
+      .map((s) => ({ nombre: s.nombre, duracion_min: s.duracion_min, precio: s.precio })),
+    semana: semanaDeLaSucursal({ sucursal: ctx.sucursal, horarios, doctores: activos }).map((x) => ({ dia: x.dia, abierto: enHoras(x.abierto) })),
+    fechas: fechasDistintas({ sucursal: ctx.sucursal, horarios, porFecha, doctores: activos, desde: d.desde, dias: d.dias }).map((x) => ({
+      fecha: x.fecha,
+      abierto: enHoras(x.abierto),
+    })),
+  };
+}
+
+/**
+ * Las citas de buscar, cada una con el nombre de su doctor (F2.2). Se leen como el asistente: de citas, su doctor (la
+ * regla por fila: las de su sucursal, y citas_del_telefono solo da esas), y de doctores, su nombre, también el de uno que
+ * ya no está activo. Sin citas, no se pregunta nada más.
+ */
+async function conSuDoctor(ctx: Contexto, citas: Omit<CitaDelAsistente, "doctor">[]): Promise<CitaDelAsistente[]> {
+  if (citas.length === 0) return [];
+  const filas = await leer(ctx.como.from("citas").select("id, doctor_id").in("id", citas.map((c) => c.id)));
+  const ids = [...new Set(filas.map((f) => f.doctor_id))];
+  const doctores = ids.length === 0 ? [] : await leer(ctx.como.from("doctores").select("id, nombre").in("id", ids));
+  const suDoctor = new Map(filas.map((f) => [f.id, nombreDe(doctores, f.doctor_id)]));
+  return citas.map((c) => ({ ...c, doctor: suDoctor.get(c.id) ?? null }));
 }
 
 // La base acepta null en el sillón y el servicio aunque el tipo generado no lo diga (igual que la app, src/agenda/datos.ts)
@@ -179,7 +240,16 @@ async function crear(ctx: Contexto, tel: string, d: Datos<"crear">): Promise<Res
       }),
     );
     if (r?.resultado === "listo") {
-      return json(200, { resultado: "listo", cita: { id: r.cita_id, version: r.version, inicio: inicio.toISOString(), fin: fin.toISOString(), servicio: servicio?.nombre ?? null } });
+      const cita: CitaDelAsistente = {
+        id: r.cita_id,
+        version: r.version,
+        inicio: inicio.toISOString(),
+        fin: fin.toISOString(),
+        servicio: servicio?.nombre ?? null,
+        // F2.2: con quién quedó, para que el bot se lo diga al paciente
+        doctor: nombreDe(doctores, doctor),
+      };
+      return json(200, { resultado: "listo", cita });
     }
     if (r?.resultado === "choque" && r.choque_por === "paciente") return json(200, { resultado: "choque", por: "paciente" });
     // Chocó con otra cita de ese doctor (la agendaron en el último instante) o su horario cambió: el siguiente
@@ -216,7 +286,7 @@ async function mover(ctx: Contexto, tel: string, d: Datos<"mover">): Promise<Res
         }),
       );
       if (r?.resultado === "listo") {
-        const movida = { ...actual, version: r.version, inicio: inicio.toISOString(), fin: fin.toISOString() };
+        const movida: CitaDelAsistente = { ...actual, version: r.version, inicio: inicio.toISOString(), fin: fin.toISOString(), doctor: nombreDe(doctores, doctor) };
         return json(200, { resultado: "listo", cita: d.servicio === undefined ? movida : await cambiarServicio(ctx, movida, d.servicio) });
       }
       if (r?.resultado === "cambio") return json(200, { resultado: "cambio" });
