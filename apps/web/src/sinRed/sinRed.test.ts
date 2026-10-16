@@ -26,7 +26,7 @@ const copia: CopiaDelDia = {
     opcion: { empresa_id: "e", empresa: "Clínica Dental Ejemplo (ficticia)", puesto: "recepcion", nombre: "Recepción Norte (ficticia)", sucursales: [] },
     sucursal: { id: "s", empresa_id: "e", nombre: "Norte", zona_horaria: ZONA },
   },
-  catalogo: { doctores: [], sillones: [], servicios: [], horarios: [] },
+  catalogo: { doctores: [], sillones: [], servicios: [], horarios: [], porFecha: { cerrados: [], abiertos: [] } },
   citas: [
     {
       id: "c-1",
@@ -46,6 +46,13 @@ const copia: CopiaDelDia = {
 };
 
 describe("la agenda del día guardada en el aparato", () => {
+  it("una guardada antes de F2.1, sin los días cerrados y abiertos, se lee con nada por fecha", () => {
+    const vieja = { ...copia, catalogo: { doctores: [], sillones: [], servicios: [], horarios: [] } };
+    const a = almacen();
+    a.setItem("crm.copia.u-1", JSON.stringify({ ...vieja, citas: vieja.citas.map((c) => ({ ...c, inicio: c.inicio.toISOString(), fin: c.fin.toISOString() })) }));
+    expect(leerCopia(a, "u-1", new Date("2026-10-09T19:00:00Z"))?.catalogo.porFecha).toEqual({ cerrados: [], abiertos: [] });
+  });
+
   it("se guarda y se lee igual, con sus horas como fechas", () => {
     const a = almacen();
     guardarCopia(a, copia);

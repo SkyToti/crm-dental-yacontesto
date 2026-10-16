@@ -1091,3 +1091,74 @@ button.agenda-celda:focus-visible {
     bottom: 16px;
   }
 }
+
+/* ── Lo de por fecha y el motivo de una cancelación (F2.1) ─────────────────────────────────────────── */
+/* Un día cerrado: en tinta sobre la pastilla, a todo lo ancho del resumen. No es ámbar: el ámbar es un choque */
+.agenda-cerrado {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: var(--pastilla);
+  color: var(--tinta);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.agenda-cerrado strong {
+  font-weight: 600;
+}
+.agenda-no-vienen {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.agenda-nueva-cerrado {
+  margin: 6px 0 0;
+  padding: 9px 12px;
+  border-radius: var(--r-control);
+  background: var(--pastilla);
+  font-size: 14px;
+  line-height: 1.35;
+}
+/* Cancelar pregunta el motivo: los de un toque son pastillas como las de los doctores */
+.agenda-cancelar {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.agenda-cancelar-titulo {
+  padding: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+.agenda-cancelar-motivos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.agenda-motivo {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  font-size: 13.5px;
+  line-height: 1.25;
+  text-align: left;
+  color: var(--tinta);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.18);
+}
+.agenda-motivo:hover {
+  background: var(--pastilla);
+}
+.agenda-motivo[aria-pressed="true"] {
+  background: var(--tinta);
+  color: #fff;
+  box-shadow: none;
+}
+.agenda-cancelar-otro {
+  width: 100%;
+  min-width: 0;
+}

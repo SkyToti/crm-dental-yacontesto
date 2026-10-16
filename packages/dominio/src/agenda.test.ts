@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   abiertoA,
   abiertosEn,
+  bloquesDeLaFecha,
   bloquesDelDia,
   cambiosDeEstado,
+  cierreDe,
   choquesDe,
   conQueChoca,
   cuandoEs,
@@ -12,6 +14,7 @@ import {
   enHorario,
   enLaSucursal,
   horaDe,
+  horariosDeLaFecha,
   lunesDe,
   masDias,
   minutoLocal,
@@ -19,10 +22,12 @@ import {
   minutosDe,
   ocupacion,
   seEmpalman,
+  SIN_FECHAS,
   tramoDelDia,
   ventanaDeDias,
   type CitaParaReglas,
   type Horario,
+  type PorFecha,
 } from "./agenda";
 import { instanteLocal } from "./tiempo";
 
@@ -126,6 +131,67 @@ describe("el calendario, en fechas locales", () => {
   });
 });
 
+describe("lo de por fecha (F2.1): la regla de privado.en_horario con los días cerrados y abiertos", () => {
+  // Ruiz atiende los lunes en Centro (de 9 a 14 y de 16 a 19) y Vidal los lunes de 10 a 13; Ferrer, los lunes en Norte
+  const horarios: Horario[] = [
+    { doctor: "ruiz", sucursal: "centro", dia: 1, abre: "09:00:00", cierra: "14:00:00" },
+    { doctor: "ruiz", sucursal: "centro", dia: 1, abre: "16:00:00", cierra: "19:00:00" },
+    { doctor: "vidal", sucursal: "centro", dia: 1, abre: "10:00:00", cierra: "13:00:00" },
+    { doctor: "ferrer", sucursal: "norte", dia: 1, abre: "09:00:00", cierra: "14:00:00" },
+  ];
+  // Centro cierra el lunes 12 (un festivo) con urgencias de Ruiz de 10 a 12; Vidal se va de vacaciones del 19 al 23; Ruiz
+  // abre el sábado 17 de 9 a 13; Norte cierra del 26 al 27
+  const porFecha: PorFecha = {
+    cerrados: [
+      { sucursal: "centro", doctor: null, desde: "2026-10-12", hasta: "2026-10-12" },
+      { sucursal: "centro", doctor: "vidal", desde: "2026-10-19", hasta: "2026-10-23" },
+      { sucursal: "norte", doctor: null, desde: "2026-10-26", hasta: "2026-10-27" },
+    ],
+    abiertos: [
+      { sucursal: "centro", doctor: "ruiz", fecha: "2026-10-12", abre: "10:00:00", cierra: "12:00:00" },
+      { sucursal: "centro", doctor: "ruiz", fecha: "2026-10-17", abre: "09:00", cierra: "13:00" },
+    ],
+  };
+  const cabe = (doctor: string, sucursal: string, desde: string, hasta: string) => enHorario(horarios, doctor, sucursal, h(desde), h(hasta), CDMX, porFecha);
+
+  it("un día cerrado de toda la sucursal no vale el horario de la semana; la apertura de esa fecha, sí", () => {
+    expect(cabe("vidal", "centro", "2026-10-12T10:00", "2026-10-12T10:30")).toBe(false);
+    expect(cabe("ruiz", "centro", "2026-10-12T16:00", "2026-10-12T16:30")).toBe(false);
+    expect(cabe("ruiz", "centro", "2026-10-12T10:00", "2026-10-12T12:00")).toBe(true);
+    expect(cabe("ruiz", "centro", "2026-10-12T11:30", "2026-10-12T12:30")).toBe(false);
+    expect(cabe("ferrer", "norte", "2026-10-12T10:00", "2026-10-12T10:30")).toBe(true);
+  });
+
+  it("las vacaciones de un doctor no cierran a los demás, y valen del primer día al último", () => {
+    expect(cabe("vidal", "centro", "2026-10-19T10:00", "2026-10-19T10:30")).toBe(false);
+    expect(cabe("ruiz", "centro", "2026-10-19T10:00", "2026-10-19T10:30")).toBe(true);
+    expect(cabe("ferrer", "norte", "2026-10-26T10:00", "2026-10-26T10:30")).toBe(false);
+    expect(cabe("ferrer", "norte", "2026-11-02T10:00", "2026-11-02T10:30")).toBe(true);
+  });
+
+  it("una apertura en un día sin horario vale solo esa fecha y para ese doctor", () => {
+    expect(cabe("ruiz", "centro", "2026-10-17T09:00", "2026-10-17T13:00")).toBe(true);
+    expect(cabe("ruiz", "centro", "2026-10-24T09:00", "2026-10-24T10:00")).toBe(false);
+    expect(cabe("vidal", "centro", "2026-10-17T09:00", "2026-10-17T10:00")).toBe(false);
+  });
+
+  it("los horarios y los bloques de una fecha, y el cierre que le toca", () => {
+    expect(horariosDeLaFecha(horarios, porFecha, "centro", "2026-10-12")).toEqual([
+      { doctor: "ruiz", sucursal: "centro", dia: 1, abre: "10:00:00", cierra: "12:00:00" },
+    ]);
+    expect(bloquesDeLaFecha(horarios, porFecha, "centro", "2026-10-19")).toEqual([
+      { doctor: "ruiz", abre: 540, cierra: 840 },
+      { doctor: "ruiz", abre: 960, cierra: 1140 },
+    ]);
+    expect(bloquesDeLaFecha(horarios, porFecha, "centro", "2026-10-17")).toEqual([{ doctor: "ruiz", abre: 540, cierra: 780 }]);
+    expect(bloquesDeLaFecha(horarios, SIN_FECHAS, "centro", "2026-10-12")).toEqual(bloquesDelDia(horarios, "centro", 1));
+    expect(cierreDe(porFecha, "centro", "2026-10-12")?.doctor).toBeNull();
+    expect(cierreDe(porFecha, "centro", "2026-10-20")).toBeNull();
+    expect(cierreDe(porFecha, "centro", "2026-10-20", "vidal")?.hasta).toBe("2026-10-23");
+    expect(cierreDe(porFecha, "centro", "2026-10-24", "vidal")).toBeNull();
+  });
+});
+
 describe("lo abierto de cada doctor: la regla de privado.en_horario", () => {
   const horarios: Horario[] = [
     { doctor: "ruiz", sucursal: "centro", dia: 1, abre: "09:00:00", cierra: "14:00:00" },
@@ -133,7 +199,7 @@ describe("lo abierto de cada doctor: la regla de privado.en_horario", () => {
     { doctor: "ferrer", sucursal: "norte", dia: 1, abre: "09:00:00", cierra: "14:00:00" },
   ];
   const cabe = (doctor: string, sucursal: string, desde: string, hasta: string, zona = CDMX) =>
-    enHorario(horarios, doctor, sucursal, h(desde), h(hasta), zona);
+    enHorario(horarios, doctor, sucursal, h(desde), h(hasta), zona, SIN_FECHAS);
 
   it("cabe entera, desde que abre y hasta que cierra", () => {
     expect(cabe("ruiz", "centro", "2026-10-12T10:00", "2026-10-12T10:30")).toBe(true);

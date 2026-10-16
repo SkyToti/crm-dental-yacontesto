@@ -2,7 +2,8 @@
  * La ficha de una cita (subfase 1.4): crece desde su bloque y regresa a él (DISENO.md §4). Dice cuándo, quién, con
  * quién y dónde, y ofrece lo que tiene sentido según su estado y su día (cambiosDeEstado, @crm/dominio/agenda): pasar
  * al sillón, atendida o no llegó el día de la cita; cancelar lo que no ha pasado; reactivar lo cancelado. Desde la
- * holgura (CRM-H1), cambiarle el doctor o la sucursal (CambiarLugar), también en el teléfono.
+ * holgura (CRM-H1), cambiarle el doctor o la sucursal (CambiarLugar), también en el teléfono. Desde F2.1, cancelar pregunta
+ * el motivo (de un toque, «Otro…» o ninguno), y la ficha de una cancelada lo dice.
  */
 import { useEffect, useRef, useState } from "react";
 import { m as motion } from "motion/react";
@@ -12,7 +13,7 @@ import type { Sucursal } from "../sesion/donde";
 import CambiarLugar, { type Lugar } from "./CambiarLugar";
 import type { Catalogo } from "./datos";
 import { ESTADO } from "./Dia";
-import { duracion, type Cita } from "./logica";
+import { duracion, MOTIVOS_DE_CANCELACION, type Cita } from "./logica";
 
 const ORIGEN: Record<Cita["origen"], string> = { recepcion: "recepción", doctor: "el doctor", whatsapp: "la recepcionista de WhatsApp" };
 
@@ -40,7 +41,8 @@ interface Props {
   /** sin internet (1.7): se lee, pero no se cambia nada */
   soloLectura?: boolean;
   alCerrar: () => void;
-  alEstado: (estado: EstadoCita) => void;
+  /** al cancelar, con su motivo (F2.1); null: sin motivo */
+  alEstado: (estado: EstadoCita, motivo?: string | null) => void;
   alMover: () => void;
   alAbrirPaciente: () => void;
   /** cambiarle el doctor o la sucursal (la holgura, CRM-H1): no lo trae el asistente ni la agenda sin internet */
@@ -50,6 +52,11 @@ interface Props {
 export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupada, puedeMover, puedeVerPaciente, soloLectura = false, alCerrar, alEstado, alMover, alAbrirPaciente, cambiar }: Props) {
   const cerrar = useRef<HTMLButtonElement>(null);
   const [cambiando, setCambiando] = useState(false);
+  // cancelar pregunta el motivo (F2.1): el de un toque que se eligió, «otro» con su texto, o ninguno
+  const [cancelando, setCancelando] = useState(false);
+  const [elegido, setElegido] = useState<string | null>(null);
+  const [otro, setOtro] = useState("");
+  const motivo = elegido === "otro" ? otro.trim() || null : elegido;
   useEffect(() => {
     const r = requestAnimationFrame(() => cerrar.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(r);
@@ -86,6 +93,7 @@ export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupa
                   <dt>Estado</dt>
                   <dd data-estado={c.estado}>
                     {ESTADO[c.estado]}
+                    {c.estado === "cancelada" && c.motivo ? ` · ${c.motivo}` : ""}
                     {choque ? " · choca con otra cita" : ""}
                   </dd>
                 </div>
@@ -94,39 +102,72 @@ export default function FichaCita({ c, hora, dura, textos, cuando, choque, ocupa
                   <dd>{ORIGEN[c.origen]}</dd>
                 </div>
               </dl>
-              <div className="agenda-ficha-acciones">
-                {cambios.map((a) => (
-                  <button
-                    key={a}
-                    type="button"
-                    className="agenda-accion"
-                    data-secundaria={a === "cancelada" || a === "agendada" || undefined}
-                    data-accion-cita={a}
-                    disabled={ocupada}
-                    onClick={() => alEstado(a)}
-                  >
-                    {nombreDelCambio(c.estado, a)}
+              {cancelando ? (
+                <fieldset className="agenda-cancelar">
+                  <legend className="agenda-cancelar-titulo">¿Por qué se cancela?</legend>
+                  <div className="agenda-cancelar-motivos">
+                    {[...MOTIVOS_DE_CANCELACION, "otro"].map((m) => (
+                      <button key={m} type="button" className="agenda-motivo" aria-pressed={elegido === m} onClick={() => setElegido(elegido === m ? null : m)}>
+                        {m === "otro" ? "Otro…" : m}
+                      </button>
+                    ))}
+                  </div>
+                  {elegido === "otro" && (
+                    <input
+                      className="campo-entrada agenda-cancelar-otro"
+                      aria-label="El motivo de la cancelación"
+                      name="motivo"
+                      autoComplete="off"
+                      maxLength={200}
+                      value={otro}
+                      onChange={(e) => setOtro(e.target.value)}
+                      autoFocus
+                    />
+                  )}
+                  <div className="agenda-ficha-acciones">
+                    <button type="button" className="agenda-accion" data-accion-cita="confirmar-cancelacion" disabled={ocupada} onClick={() => alEstado("cancelada", motivo)}>
+                      {motivo ? "Cancelar la cita" : "Cancelar sin motivo"}
+                    </button>
+                    <button type="button" className="agenda-accion" data-secundaria onClick={() => setCancelando(false)}>
+                      Regresar
+                    </button>
+                  </div>
+                </fieldset>
+              ) : (
+                <div className="agenda-ficha-acciones">
+                  {cambios.map((a) => (
+                    <button
+                      key={a}
+                      type="button"
+                      className="agenda-accion"
+                      data-secundaria={a === "cancelada" || a === "agendada" || undefined}
+                      data-accion-cita={a}
+                      disabled={ocupada}
+                      onClick={() => (a === "cancelada" ? setCancelando(true) : alEstado(a))}
+                    >
+                      {nombreDelCambio(c.estado, a)}
+                    </button>
+                  ))}
+                  {puedeMover && !soloLectura && viva && c.estado !== "atendida" && (
+                    <button type="button" className="agenda-accion" data-secundaria data-accion-cita="mover" disabled={ocupada} onClick={alMover}>
+                      Mover con el teclado
+                    </button>
+                  )}
+                  {cambiar && !soloLectura && viva && c.estado !== "atendida" && (
+                    <button type="button" className="agenda-accion" data-secundaria data-accion-cita="cambiar" disabled={ocupada} onClick={() => setCambiando(true)}>
+                      {cambiar.sucursales.length > 1 ? "Cambiar doctor o sucursal" : "Cambiar doctor"}
+                    </button>
+                  )}
+                  {puedeVerPaciente && !soloLectura && (
+                    <button type="button" className="agenda-accion" data-secundaria onClick={alAbrirPaciente}>
+                      Abrir su ficha
+                    </button>
+                  )}
+                  <button ref={cerrar} type="button" className="agenda-accion" data-secundaria onClick={alCerrar}>
+                    Cerrar
                   </button>
-                ))}
-                {puedeMover && !soloLectura && viva && c.estado !== "atendida" && (
-                  <button type="button" className="agenda-accion" data-secundaria data-accion-cita="mover" disabled={ocupada} onClick={alMover}>
-                    Mover con el teclado
-                  </button>
-                )}
-                {cambiar && !soloLectura && viva && c.estado !== "atendida" && (
-                  <button type="button" className="agenda-accion" data-secundaria data-accion-cita="cambiar" disabled={ocupada} onClick={() => setCambiando(true)}>
-                    {cambiar.sucursales.length > 1 ? "Cambiar doctor o sucursal" : "Cambiar doctor"}
-                  </button>
-                )}
-                {puedeVerPaciente && !soloLectura && (
-                  <button type="button" className="agenda-accion" data-secundaria onClick={alAbrirPaciente}>
-                    Abrir su ficha
-                  </button>
-                )}
-                <button ref={cerrar} type="button" className="agenda-accion" data-secundaria onClick={alCerrar}>
-                  Cerrar
-                </button>
-              </div>
+                </div>
+              )}
             </>
           )}
           <p className="agenda-nota">

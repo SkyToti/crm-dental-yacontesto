@@ -2,9 +2,10 @@
  * La semana (subfase 1.4): dónde está cada doctor cada día, con sus horas y cuántas citas tiene. Es la VistaSemana del
  * prototipo con los horarios de la base: el doctor que rota se ve en una sucursal un día y en otra al siguiente. Cada
  * quien ve los horarios de sus sucursales (la dueña, todos): lo que no ve, no aparece, y la nota lo dice.
+ * Desde F2.1, con los días cerrados y abiertos de cada fecha: quien no viene ese día no aparece, y una apertura sí.
  * Tocar un día abre el Día de esa sucursal.
  */
-import { diaIsoDe, esViva, minutosDe, type Horario } from "@crm/dominio/agenda";
+import { diaIsoDe, esViva, horariosDeLaFecha, minutosDe, type Horario, type PorFecha } from "@crm/dominio/agenda";
 import { GRIS_CALIDO, fondoDeCarril } from "../ui/color";
 import type { Doctor } from "./datos";
 import { DIA_CORTO, doctorCorto, hh, minutosEnElDia, type Cita } from "./logica";
@@ -15,6 +16,7 @@ interface Props {
   zona: string;
   doctores: Doctor[];
   horarios: Horario[];
+  porFecha: PorFecha;
   sucursales: { id: string; nombre: string }[];
   citas: Cita[];
   telefono: boolean;
@@ -31,15 +33,15 @@ interface Celda {
   citas: number;
 }
 
-export default function Semana({ dias, hoy, zona, doctores, horarios, sucursales, citas, telefono, todas, alElegir }: Props) {
-  const visibles = new Set(sucursales.map((s) => s.id));
+export default function Semana({ dias, hoy, zona, doctores, horarios, porFecha, sucursales, citas, telefono, todas, alElegir }: Props) {
   const nombreDe = (id: string) => sucursales.find((s) => s.id === id)?.nombre ?? "Sucursal";
+  // los horarios que valen cada fecha en las sucursales que se ven (F2.1)
+  const deLaFecha = (dia: string) => sucursales.flatMap((s) => horariosDeLaFecha(horarios, porFecha, s.id, dia));
   // el domingo solo si alguien atiende o hay citas
-  const columnas = dias.filter((d) => diaIsoDe(d) !== 7 || horarios.some((h) => h.dia === 7 && visibles.has(h.sucursal)) || citas.some((c) => minutosEnElDia(c, d, zona).desde >= 0 && minutosEnElDia(c, d, zona).desde < 1440));
+  const columnas = dias.filter((d) => diaIsoDe(d) !== 7 || deLaFecha(d).length > 0 || citas.some((c) => minutosEnElDia(c, d, zona).desde >= 0 && minutosEnElDia(c, d, zona).desde < 1440));
 
   const celdasDe = (doctor: string, dia: string): Celda[] => {
-    const iso = diaIsoDe(dia);
-    const del = horarios.filter((h) => h.doctor === doctor && h.dia === iso && visibles.has(h.sucursal));
+    const del = deLaFecha(dia).filter((h) => h.doctor === doctor);
     const porSucursal = new Map<string, Celda>();
     for (const h of del) {
       const a = porSucursal.get(h.sucursal);

@@ -5,7 +5,7 @@
  */
 import {
   abiertosEn,
-  bloquesDelDia,
+  bloquesDeLaFecha,
   diaIsoDe,
   diasEntre,
   enLaSucursal,
@@ -16,6 +16,7 @@ import {
   type EstadoCita,
   type Horario,
   type Lado,
+  type PorFecha,
 } from "@crm/dominio/agenda";
 import { rangoDe } from "../datos/rango";
 
@@ -35,6 +36,8 @@ export interface Cita {
   sillon: string | null;
   paciente: string;
   servicio: string | null;
+  /** por qué se canceló (F2.1), si se canceló con motivo; la base lo borra al reactivarla */
+  motivo?: string | null;
 }
 
 /** Una fila de citas tal como llega de la API o de Realtime (el rango, como texto) */
@@ -49,6 +52,7 @@ export interface FilaCita {
   sillon_id: string | null;
   paciente_id: string;
   servicio_id: string | null;
+  motivo_cancelacion?: string | null;
 }
 
 /** La fila como cita; null si su rango no se entiende (no debería pasar: la base lo valida) */
@@ -66,6 +70,7 @@ export function citaDe(f: FilaCita): Cita | null {
     sillon: f.sillon_id,
     paciente: f.paciente_id,
     servicio: f.servicio_id,
+    motivo: f.motivo_cancelacion ?? null,
   };
 }
 
@@ -426,10 +431,10 @@ export function diasDeLaVista(vista: Vista, ymd: string): { desde: string; dias:
  * nadie ahí. Decide la base (mover_cita); esto es lo que se ofrece.
  */
 export function opcionesDelLugar<D extends { id: string; activo: boolean }, S extends { sucursal_id: string; activo: boolean }>(
-  catalogo: { doctores: readonly D[]; sillones: readonly S[]; horarios: readonly Horario[] },
+  catalogo: { doctores: readonly D[]; sillones: readonly S[]; horarios: readonly Horario[]; porFecha: PorFecha },
   l: { sucursal: string; fecha: string; desde: number; dura: number; fuera: boolean },
 ): { doctores: D[]; sillones: S[]; nadie: boolean } {
-  const abiertos = abiertosEn(bloquesDelDia(catalogo.horarios, l.sucursal, diaIsoDe(l.fecha)), l.desde, l.desde + l.dura);
+  const abiertos = abiertosEn(bloquesDeLaFecha(catalogo.horarios, catalogo.porFecha, l.sucursal, l.fecha), l.desde, l.desde + l.dura);
   const activos = catalogo.doctores.filter((d) => d.activo);
   return {
     doctores: l.fuera ? activos : activos.filter((d) => abiertos.includes(d.id)),
@@ -437,3 +442,13 @@ export function opcionesDelLugar<D extends { id: string; activo: boolean }, S ex
     nadie: abiertos.length === 0,
   };
 }
+
+/**
+ * Los motivos de un toque al cancelar una cita (F2.1; lo abierto de 1.4). Es texto libre en la base (hasta 200 letras):
+ * estos son los que recepción dice más seguido, y «Otro…» deja escribir el suyo. Cancelar sin motivo también se vale.
+ */
+export const MOTIVOS_DE_CANCELACION = ["El paciente avisó que no viene", "La va a reagendar", "La clínica la canceló", "Se agendó por error"] as const;
+
+/** Un precio en pesos, como lo lee la clínica: «$650.00» (F2.1; el dinero llega de la base como numeric) */
+const PESOS = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+export const pesos = (n: number) => PESOS.format(n);

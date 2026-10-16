@@ -371,8 +371,9 @@ async function main() {
     f = await enLaBase(A, (x) => inicioDe(x) === "11:30");
     exigir(inicioDe(f) === "11:30", "Enter la deja a las 11:30");
 
-    // Cancelar y deshacer
+    // Cancelar y deshacer (desde F2.1, cancelar pregunta el motivo; aquí, sin motivo)
     await enLaFicha(pN, A, "Cancelar la cita");
+    await pN.locator(`.agenda-ficha[data-ficha="${A}"]`).getByRole("button", { name: "Cancelar sin motivo", exact: true }).click();
     exigir((await enLaBase(A, (x) => x?.estado === "cancelada"))?.estado === "cancelada", "«Cancelar la cita» la cancela");
     await deshacer(pN, "cita cancelada");
     exigir((await enLaBase(A, (x) => x?.estado === "agendada"))?.estado === "agendada", "y «Deshacer» la reactiva");

@@ -7,7 +7,7 @@
  * (docs/decisiones/0008). Ninguna dura más de 12 h, así que se piden desde 12 h antes del primer día.
  */
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import type { Horario, Lado } from "@crm/dominio/agenda";
+import type { Horario, Lado, PorFecha } from "@crm/dominio/agenda";
 import type { Database } from "@crm/db/tipos";
 import type { Cliente } from "../supabase";
 import { citaDe, type Cita, type FilaCita } from "./logica";
@@ -29,6 +29,8 @@ export interface Servicio {
   id: string;
   nombre: string;
   duracion_min: number;
+  /** en pesos (numeric en la base): la cita nueva lo muestra (F2.1) */
+  precio: number;
   activo: boolean;
 }
 export interface Catalogo {
@@ -36,28 +38,39 @@ export interface Catalogo {
   sillones: Sillon[];
   servicios: Servicio[];
   horarios: Horario[];
+  /** los días cerrados y abiertos de las sucursales que se ven (F2.1) */
+  porFecha: PorFecha;
 }
 
 const falla = (que: string) => new Error(`No pude leer ${que}. Revisa tu conexión e intenta de nuevo.`);
 
-/** Los doctores y los servicios de la empresa; los sillones y los horarios de las sucursales que ve quien entró */
+/**
+ * Los doctores y los servicios de la empresa; los sillones, los horarios y los días cerrados y abiertos (F2.1) de las
+ * sucursales que ve quien entró
+ */
 export async function catalogo(supabase: Cliente, empresa: string): Promise<Catalogo> {
-  const [doctores, sillones, servicios, horarios] = await Promise.all([
+  const [doctores, sillones, servicios, horarios, cerrados, abiertos] = await Promise.all([
     supabase.from("doctores").select("id, nombre, especialidad, usuario_id, activo").eq("empresa_id", empresa).order("nombre"),
     supabase.from("sillones").select("id, sucursal_id, nombre, activo").eq("empresa_id", empresa).order("nombre"),
-    supabase.from("servicios").select("id, nombre, duracion_min, activo").eq("empresa_id", empresa).order("nombre"),
+    supabase.from("servicios").select("id, nombre, duracion_min, precio, activo").eq("empresa_id", empresa).order("nombre"),
     supabase.from("horarios_doctor").select("doctor_id, sucursal_id, dia, abre, cierra").eq("empresa_id", empresa),
+    supabase.from("dias_cerrados").select("sucursal_id, doctor_id, desde, hasta, motivo").eq("empresa_id", empresa),
+    supabase.from("dias_abiertos").select("sucursal_id, doctor_id, fecha, abre, cierra, motivo").eq("empresa_id", empresa),
   ]);
-  if (doctores.error || sillones.error || servicios.error || horarios.error) throw falla("los doctores y los horarios");
+  if (doctores.error || sillones.error || servicios.error || horarios.error || cerrados.error || abiertos.error) throw falla("los doctores y los horarios");
   return {
     doctores: doctores.data,
     sillones: sillones.data,
     servicios: servicios.data,
     horarios: horarios.data.map((h) => ({ doctor: h.doctor_id, sucursal: h.sucursal_id, dia: h.dia, abre: h.abre, cierra: h.cierra })),
+    porFecha: {
+      cerrados: cerrados.data.map((c) => ({ sucursal: c.sucursal_id, doctor: c.doctor_id, desde: c.desde, hasta: c.hasta, motivo: c.motivo })),
+      abiertos: abiertos.data.map((a) => ({ sucursal: a.sucursal_id, doctor: a.doctor_id, fecha: a.fecha, abre: a.abre, cierra: a.cierra, motivo: a.motivo })),
+    },
   };
 }
 
-const COLUMNAS = "id, version, rango, estado, origen, sucursal_id, doctor_id, sillon_id, paciente_id, servicio_id";
+const COLUMNAS = "id, version, rango, estado, origen, sucursal_id, doctor_id, sillon_id, paciente_id, servicio_id, motivo_cancelacion";
 /** La API entrega a lo más 1,000 renglones por petición (lo fija Supabase): un mes lleno de una sucursal puede pasar */
 const PAGINA = 1000;
 
@@ -175,8 +188,11 @@ export async function mover(
   );
 }
 
-export async function cambiarEstado(supabase: Cliente, c: { id: string; version: number }, estado: Cita["estado"]): Promise<Respuesta> {
-  return respuesta(await supabase.rpc("cambiar_estado_cita", { p_cita: c.id, p_version: c.version, p_estado: estado }));
+/** Cambia el estado; al cancelar, con su motivo si lo hay (F2.1: la base lo guarda solo en una cancelada) */
+export async function cambiarEstado(supabase: Cliente, c: { id: string; version: number }, estado: Cita["estado"], motivo?: string | null): Promise<Respuesta> {
+  return respuesta(
+    await supabase.rpc("cambiar_estado_cita", { p_cita: c.id, p_version: c.version, p_estado: estado, ...(estado === "cancelada" && motivo && { p_motivo: motivo }) }),
+  );
 }
 
 // ── En vivo ────────────────────────────────────────────────────────────────────────────────────────

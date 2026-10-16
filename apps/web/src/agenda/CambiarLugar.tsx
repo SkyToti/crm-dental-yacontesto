@@ -6,7 +6,7 @@
  * formulario sigue abierto.
  */
 import { useEffect, useState, type FormEvent } from "react";
-import { bloquesDelDia, diaIsoDe, enLaSucursal, tramoDelDia } from "@crm/dominio/agenda";
+import { bloquesDeLaFecha, enLaSucursal, tramoDelDia } from "@crm/dominio/agenda";
 import { instanteLocal } from "@crm/dominio/tiempo";
 import type { Sucursal } from "../sesion/donde";
 import { Elegir } from "../ui/Elegir";
@@ -66,7 +66,7 @@ export default function CambiarLugar({ c, sucursales, catalogo, puedeFuera, alGu
     if (sillon && !sillones.split(",").includes(sillon)) setSillon("");
   }, [sillones, sillon]);
 
-  const tramo = tramoDelDia(bloquesDelDia(catalogo.horarios, sucursal, diaIsoDe(fecha)), [{ desde, hasta: desde + dura }]);
+  const tramo = tramoDelDia(bloquesDeLaFecha(catalogo.horarios, catalogo.porFecha, sucursal, fecha), [{ desde, hasta: desde + dura }]);
   const horas = [...new Set([...Array.from({ length: Math.max(0, (tramo.hasta - dura - tramo.desde) / 15 + 1) }, (_, i) => tramo.desde + i * 15), desde])].sort(
     (a, b) => a - b,
   );

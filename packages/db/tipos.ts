@@ -123,6 +123,7 @@ export type Database = {
           estado: Database["public"]["Enums"]["estado_cita"]
           id: string
           inicio: string | null
+          motivo_cancelacion: string | null
           origen: Database["public"]["Enums"]["origen_cita"]
           paciente_id: string
           rango: unknown
@@ -139,6 +140,7 @@ export type Database = {
           estado?: Database["public"]["Enums"]["estado_cita"]
           id?: string
           inicio?: string | null
+          motivo_cancelacion?: string | null
           origen?: Database["public"]["Enums"]["origen_cita"]
           paciente_id: string
           rango: unknown
@@ -155,6 +157,7 @@ export type Database = {
           estado?: Database["public"]["Enums"]["estado_cita"]
           id?: string
           inicio?: string | null
+          motivo_cancelacion?: string | null
           origen?: Database["public"]["Enums"]["origen_cita"]
           paciente_id?: string
           rango?: unknown
@@ -237,6 +240,105 @@ export type Database = {
           usuario_id?: string
         }
         Relationships: []
+      }
+      dias_abiertos: {
+        Row: {
+          abre: string
+          cierra: string
+          creado_en: string
+          doctor_id: string
+          empresa_id: string
+          fecha: string
+          id: string
+          motivo: string | null
+          sucursal_id: string
+        }
+        Insert: {
+          abre: string
+          cierra: string
+          creado_en?: string
+          doctor_id: string
+          empresa_id: string
+          fecha: string
+          id?: string
+          motivo?: string | null
+          sucursal_id: string
+        }
+        Update: {
+          abre?: string
+          cierra?: string
+          creado_en?: string
+          doctor_id?: string
+          empresa_id?: string
+          fecha?: string
+          id?: string
+          motivo?: string | null
+          sucursal_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dias_abiertos_empresa_id_doctor_id_fkey"
+            columns: ["empresa_id", "doctor_id"]
+            isOneToOne: false
+            referencedRelation: "doctores"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "dias_abiertos_empresa_id_sucursal_id_fkey"
+            columns: ["empresa_id", "sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["empresa_id", "id"]
+          },
+        ]
+      }
+      dias_cerrados: {
+        Row: {
+          creado_en: string
+          desde: string
+          doctor_id: string | null
+          empresa_id: string
+          hasta: string
+          id: string
+          motivo: string | null
+          sucursal_id: string
+        }
+        Insert: {
+          creado_en?: string
+          desde: string
+          doctor_id?: string | null
+          empresa_id: string
+          hasta: string
+          id?: string
+          motivo?: string | null
+          sucursal_id: string
+        }
+        Update: {
+          creado_en?: string
+          desde?: string
+          doctor_id?: string | null
+          empresa_id?: string
+          hasta?: string
+          id?: string
+          motivo?: string | null
+          sucursal_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dias_cerrados_empresa_id_doctor_id_fkey"
+            columns: ["empresa_id", "doctor_id"]
+            isOneToOne: false
+            referencedRelation: "doctores"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "dias_cerrados_empresa_id_sucursal_id_fkey"
+            columns: ["empresa_id", "sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["empresa_id", "id"]
+          },
+        ]
       }
       doctores: {
         Row: {
@@ -631,6 +733,7 @@ export type Database = {
       sucursales: {
         Row: {
           creada_en: string
+          domicilio: string | null
           empresa_id: string
           id: string
           nombre: string
@@ -638,6 +741,7 @@ export type Database = {
         }
         Insert: {
           creada_en?: string
+          domicilio?: string | null
           empresa_id: string
           id?: string
           nombre: string
@@ -645,6 +749,7 @@ export type Database = {
         }
         Update: {
           creada_en?: string
+          domicilio?: string | null
           empresa_id?: string
           id?: string
           nombre?: string
@@ -735,6 +840,7 @@ export type Database = {
         Args: {
           p_cita: string
           p_estado: Database["public"]["Enums"]["estado_cita"]
+          p_motivo?: string
           p_version: number
         }
         Returns: {

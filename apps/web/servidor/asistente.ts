@@ -23,13 +23,15 @@
  * - Las horas son instantes ISO con su zona; las fechas, AAAA-MM-DD en la zona de la sucursal (va en `zona`).
  * - Una cita es { id, version, inicio, fin, servicio }, y un rango, { desde, hasta }.
  * - Lo libre va por doctor y sin nombres (por qué, en @crm/dominio/asistente).
+ * - Desde F2.1, con los días cerrados y abiertos de la sucursal: un día cerrado no se ofrece (ocupados, siguiente-dia) y se
+ *   contesta «fuera_de_horario»; una apertura sí se ofrece. El contrato no cambia, y el bot tampoco.
  * - El teléfono va siempre en el cuerpo, nunca en la URL: las URL quedan en los registros.
  * - Errores, como { error }: 400 (los datos), 401 (la llave no sirve o la revocaron), 404 (esa cita no es de ese
  *   teléfono o ya no está agendada), 405, 409 (la cuenta del asistente no tiene una sola sucursal), 503 (Supabase Auth
  *   pidió esperar) y 502 (la base o Auth fallaron). Nada se da por libre si algo no se pudo leer.
  */
 import type { PostgrestError } from "@supabase/supabase-js";
-import { masDias, type Horario } from "@crm/dominio/agenda";
+import { masDias, type Horario, type PorFecha } from "@crm/dominio/agenda";
 import {
   ESQUEMAS_DEL_ASISTENTE,
   aInstante,
@@ -130,8 +132,8 @@ async function operar(op: Operacion, ctx: Contexto, cuerpo: unknown): Promise<Re
     }
     case "siguiente-dia": {
       const d = datos as Datos<"siguiente-dia">;
-      const { horarios, doctores } = await horariosYDoctores(ctx);
-      const s = siguienteDiaConHorario({ despues: d.despues, dias: d.dias, sucursal: ctx.sucursal, horarios, doctores: doctores.map((x) => x.id) });
+      const { horarios, porFecha, doctores } = await horariosYDoctores(ctx);
+      const s = siguienteDiaConHorario({ despues: d.despues, dias: d.dias, sucursal: ctx.sucursal, horarios, porFecha, doctores: doctores.map((x) => x.id) });
       if (!s) return json(200, { encontrado: false, dias: d.dias });
       return json(200, { encontrado: true, fecha: s.fecha, saltados: s.saltados, zona: ctx.zona, ...enInstantes(s.fecha, await dia(ctx, s.fecha), ctx.zona) });
     }
@@ -152,12 +154,12 @@ const quizas = (v: string | null) => v as string;
 async function crear(ctx: Contexto, tel: string, d: Datos<"crear">): Promise<Response> {
   const inicio = new Date(d.inicio);
   const fin = new Date(inicio.getTime() + d.duracion_min * 60_000);
-  const [{ horarios, doctores }, citas, servicios] = await Promise.all([
+  const [{ horarios, porFecha, doctores }, citas, servicios] = await Promise.all([
     horariosYDoctores(ctx),
     citasDelDia(ctx, fechaLocalYMD(inicio, ctx.zona)),
     leer(ctx.como.from("servicios").select("id, nombre").eq("activo", true)),
   ]);
-  const quienes = candidatos({ inicio, fin, zona: ctx.zona, sucursal: ctx.sucursal, horarios, doctores, citas });
+  const quienes = candidatos({ inicio, fin, zona: ctx.zona, sucursal: ctx.sucursal, horarios, porFecha, doctores, citas });
   if (!quienes.conHorario) return json(200, { resultado: "fuera_de_horario" });
   if (quienes.libres.length === 0) return json(200, { resultado: "choque", por: "doctor" });
 
@@ -194,8 +196,8 @@ async function mover(ctx: Contexto, tel: string, d: Datos<"mover">): Promise<Res
 
   const inicio = new Date(d.inicio);
   const fin = new Date(inicio.getTime() + d.duracion_min * 60_000);
-  const [{ horarios, doctores }, citas] = await Promise.all([horariosYDoctores(ctx), citasDelDia(ctx, fechaLocalYMD(inicio, ctx.zona))]);
-  const quienes = candidatos({ inicio, fin, zona: ctx.zona, sucursal: ctx.sucursal, horarios, doctores, citas, excepto: d.cita, preferido: fila.doctor_id });
+  const [{ horarios, porFecha, doctores }, citas] = await Promise.all([horariosYDoctores(ctx), citasDelDia(ctx, fechaLocalYMD(inicio, ctx.zona))]);
+  const quienes = candidatos({ inicio, fin, zona: ctx.zona, sucursal: ctx.sucursal, horarios, porFecha, doctores, citas, excepto: d.cita, preferido: fila.doctor_id });
   if (!quienes.conHorario) return json(200, { resultado: "fuera_de_horario" });
   if (quienes.libres.length === 0) return json(200, { resultado: "choque", por: "doctor" });
 
@@ -243,7 +245,8 @@ async function cancelar(ctx: Contexto, tel: string, d: Datos<"cancelar">): Promi
   const actual = (await citasDelTelefono(ctx, tel)).find((c) => c.id === d.cita);
   if (!actual) return fallo(404, "Esa cita no es de ese teléfono, o ya no está agendada.");
   if (d.version !== undefined && d.version !== actual.version) return json(200, { resultado: "cambio" });
-  const { data, error } = await ctx.como.rpc("cambiar_estado_cita", { p_cita: d.cita, p_version: actual.version, p_estado: "cancelada" });
+  // con su motivo (F2.1): recepción ve en la ficha de la cita por qué se canceló
+  const { data, error } = await ctx.como.rpc("cambiar_estado_cita", { p_cita: d.cita, p_version: actual.version, p_estado: "cancelada", p_motivo: MOTIVO_DE_WHATSAPP });
   // Ya en el sillón o atendida: la regla por fila del asistente no lo deja (42501), y eso lo decide recepción
   if (error?.code === "42501") return json(200, { resultado: "no_se_puede" });
   if (error) throw new FalloDeLaBase(falloDeLaBase(error));
@@ -262,13 +265,23 @@ async function leer<T>(consulta: PromiseLike<{ data: T | null; error: PostgrestE
   return data as NonNullable<T>;
 }
 
-async function horariosYDoctores(ctx: Contexto): Promise<{ horarios: Horario[]; doctores: { id: string; nombre: string }[] }> {
-  const [horarios, doctores] = await Promise.all([
+/** El motivo con que el asistente cancela: lo pidió el paciente por WhatsApp (F2.1) */
+export const MOTIVO_DE_WHATSAPP = "El paciente la canceló por WhatsApp";
+
+/** Los horarios de la sucursal, sus días cerrados y abiertos (F2.1) y los doctores activos: si algo no se pudo leer, nada se ofrece */
+async function horariosYDoctores(ctx: Contexto): Promise<{ horarios: Horario[]; porFecha: PorFecha; doctores: { id: string; nombre: string }[] }> {
+  const [horarios, cerrados, abiertos, doctores] = await Promise.all([
     leer(ctx.como.from("horarios_doctor").select("doctor_id, sucursal_id, dia, abre, cierra").eq("sucursal_id", ctx.sucursal)),
+    leer(ctx.como.from("dias_cerrados").select("sucursal_id, doctor_id, desde, hasta").eq("sucursal_id", ctx.sucursal)),
+    leer(ctx.como.from("dias_abiertos").select("sucursal_id, doctor_id, fecha, abre, cierra").eq("sucursal_id", ctx.sucursal)),
     leer(ctx.como.from("doctores").select("id, nombre").eq("activo", true)),
   ]);
   return {
     horarios: horarios.map((h) => ({ doctor: h.doctor_id, sucursal: h.sucursal_id, dia: h.dia, abre: h.abre, cierra: h.cierra })),
+    porFecha: {
+      cerrados: cerrados.map((c) => ({ sucursal: c.sucursal_id, doctor: c.doctor_id, desde: c.desde, hasta: c.hasta })),
+      abiertos: abiertos.map((a) => ({ sucursal: a.sucursal_id, doctor: a.doctor_id, fecha: a.fecha, abre: a.abre, cierra: a.cierra })),
+    },
     doctores,
   };
 }
@@ -297,8 +310,8 @@ async function citasDelDia(ctx: Contexto, dia: string): Promise<CitaOcupada[]> {
 }
 
 async function dia(ctx: Contexto, fecha: string): Promise<DiaDelAsistente> {
-  const [{ horarios, doctores }, citas] = await Promise.all([horariosYDoctores(ctx), citasDelDia(ctx, fecha)]);
-  return diaDelAsistente({ fecha, zona: ctx.zona, sucursal: ctx.sucursal, horarios, doctores: doctores.map((d) => d.id), citas });
+  const [{ horarios, porFecha, doctores }, citas] = await Promise.all([horariosYDoctores(ctx), citasDelDia(ctx, fecha)]);
+  return diaDelAsistente({ fecha, zona: ctx.zona, sucursal: ctx.sucursal, horarios, porFecha, doctores: doctores.map((d) => d.id), citas });
 }
 
 async function citasDelTelefono(ctx: Contexto, tel: string) {

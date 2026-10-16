@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SIN_FECHAS } from "@crm/dominio/agenda";
 import {
   ajustar,
   aplicar,
@@ -274,6 +275,7 @@ describe("a dónde se puede cambiar una cita", () => {
       { doctor: "ferrer", sucursal: "norte", dia: 1, abre: "09:00", cierra: "15:00" },
       { doctor: "ruiz", sucursal: "centro", dia: 1, abre: "09:00", cierra: "15:00" },
     ],
+    porFecha: SIN_FECHAS,
   };
   const lunes = "2026-11-02";
 
@@ -295,6 +297,22 @@ describe("a dónde se puede cambiar una cita", () => {
     expect(fuera.nadie).toBe(true);
     // la que se sale a la mitad del horario tampoco cuenta
     expect(opcionesDelLugar(catalogo, { sucursal: "centro", fecha: lunes, desde: 14 * 60 + 45, dura: 30, fuera: false }).doctores).toEqual([]);
+  });
+
+  it("con lo de por fecha (F2.1): un día cerrado no ofrece a nadie; una apertura, a quien abrió", () => {
+    const conFechas = {
+      ...catalogo,
+      porFecha: {
+        cerrados: [
+          { sucursal: "centro", doctor: null, desde: lunes, hasta: lunes },
+          { sucursal: "norte", doctor: "solis", desde: lunes, hasta: lunes },
+        ],
+        abiertos: [{ sucursal: "centro", doctor: "ferrer", fecha: lunes, abre: "16:00", cierra: "18:00" }],
+      },
+    };
+    expect(opcionesDelLugar(conFechas, { sucursal: "centro", fecha: lunes, desde: 13 * 60, dura: 30, fuera: false })).toMatchObject({ doctores: [], nadie: true });
+    expect(opcionesDelLugar(conFechas, { sucursal: "centro", fecha: lunes, desde: 16 * 60, dura: 30, fuera: false }).doctores.map((d) => d.id)).toEqual(["ferrer"]);
+    expect(opcionesDelLugar(conFechas, { sucursal: "norte", fecha: lunes, desde: 13 * 60, dura: 30, fuera: false }).doctores.map((d) => d.id)).toEqual(["ferrer"]);
   });
 });
 

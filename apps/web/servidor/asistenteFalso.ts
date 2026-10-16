@@ -5,7 +5,9 @@
  * - la API de datos con la regla por fila del asistente: sin aal2, nada; con su cuenta apagada (llave revocada), solo su
  *   propio renglón de miembros y de sus sucursales;
  * - las funciones: paciente_del_asistente, citas_del_telefono, agendar_cita, mover_cita y cambiar_estado_cita, con los
- *   choques por doctor, sillón y paciente, y la versión.
+ *   choques por doctor, sillón y paciente, y la versión;
+ * - desde F2.1, los días cerrados y abiertos de su sucursal. Como en la base, cerrar un día no estorba a las funciones de
+ *   aquí: lo que se prueba es que la puerta no lo ofrezca.
  * Anota cada llamada (con qué llave y qué token) para revisarla. Los datos son ficticios.
  */
 import { armarLlave, correoDelAsistente, type PartesDeLlave } from "@crm/dominio/llave";
@@ -96,6 +98,9 @@ export function asistenteFalso() {
       { id: IBARRA, nombre: "Dr. Ibarra (ficticio)", activo: true },
     ],
     servicios: [{ id: LIMPIEZA, nombre: "Limpieza", activo: true }],
+    // lo de por fecha (F2.1): los días cerrados y abiertos de cada sucursal
+    cerrados: [] as { sucursal_id: string; doctor_id: string | null; desde: string; hasta: string; motivo: string | null }[],
+    abiertos: [] as { sucursal_id: string; doctor_id: string; fecha: string; abre: string; cierra: string; motivo: string | null }[],
     pacientes: [] as { id: string; nombre: string; telefono: string; pre_registro: boolean }[],
     citas: [] as CitaFalsa[],
     /** Cuántas veces entró con contraseña y cuántas pasó el segundo factor */
@@ -203,6 +208,10 @@ export function asistenteFalso() {
             return Response.json(activo ? estado.sucursales : []);
           case "horarios_doctor":
             return Response.json(activo ? estado.horarios.filter((h) => h.sucursal_id === igual("sucursal_id")) : []);
+          case "dias_cerrados":
+            return Response.json(activo ? estado.cerrados.filter((c) => c.sucursal_id === igual("sucursal_id")) : []);
+          case "dias_abiertos":
+            return Response.json(activo ? estado.abiertos.filter((a) => a.sucursal_id === igual("sucursal_id")) : []);
           case "doctores":
             return Response.json(activo ? estado.doctores.filter((d) => d.activo).map(({ id, nombre }) => ({ id, nombre })) : []);
           case "servicios":

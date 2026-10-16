@@ -8,14 +8,18 @@
  *   - solo se ofrece lo abierto de cada doctor en la sucursal; fuera de horario, el personal agenda marcándolo;
  *   - todo en la hora de la sucursal, aunque la computadora esté en otra zona;
  *   - sin internet (1.7) se ve la agenda del día y no se edita: lo dice un aviso, y arrastrar, los huecos y las acciones
- *     de la ficha se apagan. Mientras hay internet, la del día se guarda en este aparato (sinRed/copia.ts).
+ *     de la ficha se apagan. Mientras hay internet, la del día se guarda en este aparato (sinRed/copia.ts);
+ *   - un día cerrado (F2.1) lo dice con su motivo, y solo se ofrece lo abierto por fecha. Los horarios se vuelven a leer al
+ *     volver a la pestaña, cuando el dueño cambia algo en «Clínica» y cuando la base contesta «fuera de horario»: así una
+ *     recepción que tenía la agenda abierta ve el cierre sin recargar.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import {
   abiertosEn,
-  bloquesDelDia,
+  bloquesDeLaFecha,
   choquesDe,
+  cierreDe,
   conQueChoca,
   cuandoEs,
   diaIsoDe,
@@ -87,6 +91,8 @@ interface Props {
   alAbrirPaciente: (id: string) => void;
   /** sin internet desde que se abrió la app: la agenda guardada del día, solo para ver (1.7) */
   copia?: CopiaDelDia | null;
+  /** sube cuando el dueño cambia algo en «Clínica» (F2.1): los horarios, los días cerrados y los precios se vuelven a leer */
+  refresco?: number;
 }
 
 const VISTAS: [Vista, string][] = [
@@ -95,7 +101,7 @@ const VISTAS: [Vista, string][] = [
   ["mes", "Mes"],
 ];
 
-export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alTerminarDeAgendar, alElegirSucursal, alAbrirPaciente, copia = null }: Props) {
+export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alTerminarDeAgendar, alElegirSucursal, alAbrirPaciente, copia = null, refresco = 0 }: Props) {
   const telefono = useTelefono();
   const sucursal = donde.sucursal;
   const zona = sucursal.zona_horaria;
@@ -112,7 +118,21 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
 
   const [vista, setVista] = useState<Vista>("dia");
   const [fecha, setFecha] = useState(copia?.dia ?? hoy);
-  const { catalogo, error: errorCatalogo } = useCatalogo(supabase, donde.opcion.empresa_id, copia?.catalogo ?? null);
+  const { catalogo, error: errorCatalogo, recargar: recargarCatalogo } = useCatalogo(supabase, donde.opcion.empresa_id, copia?.catalogo ?? null, refresco);
+
+  // Al volver a la pestaña (o a la app, en el iPad), los horarios se vuelven a leer: el dueño pudo cerrar un día o cambiar un
+  // precio desde otra pantalla (F2.1). No más de una vez cada 30 s
+  useEffect(() => {
+    if (copia) return;
+    let ultima = Date.now();
+    const alVolver = () => {
+      if (document.visibilityState !== "visible" || Date.now() - ultima < 30_000) return;
+      ultima = Date.now();
+      recargarCatalogo();
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => document.removeEventListener("visibilitychange", alVolver);
+  }, [copia, recargarCatalogo]);
 
   // Lo que se pide: el día y el mes, de la sucursal activa; la semana, de todas las suyas
   const sucursalesVista = useMemo(() => (vista === "semana" ? misSucursales.map((s) => s.id) : [sucursal.id]), [vista, misSucursales, sucursal.id]);
@@ -182,7 +202,15 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
   const minutos = useMemo(() => new Map(delDia.map(({ c, m }) => [c.id, m])), [delDia]);
   const vivas = delDia.filter(({ c }) => esViva(c.estado)).map(({ c }) => c);
   const apartadas = delDia.filter(({ c }) => !esViva(c.estado)).map(({ c }) => c);
-  const bloques = catalogo ? bloquesDelDia(catalogo.horarios, sucursal.id, diaIsoDe(fecha)) : [];
+  const bloques = catalogo ? bloquesDeLaFecha(catalogo.horarios, catalogo.porFecha, sucursal.id, fecha) : [];
+  // Lo cerrado de ese día (F2.1): toda la sucursal, o los doctores que atienden ese día de la semana y no vienen
+  const cierre = catalogo ? cierreDe(catalogo.porFecha, sucursal.id, fecha) : null;
+  const noVienen =
+    catalogo && !cierre
+      ? [...new Set(catalogo.horarios.filter((h) => h.sucursal === sucursal.id && h.dia === diaIsoDe(fecha)).map((h) => h.doctor))]
+          .filter((d) => !bloques.some((b) => b.doctor === d))
+          .map((d) => ({ doctor: d, motivo: cierreDe(catalogo.porFecha, sucursal.id, fecha, d)?.motivo ?? null }))
+      : [];
   const carriles = catalogo ? carrilesDe(catalogo.sillones, sucursal.id, vivas) : [];
   const tramo = tramoDelDia(bloques, vivas.map((c) => minutos.get(c.id)!));
   const choques = choquesDe(vivas.map(paraReglas));
@@ -234,6 +262,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
       await recargar();
       setAviso({ texto: "Otra pantalla cambió esta cita un instante antes: ya ves cómo quedó. No se cambió nada más." });
     } else if (r.resultado === "fuera_de_horario") {
+      recargarCatalogo(); // quizá el dueño acaba de cerrar ese día: la agenda lo dirá
       setAviso({ texto: `A esa hora ${doctorCorto(doctorDe(despues.doctor))} no atiende aquí. No se guardó.` });
     } else {
       setAviso({ texto: `${await textoDeChoque(r.por, r.con, despues)} No se guardó.`, choque: true });
@@ -244,8 +273,8 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
     if (!catalogo) return;
     const inicio = instanteDe(dia, desde);
     const fin = new Date(inicio.getTime() + (c.fin.getTime() - c.inicio.getTime()));
-    const estabaFuera = !enHorario(catalogo.horarios, c.doctor, c.sucursal, c.inicio, c.fin, zona);
-    const quedaFuera = !enHorario(catalogo.horarios, c.doctor, c.sucursal, inicio, fin, zona);
+    const estabaFuera = !enHorario(catalogo.horarios, c.doctor, c.sucursal, c.inicio, c.fin, zona, catalogo.porFecha);
+    const quedaFuera = !enHorario(catalogo.horarios, c.doctor, c.sucursal, inicio, fin, zona, catalogo.porFecha);
     // arrastrar nunca saca una cita del horario; la que ya estaba fuera (agendada así) sí se mueve
     if (quedaFuera && (!estabaFuera || !puedeFuera)) {
       setAviso({ texto: `A las ${hh(desde)} ${doctorCorto(doctorDe(c.doctor))} no atiende aquí. La cita se quedó donde estaba.` });
@@ -274,13 +303,15 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
     agendada: "de vuelta en la agenda",
   };
 
-  async function cambiarA(c: Cita, estado: EstadoCita) {
+  /** Cambia el estado; al cancelar, con su motivo (F2.1). «Deshacer» la regresa a como estaba, con el motivo que tenía */
+  async function cambiarA(c: Cita, estado: EstadoCita, motivo: string | null = null) {
     setFicha(null);
-    const despues = { ...c, estado };
+    const despues = { ...c, estado, motivo: estado === "cancelada" ? motivo : null };
     marcar(c.id, true);
     try {
-      const r = await cambiarEstado(supabase, c, estado);
-      await trasCambio(r, c, despues, `${textos.pacienteCorto(c)}, ${hh(minutoLocal(c.inicio, zona))}: ${DICHO[estado]}.`, (actual) => void cambiarA(actual, c.estado));
+      const r = await cambiarEstado(supabase, c, estado, motivo);
+      const dicho = estado === "cancelada" && motivo ? `${DICHO.cancelada}: ${motivo.charAt(0).toLowerCase()}${motivo.slice(1)}` : DICHO[estado];
+      await trasCambio(r, c, despues, `${textos.pacienteCorto(c)}, ${hh(minutoLocal(c.inicio, zona))}: ${dicho}.`, (actual) => void cambiarA(actual, c.estado, c.motivo ?? null));
     } catch (e) {
       setAviso({ texto: (e as Error).message });
     } finally {
@@ -358,7 +389,10 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
       const quien = nombres.get(otra.cita.paciente);
       return { texto: `${lugar} · choca con ${quien ? corto(quien) : "otra cita"}, ${hh(minutoLocal(otra.cita.inicio, zona))}`, choca: true, fuera: false };
     }
-    const fuera = !!catalogo && enHorario(catalogo.horarios, c.doctor, c.sucursal, c.inicio, c.fin, zona) && !enHorario(catalogo.horarios, c.doctor, c.sucursal, inicio, fin, zona);
+    const fuera =
+      !!catalogo &&
+      enHorario(catalogo.horarios, c.doctor, c.sucursal, c.inicio, c.fin, zona, catalogo.porFecha) &&
+      !enHorario(catalogo.horarios, c.doctor, c.sucursal, inicio, fin, zona, catalogo.porFecha);
     return { texto: fuera ? `${lugar} · fuera del horario de ${doctorCorto(doctorDe(c.doctor))}` : lugar, choca: false, fuera };
   }
 
@@ -534,6 +568,18 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
               <span className="agenda-cifra-etiqueta">por atender</span>
             </p>
             <EnVivo canal={canal} />
+            {cierre && (
+              <p className="agenda-cerrado" role="status">
+                <strong>{sucursal.nombre} cierra este día</strong>
+                {cierre.motivo ? `: ${cierre.motivo}` : ""}.{bloques.length > 0 ? " Solo se atiende en las horas que se abrieron para ese día." : ""}
+              </p>
+            )}
+            {noVienen.length > 0 && (
+              <p className="agenda-no-vienen">
+                {noVienen.length > 1 ? "No vienen" : "No viene"}:{" "}
+                {noVienen.map((n) => `${doctorCorto(doctorDe(n.doctor))}${n.motivo ? ` (${n.motivo})` : ""}`).join(", ")}
+              </p>
+            )}
             {bloques.length > 0 && (
               <div className="agenda-doctores" role="group" aria-label="Resaltar a un doctor">
                 {[...new Set(bloques.map((b) => b.doctor))].map((d) => {
@@ -560,7 +606,9 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
             )}
           </div>
           {bloques.length === 0 && vivas.length === 0 ? (
-            <div className="agenda-vacia">Este día no atiende nadie en {sucursal.nombre}.</div>
+            <div className="agenda-vacia">
+              {cierre ? `${sucursal.nombre} está cerrada este día${cierre.motivo ? `: ${cierre.motivo}` : ""}.` : `Este día no atiende nadie en ${sucursal.nombre}.`}
+            </div>
           ) : telefono ? (
             <ListaDia
               grupos={porHora(delDia.map(({ c }) => c), fecha, zona)}
@@ -618,6 +666,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
           zona={zona}
           doctores={catalogo.doctores}
           horarios={catalogo.horarios}
+          porFecha={catalogo.porFecha}
           sucursales={misSucursales}
           citas={citas}
           telefono={telefono}
@@ -637,6 +686,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
           sucursal={sucursal.id}
           sillones={catalogo.sillones.filter((s) => s.sucursal_id === sucursal.id && s.activo)}
           horarios={catalogo.horarios}
+          porFecha={catalogo.porFecha}
           citas={citas}
           alElegir={(dia) => {
             setFecha(dia);
@@ -672,7 +722,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
             puedeVerPaciente={puesto !== "asistente"}
             soloLectura={soloLectura}
             alCerrar={() => setFicha(null)}
-            alEstado={(e) => void cambiarA(abierta, e)}
+            alEstado={(e, motivo) => void cambiarA(abierta, e, motivo ?? null)}
             alMover={() => {
               const k = carriles.findIndex((x) => x.id === abierta.sillon);
               setMoviendo({ id: abierta.id, desde: minutos.get(abierta.id)?.desde ?? 0, carril: Math.max(0, k) });
@@ -698,9 +748,11 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
             sucursal={sucursal}
             catalogo={catalogo}
             bloques={bloques}
+            cierre={cierre}
             citas={vivas}
             tramo={tramo}
             inicial={hueco}
+            alFueraDeHorario={recargarCatalogo}
             paciente={agendarA}
             puedeFuera={puedeFuera}
             nombreDe={(id) => nombres.get(id) ?? null}

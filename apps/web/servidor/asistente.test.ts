@@ -146,6 +146,48 @@ describe("ocupados y siguiente día", () => {
   });
 });
 
+describe("lo de por fecha (F2.1): la puerta no ofrece un día cerrado", () => {
+  const crear = (inicio: string, duracion_min = 30) => pedirJson("crear", { telefono: TELEFONO, nombre: "Ana Prueba (ficticia)", servicio: "Limpieza", inicio, duracion_min });
+
+  it("en un festivo de Norte, ocupados no da nada abierto, siguiente-dia se lo salta y crear contesta «fuera de horario»", async () => {
+    s.estado.cerrados.push({ sucursal_id: NORTE, doctor_id: null, desde: LUNES, hasta: LUNES, motivo: "Día festivo (ficticio)" });
+    expect((await pedirJson("ocupados", { fecha: LUNES })).cuerpo).toMatchObject({ abierto: [], doctores: [] });
+    expect((await pedirJson("siguiente-dia", { despues: "2027-01-03" })).cuerpo).toMatchObject({
+      encontrado: true,
+      fecha: "2027-01-11",
+      saltados: ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"],
+    });
+    expect((await crear(iso("12:00"))).cuerpo).toEqual({ resultado: "fuera_de_horario" });
+    expect(s.estado.pacientes).toEqual([]);
+    expect(s.llamadasA("POST", "/rest/v1/rpc/agendar_cita")).toEqual([]);
+    // lo pide de su sucursal, como los horarios
+    expect(s.llamadasA("GET", "/rest/v1/dias_cerrados")[0]!.busqueda).toContain(`sucursal_id=eq.${NORTE}`);
+    expect(s.llamadasA("GET", "/rest/v1/dias_abiertos")[0]!.busqueda).toContain(`sucursal_id=eq.${NORTE}`);
+  });
+
+  it("las vacaciones de un doctor no cierran al otro, y una apertura en sábado sí se ofrece", async () => {
+    s.estado.cerrados.push({ sucursal_id: NORTE, doctor_id: RUIZ, desde: LUNES, hasta: LUNES, motivo: null });
+    s.estado.abiertos.push({ sucursal_id: NORTE, doctor_id: RUIZ, fecha: "2027-01-09", abre: "10:00:00", cierra: "13:00:00", motivo: "Campaña (ficticia)" });
+    expect((await pedirJson("ocupados", { fecha: LUNES })).cuerpo).toMatchObject({ abierto: [{ desde: iso("11:00"), hasta: iso("18:00") }] });
+    expect((await crear(iso("10:00"))).cuerpo).toEqual({ resultado: "fuera_de_horario" });
+    expect((await pedirJson("siguiente-dia", { despues: LUNES })).cuerpo).toMatchObject({
+      encontrado: true,
+      fecha: "2027-01-09",
+      abierto: [{ desde: iso("10:00", "2027-01-09"), hasta: iso("13:00", "2027-01-09") }],
+    });
+    const { cuerpo } = await crear(iso("10:30", "2027-01-09"));
+    expect(cuerpo.resultado).toBe("listo");
+    expect((s.llamadasA("POST", "/rest/v1/rpc/agendar_cita")[0]!.cuerpo as { p_doctor: string }).p_doctor).toBe(RUIZ);
+  });
+
+  it("si no puede leer lo de por fecha, 502: nada se da por abierto", async () => {
+    s.estado.falla = "dias_cerrados";
+    expect((await pedir("ocupados", { fecha: LUNES })).status).toBe(502);
+    s.estado.falla = "dias_abiertos";
+    expect((await pedir("siguiente-dia", { despues: LUNES })).status).toBe(502);
+  });
+});
+
 describe("crear", () => {
   const crear = (cambios: Record<string, unknown> = {}) =>
     pedirJson("crear", { telefono: TELEFONO, nombre: "Ana Prueba (ficticia)", servicio: " limpieza ", inicio: iso("12:00"), duracion_min: 45, ...cambios });
@@ -289,6 +331,13 @@ describe("buscar, mover y cancelar: solo las citas de ese teléfono", () => {
     const { suya, delHijo } = preparar();
     expect((await pedirJson("cancelar", { telefono: TELEFONO, cita: suya.id })).cuerpo).toEqual({ resultado: "listo" });
     expect(s.estado.citas.find((c) => c.id === suya.id)?.estado).toBe("cancelada");
+    // con su motivo (F2.1): recepción ve en la ficha por qué se canceló
+    expect(s.llamadasA("POST", "/rest/v1/rpc/cambiar_estado_cita")[0]!.cuerpo).toEqual({
+      p_cita: suya.id,
+      p_version: 1,
+      p_estado: "cancelada",
+      p_motivo: "El paciente la canceló por WhatsApp",
+    });
     s.estado.forzar.cambiar_estado_cita = [{ status: 403, code: "42501", message: "no puedes cambiar el estado" }];
     expect((await pedirJson("cancelar", { telefono: TELEFONO, cita: delHijo.id })).cuerpo).toEqual({ resultado: "no_se_puede" });
   });

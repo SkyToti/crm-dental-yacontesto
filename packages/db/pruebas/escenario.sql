@@ -5,6 +5,7 @@
 --   A: la dueña; un doctor de Centro; una doctora que rota (Centro y Norte); recepción de Norte; el asistente
 --      de WhatsApp de Centro, con su llave (1.5); y una recepcionista dada de baja.
 --   B: su dueño y su recepcionista, en la sucursal Sur.
+-- Desde F2.1, con días cerrados y abiertos por fecha en diciembre, lejos de las fechas de las demás pruebas.
 -- Los ids se piden por nombre, pruebas.id('recepcion_a_norte'), para que cada prueba se lea como la matriz.
 
 create table pruebas.ids (
@@ -72,7 +73,8 @@ begin
     ('limpieza_a'), ('limpieza_b'),
     ('paciente_a_1'), ('paciente_a_2'), ('paciente_b_1'),
     ('cita_a_centro'), ('cita_a_norte'), ('cita_b_sur'), ('llave_a_centro'), ('restablecimiento_a'),
-    ('nota_cerrada'), ('nota_borrador'), ('historia_a_1'), ('diente_a_1'), ('consentimiento_a_1');
+    ('nota_cerrada'), ('nota_borrador'), ('historia_a_1'), ('diente_a_1'), ('consentimiento_a_1'),
+    ('cierre_a_norte_navidad'), ('cierre_dr_centro_vacaciones'), ('apertura_dra_rota_norte'), ('cierre_b_sur');
 
   insert into auth.users (id, email)
   select i.id, i.nombre || '@ejemplo.test' from pruebas.ids i
@@ -134,6 +136,17 @@ begin
     (pruebas.id('horario_dra_rota_mar_centro'), pruebas.id('empresa_a'), pruebas.id('dra_rota'), pruebas.id('a_centro'), 2, '09:00', '14:00'),
     (pruebas.id('horario_dra_rota_mie_norte'), pruebas.id('empresa_a'), pruebas.id('dra_rota'), pruebas.id('a_norte'), 3, '09:00', '14:00'),
     (pruebas.id('horario_dr_b_lun'), pruebas.id('empresa_b'), pruebas.id('dr_b'), pruebas.id('b_sur'), 1, '09:00', '14:00');
+
+  -- Lo de por fecha (F2.1): Norte cierra en Navidad; el Dr. Centro se va de vacaciones a fin de año; la doctora que rota
+  -- abre un sábado en Norte (una campaña); B cierra en Navidad. Fechas lejos de las que usan las demás pruebas
+  insert into public.dias_cerrados (id, empresa_id, sucursal_id, doctor_id, desde, hasta, motivo) values
+    (pruebas.id('cierre_a_norte_navidad'), pruebas.id('empresa_a'), pruebas.id('a_norte'), null, '2026-12-24', '2026-12-25', 'Navidad (ejemplo)'),
+    (pruebas.id('cierre_dr_centro_vacaciones'), pruebas.id('empresa_a'), pruebas.id('a_centro'), pruebas.id('dr_centro'),
+     '2026-12-28', '2026-12-31', 'Vacaciones (ejemplo)'),
+    (pruebas.id('cierre_b_sur'), pruebas.id('empresa_b'), pruebas.id('b_sur'), null, '2026-12-25', '2026-12-25', 'Navidad (ejemplo)');
+  insert into public.dias_abiertos (id, empresa_id, sucursal_id, doctor_id, fecha, abre, cierra, motivo) values
+    (pruebas.id('apertura_dra_rota_norte'), pruebas.id('empresa_a'), pruebas.id('a_norte'), pruebas.id('dra_rota'),
+     '2026-12-19', '09:00', '13:00', 'Campaña (ejemplo)');
 
   insert into public.servicios (id, empresa_id, nombre, duracion_min, precio) values
     (pruebas.id('limpieza_a'), pruebas.id('empresa_a'), 'Limpieza', 45, 600),

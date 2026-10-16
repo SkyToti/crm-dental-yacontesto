@@ -9,22 +9,43 @@ import type { CopiaDelDia } from "../sinRed/copia";
 import { catalogo as leerCatalogo, citasEntre, escucharCitas, nombresDe, type Catalogo, type EstadoDelCanal } from "./datos";
 import { aplicar, quitar, quitarSiSigueEn, type Cita } from "./logica";
 
-/** Los doctores, sillones, servicios y horarios; sin internet, los de la copia del día (`guardado`) y no se piden */
-export function useCatalogo(supabase: Cliente, empresa: string, guardado: Catalogo | null = null) {
+/**
+ * Los doctores, sillones, servicios, horarios y días cerrados y abiertos; sin internet, los de la copia del día
+ * (`guardado`) y no se piden. `recargar` (y `refresco`, que sube desde afuera cuando el dueño cambia algo en «Clínica»,
+ * F2.1) los vuelve a leer sin quitar lo que se ve: lo nuevo reemplaza a lo de antes cuando llega, y si no llega, se queda
+ * lo de antes.
+ */
+export function useCatalogo(supabase: Cliente, empresa: string, guardado: Catalogo | null = null, refresco = 0) {
   const [catalogo, setCatalogo] = useState<Catalogo | null>(guardado);
   const [error, setError] = useState<string | null>(null);
+  const [vuelta, setVuelta] = useState(0);
+  // ¿ya hay uno de esta empresa? Si volver a leer falla, se queda el que hay y no se avisa
+  const tiene = useRef(false);
+  // otra empresa: «Cargando la agenda…» hasta que llegue la suya
+  useEffect(() => {
+    if (guardado) return;
+    tiene.current = false;
+    setCatalogo(null);
+  }, [supabase, empresa, guardado]);
   useEffect(() => {
     if (guardado) return;
     let vigente = true;
-    setCatalogo(null);
     leerCatalogo(supabase, empresa)
-      .then((c) => vigente && setCatalogo(c))
-      .catch((e: Error) => vigente && setError(e.message));
+      .then((c) => {
+        if (!vigente) return;
+        tiene.current = true;
+        setCatalogo(c);
+        setError(null);
+      })
+      .catch((e: Error) => {
+        if (vigente && !tiene.current) setError(e.message);
+      });
     return () => {
       vigente = false;
     };
-  }, [supabase, empresa, guardado]);
-  return { catalogo, error };
+  }, [supabase, empresa, guardado, vuelta, refresco]);
+  const recargar = useCallback(() => setVuelta((v) => v + 1), []);
+  return { catalogo, error, recargar };
 }
 
 /**

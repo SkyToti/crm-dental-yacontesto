@@ -151,7 +151,57 @@ export interface Bloque {
   cierra: number;
 }
 
-/** Los bloques abiertos de una sucursal un día de la semana, por hora de apertura */
+/** Un renglón de dias_cerrados (F2.1): toda la sucursal (sin doctor: un festivo) o un doctor; fechas locales, incluidas */
+export interface DiaCerrado {
+  sucursal: string;
+  doctor: string | null;
+  desde: string;
+  hasta: string;
+  /** lo que dice la pantalla («Día festivo»); la regla no lo usa */
+  motivo?: string | null;
+}
+
+/** Un renglón de dias_abiertos (F2.1): un horario de una sola fecha para un doctor, en horas locales de la sucursal */
+export interface DiaAbierto {
+  sucursal: string;
+  doctor: string;
+  fecha: string;
+  abre: string;
+  cierra: string;
+  motivo?: string | null;
+}
+
+/** Lo de por fecha de las sucursales que se ven */
+export interface PorFecha {
+  cerrados: readonly DiaCerrado[];
+  abiertos: readonly DiaAbierto[];
+}
+
+/** Sin nada por fecha: solo el horario de la semana */
+export const SIN_FECHAS: PorFecha = { cerrados: [], abiertos: [] };
+
+/** El cierre que le toca a un doctor (o a toda la sucursal) esa fecha local, si hay: el de toda la sucursal primero */
+export function cierreDe(porFecha: PorFecha, sucursal: string, fecha: string, doctor?: string): DiaCerrado | null {
+  const delDia = porFecha.cerrados.filter((c) => c.sucursal === sucursal && c.desde <= fecha && fecha <= c.hasta);
+  return delDia.find((c) => c.doctor === null) ?? (doctor === undefined ? null : (delDia.find((c) => c.doctor === doctor) ?? null));
+}
+
+/**
+ * Los horarios que valen en una sucursal una fecha local (F2.1), con la regla de privado.en_horario: los de la semana de
+ * ese día, menos los de quien cerró esa fecha (o todos, si cerró la sucursal), más las aperturas de esa fecha, que le ganan
+ * al cierre. Salen como renglones de horarios_doctor con el día de la semana de la fecha, así que lo demás no cambia.
+ */
+export function horariosDeLaFecha(horarios: readonly Horario[], porFecha: PorFecha, sucursal: string, fecha: string): Horario[] {
+  const dia = diaIsoDe(fecha);
+  return [
+    ...horarios.filter((h) => h.sucursal === sucursal && h.dia === dia && !cierreDe(porFecha, sucursal, fecha, h.doctor)),
+    ...porFecha.abiertos
+      .filter((a) => a.sucursal === sucursal && a.fecha === fecha)
+      .map((a) => ({ doctor: a.doctor, sucursal, dia, abre: a.abre, cierra: a.cierra })),
+  ];
+}
+
+/** Los bloques abiertos de una sucursal un día de la semana, por hora de apertura (sin lo de por fecha) */
 export function bloquesDelDia(horarios: readonly Horario[], sucursal: string, diaIso: number): Bloque[] {
   return horarios
     .filter((h) => h.sucursal === sucursal && h.dia === diaIso)
@@ -159,19 +209,30 @@ export function bloquesDelDia(horarios: readonly Horario[], sucursal: string, di
     .sort((a, b) => a.abre - b.abre || (a.doctor < b.doctor ? -1 : 1));
 }
 
+/** Los bloques abiertos de una sucursal una fecha local, con lo de por fecha (F2.1): lo que ofrece la agenda ese día */
+export const bloquesDeLaFecha = (horarios: readonly Horario[], porFecha: PorFecha, sucursal: string, fecha: string): Bloque[] =>
+  bloquesDelDia(horariosDeLaFecha(horarios, porFecha, sucursal, fecha), sucursal, diaIsoDe(fecha));
+
 /**
- * La misma regla que privado.en_horario: la cita cae entera dentro de un horario del doctor en esa sucursal, el día de
- * la semana en que empieza, todo en la hora de la sucursal. Puede terminar justo al cerrar; si pasa de medianoche, no
- * cabe (cuenta como el día siguiente).
+ * La misma regla que privado.en_horario: la cita cae entera dentro de un horario del doctor en esa sucursal, el día en que
+ * empieza, todo en la hora de la sucursal; desde F2.1, con los días cerrados y abiertos de esa fecha (horariosDeLaFecha).
+ * Puede terminar justo al cerrar; si pasa de medianoche, no cabe (cuenta como el día siguiente).
  */
-export function enHorario(horarios: readonly Horario[], doctor: string, sucursal: string, inicio: Date, fin: Date, zona: string): boolean {
+export function enHorario(
+  horarios: readonly Horario[],
+  doctor: string,
+  sucursal: string,
+  inicio: Date,
+  fin: Date,
+  zona: string,
+  porFecha: PorFecha,
+): boolean {
   const desde = enLaSucursal(inicio, zona);
   const hasta = enLaSucursal(fin, zona);
   const desdeMin = desde.ms / 60_000;
   const hastaMin = hasta.ms / 60_000 + diasEntre(desde.fecha, hasta.fecha) * 1440;
-  const dia = diaIsoDe(desde.fecha);
-  return horarios.some(
-    (h) => h.doctor === doctor && h.sucursal === sucursal && h.dia === dia && desdeMin >= minutosDe(h.abre) && hastaMin <= minutosDe(h.cierra),
+  return horariosDeLaFecha(horarios, porFecha, sucursal, desde.fecha).some(
+    (h) => h.doctor === doctor && desdeMin >= minutosDe(h.abre) && hastaMin <= minutosDe(h.cierra),
   );
 }
 

@@ -1,9 +1,9 @@
 -- El aviso de privacidad de cada clínica (F2.0; docs/decisiones/0013): el enlace a su aviso integral, para que recepción
 -- lo tenga a la mano al dar de alta a un paciente. Lo pone YaContesto con el alta de la clínica (la llave secreta); lo leen
--- todos los de la empresa, y nadie de la app lo cambia todavía (el dueño, desde «Clínica», en F2.1). El texto es de la
+-- todos los de la empresa, y desde F2.1 el dueño lo cambia en «Clínica» (sin quitarlo: la clínica lo necesita). El texto es de la
 -- clínica y lo revisa su abogado (D5 del plan de la fase 2). Datos ficticios.
 begin;
-select plan(20);
+select plan(30);
 select pruebas.escenario();
 
 -- Lo que hace la API con la llave secreta: el rol service_role, también en el token (auth.role())
@@ -61,11 +61,51 @@ select is_empty($$select 1 from public.empresas where id = pruebas.id('empresa_a
 select pruebas.como(pruebas.id('recepcion_a_norte'), 'aal1');
 select is_empty($$select 1 from public.empresas$$, 'sin el segundo factor, ni el de su empresa');
 
--- ── Nadie de la app lo cambia todavía ────────────────────────────────────────────────────────────────
+-- ── El dueño lo cambia desde «Clínica» (F2.1); nadie más ─────────────────────────────────────────────
+select pruebas.como(pruebas.id('recepcion_a_norte'));
+select is_empty(
+  $$update public.empresas set aviso_de_privacidad = 'https://otra.example/aviso' where id = pruebas.id('empresa_a') returning id$$,
+  'recepción no lo cambia');
+select pruebas.como(pruebas.id('doctor_a_centro'));
+select is_empty(
+  $$update public.empresas set aviso_de_privacidad = 'https://otra.example/aviso' where id = pruebas.id('empresa_a') returning id$$,
+  'ni el doctor');
+select pruebas.como(pruebas.id('asistente_a_centro'));
+select is_empty(
+  $$update public.empresas set aviso_de_privacidad = 'https://otra.example/aviso' where id = pruebas.id('empresa_a') returning id$$,
+  'ni la recepcionista de WhatsApp');
+select pruebas.como(pruebas.id('dueno_b'));
+select is_empty(
+  $$update public.empresas set aviso_de_privacidad = 'https://otra.example/aviso' where id = pruebas.id('empresa_a') returning id$$,
+  'ni el dueño de otra empresa');
+select pruebas.como(pruebas.id('duena_a'), 'aal1');
+select is_empty(
+  $$update public.empresas set aviso_de_privacidad = 'https://otra.example/aviso' where id = pruebas.id('empresa_a') returning id$$,
+  'ni la dueña sin el segundo factor');
 select pruebas.como(pruebas.id('duena_a'));
+select results_eq(
+  $$update public.empresas set aviso_de_privacidad = 'https://clinica-a.example/aviso-2026' where id = pruebas.id('empresa_a')
+    returning aviso_de_privacidad$$,
+  $$values ('https://clinica-a.example/aviso-2026'::text)$$,
+  'la dueña cambia el enlace del aviso de su clínica');
 select throws_ok(
-  $$update public.empresas set aviso_de_privacidad = 'https://otra.example/aviso' where id = pruebas.id('empresa_a')$$,
-  '42501', null, 'ni el dueño lo cambia desde la app: eso entra con «Clínica» (F2.1)');
+  $$update public.empresas set aviso_de_privacidad = 'http://clinica-a.example/aviso' where id = pruebas.id('empresa_a')$$,
+  '23514', null, 'con la misma regla: sin https, no');
+select throws_ok(
+  $$update public.empresas set aviso_de_privacidad = null where id = pruebas.id('empresa_a')$$,
+  '42501', null, 'lo cambia, pero no lo quita: la clínica necesita su aviso para recabar datos');
+select throws_ok(
+  $$update public.empresas set nombre = 'Otro nombre (ficticio)' where id = pruebas.id('empresa_a')$$,
+  '42501', null, 'el nombre de la clínica no lo cambia: solo el aviso');
+select throws_ok(
+  $$update public.empresas set demostracion = true where id = pruebas.id('empresa_a')$$,
+  '42501', null, 'ni el sello de la demostración');
+select pruebas.como_postgres();
+select ok(
+  exists (select 1 from public.bitacora b where b.tabla = 'public.empresas' and b.operacion = 'cambio'
+            and b.fila_id = pruebas.id('empresa_a') and b.usuario_id = pruebas.id('duena_a') and b.campos = array['aviso_de_privacidad']
+            and b.despues ->> 'aviso_de_privacidad' = 'https://clinica-a.example/aviso-2026'),
+  'la bitácora anota el cambio con el nombre de la dueña');
 
 -- ── La llave secreta lo pone al dar de alta la clínica, y la bitácora lo anota ───────────────────────
 select pruebas.como_postgres();

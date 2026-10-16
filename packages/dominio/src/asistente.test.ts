@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enHorario, type Horario } from "./agenda";
+import { enHorario, SIN_FECHAS, type Horario, type PorFecha } from "./agenda";
 import {
   ESQUEMAS_DEL_ASISTENTE,
   OPERACIONES_DEL_ASISTENTE,
@@ -74,7 +74,7 @@ describe("los tramos del día", () => {
 
 describe("el día que ve el asistente", () => {
   const dia = (citas: CitaOcupada[] = [], doctores = ["ruiz", "ibarra", "solis", "vidal"]) =>
-    diaDelAsistente({ fecha: LUNES, zona: ZONA, sucursal: NORTE, horarios: HORARIOS, doctores, citas });
+    diaDelAsistente({ fecha: LUNES, zona: ZONA, sucursal: NORTE, horarios: HORARIOS, porFecha: SIN_FECHAS, doctores, citas });
 
   it("lo abierto es la unión de los horarios de los doctores activos de esa sucursal ese día", () => {
     expect(dia().abierto).toEqual([{ desde: min("09:00"), hasta: min("19:00") }]);
@@ -122,7 +122,7 @@ describe("el día que ve el asistente", () => {
     const domingo = "2026-11-01";
     const horarios: Horario[] = [{ doctor: "ruiz", sucursal: NORTE, dia: 7, abre: "09:00:00", cierra: "13:00:00" }];
     const c: CitaOcupada = { id: "a", doctor: "ruiz", inicio: instanteLocal(`${domingo}T10:00:00`, zona), fin: instanteLocal(`${domingo}T10:30:00`, zona) };
-    const d = diaDelAsistente({ fecha: domingo, zona, sucursal: NORTE, horarios, doctores: ["ruiz"], citas: [c] });
+    const d = diaDelAsistente({ fecha: domingo, zona, sucursal: NORTE, horarios, porFecha: SIN_FECHAS, doctores: ["ruiz"], citas: [c] });
     expect(d.doctores[0]!.libres).toEqual([{ desde: 540, hasta: 600 }, { desde: 630, hasta: 780 }]);
     expect(aInstante(domingo, 600, zona).toISOString()).toBe("2026-11-01T18:00:00.000Z");
   });
@@ -130,7 +130,7 @@ describe("el día que ve el asistente", () => {
 
 describe("a quién le toca una cita nueva", () => {
   const elegir = (desde: string, hasta: string, citas: CitaOcupada[] = [], extra: { excepto?: string; preferido?: string } = {}) =>
-    candidatos({ inicio: t(desde), fin: t(hasta), zona: ZONA, sucursal: NORTE, horarios: HORARIOS, doctores: DOCTORES, citas, ...extra });
+    candidatos({ inicio: t(desde), fin: t(hasta), zona: ZONA, sucursal: NORTE, horarios: HORARIOS, porFecha: SIN_FECHAS, doctores: DOCTORES, citas, ...extra });
 
   it("solo a quien atiende ahí la cita completa; si nadie, no hay horario", () => {
     expect(elegir("09:00", "09:30")).toEqual({ conHorario: true, libres: ["ruiz"] });
@@ -147,8 +147,8 @@ describe("a quién le toca una cita nueva", () => {
       for (const largo of [30, 45, 90]) {
         const inicio = aInstante(LUNES, m, ZONA);
         const fin = aInstante(LUNES, m + largo, ZONA);
-        const r = candidatos({ inicio, fin, zona: ZONA, sucursal: NORTE, horarios: HORARIOS, doctores: DOCTORES, citas: [] });
-        const esperado = DOCTORES.filter((d) => enHorario(HORARIOS, d.id, NORTE, inicio, fin, ZONA)).map((d) => d.id).sort();
+        const r = candidatos({ inicio, fin, zona: ZONA, sucursal: NORTE, horarios: HORARIOS, porFecha: SIN_FECHAS, doctores: DOCTORES, citas: [] });
+        const esperado = DOCTORES.filter((d) => enHorario(HORARIOS, d.id, NORTE, inicio, fin, ZONA, SIN_FECHAS)).map((d) => d.id).sort();
         expect([...r.libres].sort(), `${m} + ${largo}`).toEqual(esperado);
       }
     }
@@ -182,9 +182,9 @@ describe("a quién le toca una cita nueva", () => {
 describe("el siguiente día con horario", () => {
   it("salta los días en que nadie atiende ahí y dice cuáles", () => {
     // Norte: Ruiz e Ibarra los lunes; Vidal los martes. Del martes 27 al domingo 1 solo atiende Vidal el martes 3.
-    const r = siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, doctores: ["ruiz", "ibarra", "vidal"] });
+    const r = siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, porFecha: SIN_FECHAS, doctores: ["ruiz", "ibarra", "vidal"] });
     expect(r).toEqual({ fecha: "2026-10-27", saltados: [] });
-    const sinVidal = siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, doctores: ["ruiz", "ibarra"] });
+    const sinVidal = siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, porFecha: SIN_FECHAS, doctores: ["ruiz", "ibarra"] });
     expect(sinVidal).toEqual({
       fecha: "2026-11-02",
       saltados: ["2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"],
@@ -192,8 +192,44 @@ describe("el siguiente día con horario", () => {
   });
 
   it("si en esos días nadie atiende, no inventa uno", () => {
-    expect(siguienteDiaConHorario({ despues: LUNES, dias: 5, sucursal: NORTE, horarios: HORARIOS, doctores: ["ruiz"] })).toBeNull();
-    expect(siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, doctores: [] })).toBeNull();
+    expect(siguienteDiaConHorario({ despues: LUNES, dias: 5, sucursal: NORTE, horarios: HORARIOS, porFecha: SIN_FECHAS, doctores: ["ruiz"] })).toBeNull();
+    expect(siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, porFecha: SIN_FECHAS, doctores: [] })).toBeNull();
+  });
+});
+
+describe("lo de por fecha (F2.1): el asistente no ofrece un día cerrado", () => {
+  // Norte cierra el martes 27 (un festivo, y ese día solo atendía Vidal); Ruiz se va de vacaciones el lunes 2 de
+  // noviembre; Vidal abre el sábado 31 de 10 a 13 (una campaña)
+  const POR_FECHA: PorFecha = {
+    cerrados: [
+      { sucursal: NORTE, doctor: null, desde: "2026-10-27", hasta: "2026-10-27" },
+      { sucursal: NORTE, doctor: "ruiz", desde: "2026-11-02", hasta: "2026-11-02" },
+    ],
+    abiertos: [{ sucursal: NORTE, doctor: "vidal", fecha: "2026-10-31", abre: "10:00", cierra: "13:00" }],
+  };
+  const todos = ["ruiz", "ibarra", "vidal"];
+  const dia = (fecha: string) => diaDelAsistente({ fecha, zona: ZONA, sucursal: NORTE, horarios: HORARIOS, porFecha: POR_FECHA, doctores: todos, citas: [] });
+
+  it("el día cerrado no tiene nada abierto; la apertura, sí; las vacaciones de uno no cierran al otro", () => {
+    expect(dia("2026-10-27")).toEqual({ abierto: [], doctores: [] });
+    expect(dia("2026-10-31")).toEqual({ abierto: [{ desde: 600, hasta: 780 }], doctores: [{ doctor: "vidal", libres: [{ desde: 600, hasta: 780 }], citas: 0 }] });
+    expect(dia("2026-11-02").doctores.map((d) => d.doctor)).toEqual(["ibarra"]);
+  });
+
+  it("el siguiente día con horario se salta el cerrado y llega a la apertura", () => {
+    expect(siguienteDiaConHorario({ despues: LUNES, dias: 30, sucursal: NORTE, horarios: HORARIOS, porFecha: POR_FECHA, doctores: todos })).toEqual({
+      fecha: "2026-10-31",
+      saltados: ["2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30"],
+    });
+  });
+
+  it("a quién le toca: a nadie el día cerrado (fuera de horario); en la apertura, a quien abrió", () => {
+    const en = (fecha: string, desde: string, hasta: string) =>
+      candidatos({ inicio: t(desde, fecha), fin: t(hasta, fecha), zona: ZONA, sucursal: NORTE, horarios: HORARIOS, porFecha: POR_FECHA, doctores: DOCTORES, citas: [] });
+    expect(en("2026-10-27", "10:00", "10:30")).toEqual({ conHorario: false, libres: [] });
+    expect(en("2026-10-31", "10:00", "10:30")).toEqual({ conHorario: true, libres: ["vidal"] });
+    expect(en("2026-11-02", "10:00", "10:30")).toEqual({ conHorario: false, libres: [] });
+    expect(en("2026-11-02", "11:00", "11:30")).toEqual({ conHorario: true, libres: ["ibarra"] });
   });
 });
 

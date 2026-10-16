@@ -1,14 +1,15 @@
 /**
  * Lo que la recepcionista de WhatsApp necesita saber de la agenda (subfase 1.5; docs/decisiones/0009): lo abierto de una
  * sucursal un día, lo libre de cada doctor y a qué doctor le toca una cita. Puro: lo usan las funciones de Vercel con lo
- * que la base le deja ver al asistente (horarios, doctores y citas de su sucursal, sin pacientes).
+ * que la base le deja ver al asistente (horarios, días cerrados y abiertos, doctores y citas de su sucursal, sin
+ * pacientes). Desde F2.1, todo con lo de por fecha: un día cerrado no se ofrece, y una apertura sí.
  *
  * Por qué lo libre va por doctor y no junto: si una doctora está libre de 9 a 10 y otro de 9:30 a 11, juntos se ve
  * libre de 9 a 11, pero una cita de 90 min a las 9 no cabe con ninguno. El bot calcula las horas de inicio doctor por
  * doctor, y así no ofrece una hora que la base va a rechazar.
  */
 import { z } from "zod";
-import { bloquesDelDia, diaIsoDe, enHorario, enLaSucursal, masDias, type Horario } from "./agenda";
+import { bloquesDeLaFecha, enHorario, enLaSucursal, masDias, type Horario, type PorFecha } from "./agenda";
 import { telefonoMx } from "./pacientes";
 import { instanteLocal, traeZonaHoraria } from "./tiempo";
 
@@ -85,12 +86,14 @@ export function diaDelAsistente(a: {
   zona: string;
   sucursal: string;
   horarios: readonly Horario[];
+  /** los días cerrados y abiertos de la sucursal (F2.1) */
+  porFecha: PorFecha;
   /** los ids de los doctores activos */
   doctores: readonly string[];
   citas: readonly CitaOcupada[];
 }): DiaDelAsistente {
   const activos = new Set(a.doctores);
-  const bloques = bloquesDelDia(a.horarios, a.sucursal, diaIsoDe(a.fecha)).filter((b) => activos.has(b.doctor));
+  const bloques = bloquesDeLaFecha(a.horarios, a.porFecha, a.sucursal, a.fecha).filter((b) => activos.has(b.doctor));
   const orden = [...new Set(bloques.map((b) => b.doctor))];
   return {
     abierto: juntar(bloques.map((b) => ({ desde: b.abre, hasta: b.cierra }))),
@@ -125,13 +128,14 @@ export function candidatos(a: {
   zona: string;
   sucursal: string;
   horarios: readonly Horario[];
+  porFecha: PorFecha;
   doctores: readonly { id: string; nombre: string }[];
   citas: readonly CitaOcupada[];
   excepto?: string;
   preferido?: string;
 }): { conHorario: boolean; libres: string[] } {
   const fecha = enLaSucursal(a.inicio, a.zona).fecha;
-  const conHorario = a.doctores.filter((d) => enHorario(a.horarios, d.id, a.sucursal, a.inicio, a.fin, a.zona));
+  const conHorario = a.doctores.filter((d) => enHorario(a.horarios, d.id, a.sucursal, a.inicio, a.fin, a.zona, a.porFecha));
   const otras = a.citas.filter((c) => c.id !== a.excepto);
   const ocupado = (doctor: string) => otras.some((c) => c.doctor === doctor && c.inicio < a.fin && a.inicio < c.fin);
   const delDia = (doctor: string) => otras.filter((c) => c.doctor === doctor && enLaSucursal(c.inicio, a.zona).fecha === fecha).length;
@@ -149,21 +153,23 @@ export function candidatos(a: {
 }
 
 /**
- * El primer día después de `despues` (hasta `dias` días) en que algún doctor activo atiende en la sucursal, y los días
- * que se saltó; null si en ese tramo nadie atiende ahí: no se inventa un día.
+ * El primer día después de `despues` (hasta `dias` días) en que algún doctor activo atiende en la sucursal, con lo de por
+ * fecha (F2.1: se salta un día cerrado y encuentra una apertura), y los días que se saltó; null si en ese tramo nadie
+ * atiende ahí: no se inventa un día.
  */
 export function siguienteDiaConHorario(a: {
   despues: string;
   dias: number;
   sucursal: string;
   horarios: readonly Horario[];
+  porFecha: PorFecha;
   doctores: readonly string[];
 }): { fecha: string; saltados: string[] } | null {
   const activos = new Set(a.doctores);
   const saltados: string[] = [];
   for (let i = 1; i <= a.dias; i++) {
     const fecha = masDias(a.despues, i);
-    if (bloquesDelDia(a.horarios, a.sucursal, diaIsoDe(fecha)).some((b) => activos.has(b.doctor))) return { fecha, saltados };
+    if (bloquesDeLaFecha(a.horarios, a.porFecha, a.sucursal, fecha).some((b) => activos.has(b.doctor))) return { fecha, saltados };
     saltados.push(fecha);
   }
   return null;

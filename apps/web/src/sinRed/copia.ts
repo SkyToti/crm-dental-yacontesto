@@ -12,6 +12,7 @@
  * Nada del expediente se guarda aquí. Vive en localStorage (unas decenas de KB) y todo va en try/catch: sin almacén,
  * simplemente no hay copia.
  */
+import { SIN_FECHAS } from "@crm/dominio/agenda";
 import { fechaLocalYMD } from "@crm/dominio/tiempo";
 import type { Catalogo } from "../agenda/datos";
 import type { Cita } from "../agenda/logica";
@@ -50,7 +51,9 @@ export function leerCopia(almacen: Almacen | null, usuario: string, ahora = new 
     const c = JSON.parse(almacen?.getItem(`${PREFIJO}${usuario}`) ?? "null") as (Omit<CopiaDelDia, "citas"> & { citas: (Omit<Cita, "inicio" | "fin"> & { inicio: string; fin: string })[] }) | null;
     if (!c || c.version !== 1 || c.usuario !== usuario || !Array.isArray(c.citas) || !c.donde?.sucursal) return null;
     if (fechaLocalYMD(ahora, c.donde.sucursal.zona_horaria) !== c.dia) return null;
-    return { ...c, citas: c.citas.map((x) => ({ ...x, inicio: new Date(x.inicio), fin: new Date(x.fin) })) };
+    // una guardada antes de F2.1 no trae los días cerrados y abiertos: se lee con nada por fecha
+    const catalogo = { ...c.catalogo, porFecha: c.catalogo?.porFecha ?? SIN_FECHAS };
+    return { ...c, catalogo, citas: c.citas.map((x) => ({ ...x, inicio: new Date(x.inicio), fin: new Date(x.fin) })) };
   } catch {
     return null;
   }

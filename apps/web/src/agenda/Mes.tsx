@@ -1,9 +1,9 @@
 /**
  * El mes de una sucursal (subfase 1.4): cuánto se llena cada día (una línea por sillón) y cuántas citas tiene. Un día
- * en que no atiende nadie dice «cerrado». Es la VistaMes del prototipo con las citas y los horarios de la base; los
+ * en que no atiende nadie (o cerrado por fecha, F2.1) dice «cerrado». Es la VistaMes del prototipo con las citas y los horarios de la base; los
  * minutos que cuentan son los que atiende alguien ese día (la unión de los horarios). Tocar un día abre su Día.
  */
-import { bloquesDelDia, diaIsoDe, esViva, ocupacion, type Horario } from "@crm/dominio/agenda";
+import { bloquesDeLaFecha, cierreDe, esViva, ocupacion, type Horario, type PorFecha } from "@crm/dominio/agenda";
 import { DIA_CORTO, citasPorDia, diaLargo, diasDelMes, type Cita } from "./logica";
 
 interface Props {
@@ -13,11 +13,12 @@ interface Props {
   sucursal: string;
   sillones: { id: string; nombre: string }[];
   horarios: Horario[];
+  porFecha: PorFecha;
   citas: Cita[];
   alElegir: (fecha: string) => void;
 }
 
-export default function Mes({ fecha, hoy, zona, sucursal, sillones, horarios, citas, alElegir }: Props) {
+export default function Mes({ fecha, hoy, zona, sucursal, sillones, horarios, porFecha, citas, alElegir }: Props) {
   // cada cita se convierte a la hora de la sucursal una vez, no una por día (1.7: eran 400 ms por pintada en el iPhone)
   const porDia = citasPorDia(
     citas.filter((c) => c.sucursal === sucursal),
@@ -25,14 +26,15 @@ export default function Mes({ fecha, hoy, zona, sucursal, sillones, horarios, ci
   );
   const celdas = diasDelMes(fecha).map((d) => {
     const delDia = porDia.get(d.fecha) ?? [];
-    const bloques = bloquesDelDia(horarios, sucursal, diaIsoDe(d.fecha));
+    const bloques = bloquesDeLaFecha(horarios, porFecha, sucursal, d.fecha);
     const vivas = delDia.filter(({ c }) => esViva(c.estado));
     const lineas = ocupacion(
       vivas.map(({ c, m }) => ({ sillon: c.sillon, desde: m.desde, hasta: m.hasta, estado: c.estado })),
       sillones.map((s) => s.id),
       bloques,
     );
-    return { ...d, citas: vivas.length, cerrado: bloques.length === 0 && vivas.length === 0, lineas };
+    const motivo = cierreDe(porFecha, sucursal, d.fecha)?.motivo ?? null;
+    return { ...d, citas: vivas.length, cerrado: bloques.length === 0 && vivas.length === 0, motivo, lineas };
   });
   const delMes = celdas.filter((c) => !c.fuera);
   const total = delMes.reduce((n, c) => n + c.citas, 0);
@@ -72,7 +74,8 @@ export default function Mes({ fecha, hoy, zona, sucursal, sillones, horarios, ci
               data-pasado={c.fecha < hoy || undefined}
               disabled={c.fuera}
               onClick={() => alElegir(c.fecha)}
-              aria-label={`${diaLargo(c.fecha, hoy)}: ${c.cerrado ? "cerrado" : `${c.citas} ${c.citas === 1 ? "cita" : "citas"}`}`}
+              aria-label={`${diaLargo(c.fecha, hoy)}: ${c.cerrado ? `cerrado${c.motivo ? ` (${c.motivo})` : ""}` : `${c.citas} ${c.citas === 1 ? "cita" : "citas"}`}`}
+              title={c.cerrado && c.motivo ? `Cerrado: ${c.motivo}` : undefined}
             >
               <span className="agenda-mes-num">{c.num}</span>
               {!c.fuera && c.citas > 0 && (

@@ -3,13 +3,14 @@
  * doctor de ese hueco. El paciente se busca con la búsqueda de 1.3 (public.buscar_pacientes, que perdona errores) o
  * se da de alta ahí mismo, con el formulario de 1.3 y su aviso de duplicado.
  *
- * Solo se ofrecen los doctores que atienden a esa hora. Fuera de horario, el personal puede agendar marcándolo
+ * Solo se ofrecen los doctores que atienden a esa hora, con lo de por fecha (F2.1: un día cerrado lo dice con su motivo).
+ * Cada servicio dice su duración y su precio. Fuera de horario, el personal puede agendar marcándolo
  * (decisión de Diego, 8-oct-2026); el asistente de WhatsApp, nunca (su regla por fila). Antes de guardar, la pantalla
  * avisa si chocaría; decide la base (public.agendar_cita), y si alguien ganó el hueco en ese instante, lo dice.
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { m as motion } from "motion/react";
-import { abiertosEn, conQueChoca, enHorario, minutoLocal, type Bloque } from "@crm/dominio/agenda";
+import { abiertosEn, conQueChoca, enHorario, minutoLocal, type Bloque, type DiaCerrado } from "@crm/dominio/agenda";
 import { instanteLocal } from "@crm/dominio/tiempo";
 import type { Cliente } from "../supabase";
 import { buscar, type Paciente } from "../pacientes/datos";
@@ -17,7 +18,7 @@ import FormularioPaciente from "../pacientes/FormularioPaciente";
 import { Elegir } from "../ui/Elegir";
 import { consultaUtil } from "../pacientes/logica";
 import { agendar, citaPorId, type Catalogo } from "./datos";
-import { doctorCorto, duracion, hh, paraReglas, textoDelChoque, type Cita } from "./logica";
+import { doctorCorto, duracion, hh, paraReglas, pesos, textoDelChoque, type Cita } from "./logica";
 
 const DURACIONES = [15, 30, 45, 60, 75, 90, 120, 150, 180, 240];
 
@@ -32,6 +33,10 @@ interface Props {
   sucursal: { id: string; nombre: string };
   catalogo: Catalogo;
   bloques: Bloque[];
+  /** si la sucursal cerró ese día (F2.1): lo dice, con su motivo */
+  cierre?: DiaCerrado | null;
+  /** la base contestó «fuera de horario»: quizá cambió el horario, y la agenda lo vuelve a leer */
+  alFueraDeHorario?: () => void;
   /** las citas del día en esa sucursal: para avisar antes si chocaría */
   citas: Cita[];
   tramo: { desde: number; hasta: number };
@@ -78,7 +83,7 @@ export default function FichaNueva(p: Props) {
 
   const inicio = useMemo(() => instanteLocal(`${p.fecha}T${String(Math.floor(desde / 60)).padStart(2, "0")}:${String(desde % 60).padStart(2, "0")}:00`, p.zona), [p.fecha, desde, p.zona]);
   const fin = new Date(inicio.getTime() + dura * 60_000);
-  const dentro = !!doctor && enHorario(catalogo.horarios, doctor, p.sucursal.id, inicio, fin, p.zona);
+  const dentro = !!doctor && enHorario(catalogo.horarios, doctor, p.sucursal.id, inicio, fin, p.zona, catalogo.porFecha);
   const nombreDoctor = (id: string) => doctorCorto(catalogo.doctores.find((d) => d.id === id)?.nombre ?? "Doctor");
   const nombreSillon = (id: string | null) => (id ? (catalogo.sillones.find((s) => s.id === id)?.nombre ?? "Sillón") : "Sin sillón");
 
@@ -108,7 +113,10 @@ export default function FichaNueva(p: Props) {
         p.alListo({ cita: r.cita, version: r.version, paciente, datos: { ...datos, estado: "agendada" } });
         return;
       }
-      if (r.resultado === "fuera_de_horario") setError(`Fuera del horario de ${nombreDoctor(doctor)}. Márcalo para agendar de todos modos.`);
+      if (r.resultado === "fuera_de_horario") {
+        p.alFueraDeHorario?.();
+        setError(`Fuera del horario de ${nombreDoctor(doctor)}. Márcalo para agendar de todos modos.`);
+      }
       if (r.resultado === "choque") {
         const otra = r.con ? await citaPorId(p.supabase, r.con) : null;
         setChoque(`${textoChoque(r.por, otra?.cita ?? null, otra?.paciente ?? null)} No se guardó.`);
@@ -213,7 +221,7 @@ export default function FichaNueva(p: Props) {
                 .filter((s) => s.activo)
                 .map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.nombre} · {duracion(s.duracion_min)}
+                    {s.nombre} · {duracion(s.duracion_min)} · {pesos(s.precio)}
                   </option>
                 ))}
             </Elegir>
@@ -238,6 +246,11 @@ export default function FichaNueva(p: Props) {
               </Elegir>
             </div>
 
+            {p.cierre && (
+              <p className="agenda-nueva-cerrado" role="status">
+                {p.sucursal.nombre} cierra este día{p.cierre.motivo ? ` (${p.cierre.motivo})` : ""}: solo se agenda en las horas que se abrieron o marcándolo fuera de horario.
+              </p>
+            )}
             {p.puedeFuera && (fuera || !dentro) && (
               <label className="opcion agenda-nueva-fuera">
                 <input type="checkbox" checked={fuera} onChange={(e) => setFuera(e.target.checked)} />
