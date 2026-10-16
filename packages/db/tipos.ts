@@ -745,6 +745,14 @@ export type Database = {
           version: number
         }[]
       }
+      catalogo_del_esquema: {
+        Args: never
+        Returns: {
+          categoria: string
+          clave: string
+          definicion: string
+        }[]
+      }
       cerrar_nota: { Args: { p_firma?: Json; p_nota: string }; Returns: string }
       citas_del_telefono: {
         Args: { p_empresa: string; p_telefono: string }

@@ -123,7 +123,9 @@ select set_eq(
     ('privado.sello_de_demostracion_no_cambia'), ('privado.solo_crece'), ('privado.se_borra_la_demostracion'),
     ('privado.es_de_demostracion'), ('public.reiniciar_la_demostracion'),
     -- (la holgura, CRM-H1) el disparador que anota de qué sucursal salió una cita: así la pantalla de esa sucursal la quita
-    ('privado.anotar_cambio_de_sucursal')$$,
+    ('privado.anotar_cambio_de_sucursal'),
+    -- (F2.0) el catálogo del esquema, para comparar la nube y producción con el código: solo la llave secreta
+    ('public.catalogo_del_esquema')$$,
   'las funciones internas son justo estas: nadie de la API las ejecuta'
 );
 
