@@ -242,6 +242,13 @@ async function main() {
     dialogo = await enClinica(pD, "Servicios");
     await dialogo.getByRole("button", { name: "Cambiar Limpieza", exact: true }).click();
     await dialogo.getByLabel("Precio (pesos)").fill("650");
+    // F2.2: la recepcionista de WhatsApp lee el precio del CRM en cada mensaje; ya no hay que avisarle a YaContesto
+    const ayuda = (await dialogo.locator(".campo-ayuda").allTextContents()).join(" ");
+    exigir(
+      /recepcionista de WhatsApp.*desde el siguiente mensaje/.test(ayuda) && !/avísale a YaContesto/.test(ayuda),
+      "el formulario dice que la recepcionista de WhatsApp dice el precio nuevo desde el siguiente mensaje (F2.2)",
+      ayuda,
+    );
     await captura(pD, "4-precio-de-la-limpieza.png");
     await dialogo.getByRole("button", { name: "Guardar", exact: true }).click();
     await pD.locator(".agenda-aviso", { hasText: "Limpieza: 45 min, $650.00" }).waitFor();

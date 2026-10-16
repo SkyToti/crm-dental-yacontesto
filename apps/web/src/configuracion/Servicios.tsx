@@ -1,8 +1,8 @@
 /**
  * Los servicios (F2.1): su nombre, cuánto dura y cuánto cuesta, en pesos (numeric en la base: el dinero no se redondea
  * solo). La cita nueva los ofrece con su duración y su precio. Nada se borra: un servicio que ya no se da se archiva, y su
- * historia (las citas que lo llevan) se queda. La recepcionista de WhatsApp todavía dice los precios de su configuración:
- * que los lea del CRM es F2.2.
+ * historia (las citas que lo llevan) se queda. Desde F2.2 la recepcionista de WhatsApp los lee del CRM en cada mensaje
+ * (docs/decisiones/0015): el precio que se cambia aquí lo dice desde el siguiente.
  */
 import { useState, type FormEvent } from "react";
 import { revisarServicio } from "@crm/dominio/clinica";
@@ -108,9 +108,7 @@ function FormServicio({ ctx, servicio, alTerminar }: { ctx: Contexto; servicio: 
           entrada={(p) => <input {...p} className="campo-entrada" inputMode="decimal" autoComplete="off" value={precio} onChange={(e) => setPrecio(e.target.value)} />}
         />
       </div>
-      <p className="campo-ayuda">
-        La recepcionista de WhatsApp todavía dice los precios de su propia configuración: si cambias uno, avísale a YaContesto para que lo cambie ahí también.
-      </p>
+      <p className="campo-ayuda">Si tienes la recepcionista de WhatsApp, dice este precio y esta duración desde el siguiente mensaje.</p>
       {errores.general && (
         <p className="campo-error" role="alert">
           {errores.general}
