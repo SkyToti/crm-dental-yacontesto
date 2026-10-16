@@ -43,5 +43,5 @@
   - con el plan gratis, a quien le restablecen el acceso le sigue sirviendo su sesión hasta que vence (1 h); la baja, en cambio, corta al instante;
   - el bot de cada sucursal solo ve las citas de su sucursal: una cita de WhatsApp que pasa a otra ya no la encuentra ese bot (ya pasaba con las que agenda recepción en otra sucursal).
 - **Lo que queda abierto:**
-  - en el teléfono el aviso, abajo a todo lo ancho, tapa los botones de una hoja abierta mientras dura (lo encontró la captura del formulario nuevo en 390): decidir con Diego si en el teléfono va arriba o si se cierra al abrir una hoja;
+  - en el teléfono el aviso, abajo a todo lo ancho, tapa los botones de una hoja abierta mientras dura (lo encontró la captura del formulario nuevo en 390). **Diego decidió el 15-oct que en el teléfono va arriba:** conserva el «Deshacer», y los botones de la hoja van abajo (D1 de `docs/PLAN-FASE-2.md`; se hace en F2.1);
   - cambiar de sucursal en la hora de una sucursal con otra zona horaria: la hora se elige en la de la sucursal nueva, el mismo día; no hay clínicas así todavía.

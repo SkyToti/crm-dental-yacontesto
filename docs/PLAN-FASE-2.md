@@ -1,0 +1,299 @@
+# Plan del CRM dental de YaContesto: fase 2
+
+> Aprobado por Diego el 15-oct-2026 (encargo CRM-F2), con dos decisiones suyas: el aviso va arriba en el teléfono (D1) y los recordatorios van antes que los cobros (D2). Es el encargo de cada sesión: la sesión de una subfase lee su sección y la hace. Al cerrar cada subfase se actualiza la tabla «Estado» y se deja el encargo de la siguiente en `../ESTADO.md`. La fase 1, con la evidencia de cada subfase y lo que encontró, está en `docs/PLAN-FASE-1.md`.
+
+## Estado
+
+| | Subfase | Estado | Evidencia |
+|---|---|---|---|
+| F2.0 | Producción y puesta en marcha | **Siguiente** (el encargo CRM-F2.0, en `../ESTADO.md`) | |
+| F2.1 | La clínica se configura sola | Pendiente | |
+| F2.2 | El bot lee al CRM | Pendiente | |
+| F2.3 | Recordatorios y confirmación | Pendiente | |
+| F2.4 | Presupuestos y cobros | Pendiente | |
+| F2.5 | El tablero del dueño | Pendiente | |
+| F2.6 | El expediente completo de la NOM-013 | Opcional: solo si lo piden el abogado o la piloto | |
+| H2 | Holgura | Pendiente | |
+
+## Meta
+
+Que una clínica piloto pueda operar con sus pacientes reales:
+- se da de alta en producción sin SQL a mano;
+- se configura sola;
+- la recepcionista de WhatsApp dice lo mismo que el CRM;
+- los pacientes confirman su cita;
+- la clínica cobra y ve su semana.
+
+Todo con la prueba primero y con las reglas que no pueden fallar en la base, como en la fase 1. Las invariantes de `CLAUDE.md` no cambian.
+
+## De dónde parte (15-oct)
+
+- **La fase 1 y su holgura están completas (13-oct).** La holgura son 7 commits sin push: `origin/main` = `88b594f` y `main` = `60dd3fd` (`git ls-remote`, 15-oct, 21:10). El push lo decide Diego.
+- **No hay clínica piloto.** **Dato:** Clínica A no continuó (26-sep) y Prospecto B no cerró (3-oct). Por eso el orden va de lo que pide cualquier clínica a lo más específico.
+- **Dato:** la app no escribe en sucursales, horarios, servicios ni sillones: solo en pacientes, miembros y llaves. La matriz 0005 ya le deja al dueño crearlos y cambiarlos; falta la pantalla. Hoy una clínica nueva solo se podría dar de alta con SQL o con la semilla.
+- **Dato:** el bot saca de su config los servicios, los precios y el horario que le dice al paciente (lo abierto de 1.5).
+- **Dato:** el prototipo trae los mosaicos del tablero, pero nada de presupuestos, abonos, saldos ni cobros (0 archivos con esas palabras en `../clientes/prospecto-b/crm-clinico/src`).
+
+## La velocidad medida
+
+Las horas son activas: las de las 12 sesiones de Claude Code del CRM (sus registros, del 7 al 13-oct), sin contar los huecos de más de 20 min. Con huecos de hasta 60 min, el total sube de 23.9 a 25.4 h. Las líneas son de `git log --numstat` del repo, sin el lockfile, `tipos.ts` (es generado), las capturas ni los `.md`.
+
+| Subfase | Horas activas | Líneas (código + pruebas + SQL) |
+|---|---|---|
+| Plan + 1.0 | 1.1 | 1,922 |
+| 1.1 | 2.0 | 2,180 |
+| 1.2 | 1.5 | 4,235 |
+| 1.3 | 1.9 | 4,451 |
+| 1.4 | 2.1 | 5,542 |
+| 1.5 | 2.2 | 2,930 |
+| 1.6 | 2.8 | 5,780 |
+| 1.7 | 7.3 | 5,042 |
+| H1 | 3.0 | 2,077 |
+| **Total** | **23.9** | **34,209** |
+
+- **Dato:** el plan de la fase 1 calculaba 11.5 días de trabajo, a 1,600 líneas por jornada (la velocidad del bot). Salió en ~24 h activas, repartidas en 4 jornadas: 7, 8, 9 y 13-oct, con 10.5, 3.1, 3.0 y 7.2 h. Promedio: **~6 h activas por jornada de CRM**.
+- **Supuesto:** no se estima por líneas. Las 1,430 por hora activa están infladas por lo que se trajo del prototipo (el diseño, la agenda y el odontograma). Cada subfase se compara con la de la fase 1 que más se le parece, y se multiplica por 1.5 (o 2) donde no hay prototipo.
+- **Lo que la IA no acelera va aparte y no está en las horas:** la aprobación de Meta, los clics y pagos de Diego, el abogado y la prueba con la piloto.
+
+## Decisiones
+
+**De Diego (15-oct):**
+- **D1 · El aviso en el teléfono va arriba.**
+  - Conserva el «Deshacer» de lo anterior, y los botones de una hoja abierta van abajo.
+  - `avisoSinTapar` revisa en 390 que no tape la cabeza de la hoja ni su botón de cerrar.
+  - Se descartó que se cerrara al abrir una hoja: se perdía el «Deshacer».
+  - Se hace en F2.1.
+- **D2 · Los recordatorios (F2.3) van antes que los cobros (F2.4).**
+  - Son más chicos.
+  - También le sirven al bot sin el CRM, y hoy no se pueden mencionar (regla 2 de `../CLAUDE.md`).
+  - El caso G1 del informe de casos de uso (`../producto/informe-casos-de-uso.html`) dice que es lo que más reduce las inasistencias.
+
+**Pendientes, y cuándo hacen falta:**
+
+| | Qué decide Diego | Antes de |
+|---|---|---|
+| D3 | Quién es la clínica piloto y cuándo arranca | Cerrar F2.0 en producción. Mientras, se ensaya con una clínica ficticia |
+| D4 | Cuándo se paga producción. Supabase Pro con cómputo Small y PITR de 7 días: ≈ 130 USD al mes solo la base (25 + 15 − 10 de crédito + 100); ≈ 167 con Vercel Pro, Railway y la copia de los archivos (`../clientes/prospecto-b/estudio-hermano/notas/REVISION-STACK.md` §11, 3-oct). El plan gratis ya tiene sus 2 proyectos activos: el CRM de desarrollo y el demo del bot. **Recomendación: hasta que la piloto firme** | Crear el proyecto de producción |
+| D5 | El abogado: el aviso de privacidad, el contrato de encargado, la firma con el dedo y el cierre con código (NOM-004, 5.10) y el dueño que restablece el acceso de un doctor (0012) | El primer paciente real |
+| D6 | Quién ve los precios, quién cobra y quién ve la caja: la matriz 0005 crece | F2.4 |
+| D7 | Con el portafolio de quién se prueba la plantilla de Meta: el de Uzi o el de la piloto. El de Diego no puede crear uno (`../CLAUDE.md` §4) | La prueba real de F2.3 |
+| D8 | El dominio de la app de producción (por ejemplo, un subdominio de yacontesto.com) | Publicar producción |
+
+## Qué entra y qué no
+
+**Entra:**
+- **De «Después de la fase 1»:** los pacientes reales, en su parte técnica (F2.0); los recordatorios por WhatsApp (F2.3); los presupuestos, cobros y caja por sucursal (F2.4); y el tablero del dueño (F2.5).
+- **De lo que quedó abierto en la fase 1:**
+  - configurar la clínica desde la app, con el domicilio de la sucursal (0010), y abrir o cerrar un horario por fecha (1.4): F2.1;
+  - el motivo de una cancelación (1.4) y el aviso en el teléfono (H1): F2.1;
+  - que el bot lea del CRM los servicios, los precios y el horario, y que le diga al paciente con qué doctor quedó (1.5): F2.2;
+  - archivar pacientes (1.3) y que `e2e:accesos` cuente las 15 tablas (H1): H2;
+  - el periodontograma, las otras firmas del paciente, revocar un consentimiento y ligar la nota a su cita (0010): F2.6, opcional.
+
+**No entra, y por qué:**
+- **Laboratorio, centro de imagen y la importación por la API de Dentis:** son del caso Prospecto B, que no cerró (3-oct). Entran si entra él.
+- **La factura CFDI:** pide un PAC y decisiones fiscales. **Dato:** Dentis y Nimbo ya la publican (la matriz del 3-oct, `../clientes/prospecto-b/estudio-hermano/notas/B.md`). Una piloto que factura seguirá facturando en su sistema mientras tanto.
+- **La e.firma, la NOM-024 y la IA de apoyo al diagnóstico:** son trámites largos (la DGIS, COFEPRIS), no código.
+- **Lo que una piloto no pediría en sus primeras semanas (supuesto):**
+  - la búsqueda fonética («Jimena» no encuentra a «Ximena»);
+  - el teléfono de otro país;
+  - Broadcast en vez de Postgres Changes;
+  - más pantallas sin internet que el Día de hoy;
+  - la vista previa por rama;
+  - las rutas dibujadas de la Semana;
+  - otra zona horaria al cambiar de sucursal;
+  - emitir la llave desde la app y el límite de peticiones por llave;
+  - sumar a una empresa a quien ya tiene cuenta en otra (el 409).
+
+## Las subfases
+
+| | Subfase | Horas (supuesto) | Se parece a |
+|---|---|---|---|
+| F2.0 | Producción y puesta en marcha | 3–4 | 1.2 (1.5 h), más su revisión |
+| F2.1 | La clínica se configura sola | 3–4.5 | 1.4 (2.1 h) × 1.5 |
+| F2.2 | El bot lee al CRM | 2–3 | 1.5 (2.2 h) |
+| F2.3 | Recordatorios y confirmación | 3–5, sin la espera de Meta | 1.5 más parte de 1.6 |
+| F2.4 | Presupuestos y cobros | 4–6 | 1.6 (2.8 h) × 1.5 a 2 |
+| F2.5 | El tablero del dueño | 3–4 | la bitácora de 1.7, con prototipo |
+| F2.6 | El expediente completo de la NOM-013 (opcional) | 3–4 | 1.6 (2.8 h) |
+| H2 | Holgura | 2–3 | |
+
+**Suma:** de F2.0 a F2.3, 11–16.5 h; con F2.4, 15–22.5 h; con F2.5, 18–26.5 h; todo, 23–33.5 h.
+
+### F2.0 Producción y puesta en marcha (3–4 h)
+
+Sin esto no hay piloto. No pide pantallas grandes, y no se crea ni se paga nada en producción sin el OK de Diego (D4).
+
+- **El alta de una clínica real, con un comando** (en `packages/db/semilla/`, junto a `usuarios.ts`):
+  - lee una plantilla que llena la clínica: la empresa; sus sucursales con su zona horaria; los doctores con su cédula, su correo y sus sucursales; los horarios; los servicios con duración y precio; los sillones; y **dos dueños** (0012, D3);
+  - la plantilla es una hoja `.xlsx` (con el lector de `@crm/dominio/hojas`) o JSON: se decide en la sesión;
+  - se valida con Zod en `@crm/dominio` antes de tocar la base, y dice todos los errores de un jalón, como el config del bot;
+  - sin `--si`, es un ensayo que solo da los conteos; con `--si`, crea todo por la API con la llave secreta, como `cargar.ts`, y las cuentas con contraseña temporal, como `usuarios.ts`. Las contraseñas se ven una sola vez;
+  - los pacientes entran después por «Importar» (1.3), con la cuenta del dueño.
+- **El esquema desde cero es el de la nube.** Un script compara el catálogo que sale de aplicar las 14 migraciones en PGlite, desde cero, contra el del proyecto de desarrollo (`execute_sql`): las reglas por fila, las funciones con su `search_path` y quién las ejecuta, los permisos, los disparadores y la publicación de Realtime, en lo que exista en los dos. Es lo que asegura que producción quede igual.
+  - PGlite corre PostgreSQL 18.3 y la nube 17.11: lo que difiera solo por la versión se dice y se explica, no se esconde.
+- **`docs/PRODUCCION.md`, el paso a paso:**
+  - **lo que crea y paga Diego:** el proyecto Pro con cómputo Small y PITR, en la región de desarrollo (us-east-1; Supabase no tiene región en México, REVISION-STACK §9); el registro abierto apagado; el largo mínimo de contraseña en 10; lo de la sección 5 de REVISION-STACK; el proyecto de Vercel con su dominio (D8);
+  - **lo que corre YaContesto:** las migraciones por el MCP en orden, con su md5, el Asesor, las guardas de 002 y los tipos; el alta de la clínica; `llave-en-vercel.ts` lo corre Diego;
+  - **en producción nunca se crea la empresa de demostración.**
+- **La copia de las firmas fuera de Supabase.** Los respaldos de la base no incluyen Storage (REVISION-STACK, fuente 16).
+  - Un script baja cada firma de la cubeta `expediente` con la llave secreta y comprueba su SHA-256 contra `clinico.firmas`.
+  - El destino de producción (R2 u otro proveedor) lo abre Diego. En desarrollo, una carpeta que git ignora: son firmas ficticias.
+- **El aviso de privacidad de cada clínica, a la mano del personal:** dónde se guarda su enlace y dónde lo ve recepción. El texto es de la clínica y lo revisa el abogado (D5). Si pide una columna nueva, va con su prueba pgTAP primero.
+- **Hecho cuando:**
+  - `corepack pnpm check` está verde, con las pruebas nuevas vistas fallar antes (la plantilla con sus errores y el ensayo que cuadra);
+  - en el proyecto de desarrollo, una «Clínica Piloto Ficticia» (marcada como ficticia) se da de alta con un comando, sin una línea de SQL a mano: el ensayo y lo creado cuadran tabla por tabla, entran sus dos dueños con su factor, recepción agenda y el doctor ve su cita (una prueba de punta a punta corta, con sus cuentas);
+  - la comparación del esquema desde cero contra la nube de desarrollo sale igual;
+  - la copia de las firmas de desarrollo cuadra en número y en huella con `clinico.firmas`;
+  - `docs/PRODUCCION.md` separa lo de Diego de lo de YaContesto;
+  - la cadena `e2e` sigue en verde: la clínica ficticia no cambia los conteos de las otras pruebas.
+- **Ojo:** la clínica ficticia se queda en la nube de desarrollo, porque solo la empresa de demostración se borra (4g). Su prueba corta no escribe en el expediente.
+- **Si falta tiempo, se recorta en este orden:** la copia de las firmas (pasa a H2) y el aviso de privacidad.
+
+### F2.1 La clínica se configura sola (3–4.5 h)
+
+- **«Clínica», solo para el dueño** (la matriz 0005: el dueño crea y cambia; los demás leen):
+  - las sucursales, con su domicilio (lo pide el consentimiento: lo abierto de 0010) y su zona horaria;
+  - los horarios de cada doctor por sucursal y día;
+  - **días cerrados y abiertos por fecha** (las vacaciones, un festivo, el sábado de una campaña), sin cambiar el horario de la semana (lo abierto de 1.4);
+  - los servicios, con duración y precio en `numeric`;
+  - los sillones;
+  - nada se borra: se archiva con `activo` (0005).
+- **El motivo de una cancelación** (lo abierto de 1.4).
+- **D1:** el aviso, arriba en el teléfono.
+- **En la base:** una migración para lo de por fecha y el domicilio.
+  - `privado.en_horario` toma en cuenta lo de por fecha, y `@crm/dominio/agenda` también: la prueba que compara las dos (los 17,280 casos de 1.4, con el cambio de hora de Tijuana) crece con fechas cerradas y abiertas.
+  - La puerta del asistente deja de ofrecer un día cerrado sin cambiar el bot.
+- **Hecho cuando:**
+  - la prueba de la base (pgTAP) de lo de por fecha y del motivo se escribe antes y se ve fallar, y la migración rota a propósito pone algo en rojo;
+  - en la nube: la migración idéntica a su archivo (md5), el Asesor sin avisos del esquema, las guardas de 002 vacías y los tipos regenerados;
+  - en Playwright, el dueño cierra un viernes y ni la agenda, ni la cita nueva, ni la puerta del asistente lo ofrecen; cambia el precio de un servicio y se ve en la cita nueva; recepción y el doctor no ven «Clínica»;
+  - `avisoSinTapar` en 390, con una hoja abierta;
+  - el recorrido, el contraste y Lighthouse, en los 4 tamaños y con las pantallas nuevas.
+
+### F2.2 El bot lee al CRM (2–3 h)
+
+- **Por qué:** con F2.1, la clínica cambia un precio o un horario en el CRM, y el bot seguiría diciendo el de su config. Cambiar el config del bot es commit, push y el redespliegue de todas las instancias (`../CLAUDE.md` §4).
+- **En el CRM:** la puerta `/api/asistente/v1/` da el catálogo (los servicios con duración y precio) y el horario de la sucursal, con su contrato en Zod.
+  - Para decirle al paciente con qué doctor quedó, la puerta da también el nombre del doctor (nunca el de pacientes).
+  - Lo que ve el asistente es la frontera de la llave (4f): cambiarlo es cambiar `013_asistente` primero.
+- **En el bot:** con `CRM_URL` y `CRM_LLAVE`, toma de ahí los servicios, los precios y el horario que le dice al paciente, y nombra al doctor al confirmar. Sin ellas, nada cambia: es la regla del campo opcional.
+- **Hecho cuando:**
+  - `corepack pnpm check` y el `npm run check` del bot, verdes, con las pruebas de la puerta contra su Supabase falso;
+  - `e2e:asistente` en verde;
+  - `e2e:whatsapp` (con el bot real: cuesta centavos), con un precio cambiado en el CRM: el bot dice el nuevo, y la confirmación nombra al doctor;
+  - el push del bot lo decide Diego (despliega el demo).
+
+### F2.3 Recordatorios y confirmación (3–5 h, sin la espera de Meta)
+
+- **Antes, los defectos de `../AUDITORIA.md` que lo bloquean, con la prueba primero:**
+  - el 🔴 de `src/reminders.ts:45`: no hay cron, y marca como enviado lo que falló;
+  - el 🟢 de `src/messaging.ts:9`: elige Twilio con solo ver el SID.
+- **En el CRM:**
+  - la cita «confirmada», con quién y cuándo (el paciente por WhatsApp o recepción por teléfono), visible en la agenda;
+  - la puerta da las citas de mañana por confirmar y marca la confirmación.
+  - **La frontera del asistente crece:** para mandar el recordatorio necesita el teléfono de quien tiene cita mañana en su sucursal. Es cambio de permiso: `013_asistente` primero, y la decisión se escribe en `docs/decisiones/`.
+- **En el bot:**
+  - el envío del día anterior con una plantilla de Meta: fuera de la ventana de 24 h, un mensaje libre se rechaza (el caso G1);
+  - un cron en Railway por instancia;
+  - el «SÍ» o el «no puedo» del paciente como herramienta, no como charla;
+  - nunca a un chat en modo humano ni a una cita cancelada, y sin duplicar si se reintenta.
+- **Hecho cuando:**
+  - las pruebas del envío con un Meta falso: sale una vez, reintenta sin duplicar y no sale a un chat en modo humano ni a una cita cancelada;
+  - `e2e:whatsapp`: el «SÍ» simulado marca la cita confirmada y la agenda lo ve en vivo;
+  - la plantilla, escrita y lista para mandarse a aprobar;
+  - **la prueba con Meta de verdad espera D7.** Hasta que pase con un número real, los recordatorios no se mencionan en ventas (regla 2).
+
+### F2.4 Presupuestos y cobros (4–6 h)
+
+- **Antes de empezar, D6:** quién ve los precios, quién cobra y quién ve la caja.
+- **El plan de tratamiento del paciente:** los servicios por pieza (FDI), con precio y descuento. El paciente lo acepta con su firma (`src/ui/Firma.tsx`).
+- **Los cobros:** los abonos en efectivo, tarjeta o transferencia; el saldo del paciente; el corte de caja por sucursal; un recibo simple, sin CFDI.
+- **En la base, como el expediente:**
+  - el dinero, en `numeric`;
+  - un pago no se cambia ni se borra: se cancela con su motivo, y se queda;
+  - un corte cerrado no cambia;
+  - todo pasa por la bitácora, y la empresa A no ve el dinero de la B.
+- **Hecho cuando:**
+  - la prueba de la base (pgTAP) del dinero se escribe antes y se ve fallar: el saldo es la suma, un pago no cambia, un corte cerrado no cambia, el aislamiento entre empresas y los permisos de D6;
+  - la migración rota a propósito pone algo en rojo;
+  - en la nube, como siempre: md5, el Asesor, las guardas y los tipos; las tablas nuevas, en `009_doble_factor` y en los conteos de `e2e:accesos`;
+  - en Playwright, recepción cobra un abono y el corte del día cuadra;
+  - el recorrido, el contraste y Lighthouse, en los 4 tamaños.
+
+### F2.5 El tablero del dueño (3–4 h)
+
+- **Los mosaicos del prototipo** (`../clientes/prospecto-b/crm-clinico/`) con datos reales:
+  - las citas y las inasistencias por semana;
+  - la ocupación por doctor y por sillón;
+  - las citas por origen, WhatsApp contra recepción: lo que vale la recepcionista;
+  - los pacientes nuevos;
+  - con F2.4, lo cobrado y lo que falta por cobrar.
+- Las cifras las calcula la base, con funciones que corren con los permisos de quien llama.
+- **Hecho cuando:**
+  - cada cifra cuadra contra una consulta SQL sobre la semilla, en una prueba;
+  - el tablero baja aparte y el JS inicial no crece (`scripts/carga.ts`);
+  - el recorrido, el contraste y Lighthouse, en los 4 tamaños.
+
+### F2.6 El expediente completo de la NOM-013 (opcional, 3–4 h)
+
+- El periodontograma (9.2.2.8), la firma del paciente en la historia (9.2.2.14) y en el alta del odontograma (9.2.2.9), revocar un consentimiento y ligar la nota a su cita: lo abierto de 0010.
+- Entra solo si lo piden el abogado (D5) o la piloto. Si el abogado lo exige, pasa antes del primer paciente real.
+
+### H2 Holgura (2–3 h)
+
+- Archivar pacientes, y fusionar duplicados si la importación de la piloto los trae.
+- `e2e:accesos` con las 15 tablas de `public`: le falta `llaves_asistente` desde 1.5 (`009_doble_factor` sí las revisa todas, en PGlite).
+- Lo que se recorte de F2.0 y lo que salga de la piloto.
+
+## Calendario (supuesto)
+
+- **La ventana:** Diego dijo el 7-oct «me queda poco tiempo de esta suscripcion 2 semanas». Eso da ~21-oct. La fecha exacta está en claude.ai → Configuración → Facturación (sin confirmar). Tampoco se ven los topes de uso del plan.
+- **Supuesto:** del 16 al 20 o 21-oct hay 3 o 4 jornadas de CRM (V-5 y Uzi también piden tiempo), a ~6 h activas cada una: de 18 a 24 h.
+
+| Jornada | Subfase | Acumulado (h) |
+|---|---|---|
+| 1 | F2.0 | 3–4 |
+| 2 | F2.1 | 6–8.5 |
+| 3 | F2.2 y F2.3 | 11–16.5 |
+| 4 | F2.4 | 15–22.5 |
+| Después de la suscripción | F2.5, F2.6 y H2 | 23–33.5 |
+
+- **Cabe seguro:** de F2.0 a F2.3. **Probable:** F2.4. F2.5 solo si todo sale en lo bajo; F2.6, no.
+- **Si nos atrasamos, se recorta en este orden:** F2.6, F2.5 y F2.4, que pasan a después con su sección ya escrita; dentro de F2.0, la copia de las firmas.
+- **Lo que no se recorta nunca:** F2.0 (sin ella no hay piloto) y las reglas que no pueden fallar en la base.
+
+## Riesgos
+
+1. **Se construye sin piloto.** **Dato:** hoy no hay clínica (Clínica A no continuó el 26-sep; Prospecto B no cerró el 3-oct). Por eso el orden va de lo que pide cualquier clínica a lo específico, y nada se paga en producción antes de D3.
+2. **El tiempo.** La fase 1 usó 4 de 6 días de calendario, y esta semana compite con V-5 y Uzi.
+3. **Meta.** Sin un portafolio con número (D7), F2.3 se cierra solo con un Meta de prueba: el demo va por Twilio. La aprobación de una plantilla no se acelera.
+4. **El dinero.** Un error de dinero cuesta caro. Por eso sus reglas van en la base, con la prueba primero, y por eso F2.4 lleva ×1.5 a 2.
+5. **Lo legal.** La NOM-013 pide el periodontograma y más firmas del paciente (0010). Si el abogado lo exige, F2.6 pasa antes de los pacientes reales.
+6. **CFDI.** Una piloto que factura seguirá con su sistema para facturar: la competencia directa es contra eso.
+7. **Los cambios al bot (F2.2 y F2.3).** Un push despliega todas las instancias; hoy solo vive el demo. `npm run check` verde antes de cada push.
+8. **Los 7 commits sin push de la holgura.** Desde el 13-oct solo viven en esta PC, y la revisión de GitHub (`pnpm check` y gitleaks) no los ha visto.
+9. **Las estimaciones.** La fase 1 se sobreestimó unas 4 veces (11.5 días contra ~24 h). En la fase 2 hay menos prototipo, así que ahora pueden fallar al revés.
+
+## Verificación de la fase
+
+- **Cada commit:** `corepack pnpm check` verde, con la salida pegada.
+- **La seguridad:**
+  - la matriz de permisos (0005), con lo de D6, en PGlite;
+  - el Asesor de Seguridad sin avisos del esquema en el proyecto real, y en producción cuando exista;
+  - sin el segundo factor, 0 filas, también en las tablas nuevas (`009_doble_factor` y `e2e:accesos`).
+- **El bot:** su `npm run check` verde y `e2e:whatsapp` de punta a punta.
+- **Lo visual:** el recorrido, el contraste y Lighthouse en los 4 tamaños de `perfiles.ts`; se miran todas las capturas.
+- **El cierre:** la piloto da de alta su clínica en producción con el comando de F2.0 y opera un día con el guion del día; Diego lo prueba en sus aparatos.
+
+## Cómo se trabaja cada subfase
+
+1. **Sesión nueva** con el encargo de `../ESTADO.md`, que apunta a la sección de su subfase aquí.
+2. **Plan antes del código.** Si la subfase toca varias capas, se dice el plan antes de escribir.
+3. **Prueba primero:** pgTAP para la base, Vitest para la lógica y Playwright para los flujos.
+4. **`corepack pnpm check` verde y pegado.** Commit local de un solo tema, con el porqué en el mensaje.
+5. **Al cerrar:**
+   - la tabla «Estado» de arriba, con su evidencia;
+   - `../ESTADO.md`, con el encargo de la siguiente subfase;
+   - la memoria;
+   - `CLAUDE.md`, si cambió una invariante, y `docs/decisiones/`, si se decidió algo.

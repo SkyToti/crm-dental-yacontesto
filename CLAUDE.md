@@ -2,7 +2,7 @@
 
 Las reglas e invariantes de este repo. Se carga sola en las sesiones que trabajan aquí dentro.
 
-- **En qué subfase vamos y qué sigue:** `docs/PLAN-FASE-1.md`.
+- **En qué subfase vamos y qué sigue:** `docs/PLAN-FASE-2.md` (aprobado el 15-oct-2026). La fase 1, con la evidencia de cada subfase y lo que encontró, está en `docs/PLAN-FASE-1.md`.
 - **Lo de todo YaContesto:** `../CLAUDE.md` (con quién trabajas, reglas duras) y `../ESTADO.md`.
 - **Si una regla de aquí deja de ser cierta, se corrige aquí.** Ante contradicción, manda el código.
 
@@ -38,7 +38,7 @@ Las reglas e invariantes de este repo. Se carga sola en las sesiones que trabaja
 | `packages/db/tipos.ts` | Los tipos de TypeScript de `public`, generados con el MCP (`generate_typescript_types`). La app los importa como `@crm/db/tipos` |
 | `packages/db/semilla/` | La semilla «Clínica Dental Ejemplo» (`semilla.ts`: el SQL para PGlite y las filas para la nube), `cargar.ts` (la sube a la nube), `reiniciar.ts` (1.7: reinicia la empresa de demostración por su puerta y le devuelve a cada quien su cuenta), `usuarios.ts` (uno de cada puesto, o `--dueno` para una persona real), `restablecer.ts` (la holgura: YaContesto restablece a quien no tiene otro dueño en su clínica, con su renglón a nombre del sistema), `nube.ts` (la API con la llave secreta), `importacion.ts` (el archivo de ejemplo de la importación: 562 renglones ficticios, 500 nuevos, en CSV o `.xlsx`) y `llave.ts` (1.5: emite la llave de la recepcionista de WhatsApp de una sucursal) |
 | `packages/dominio/` | Las reglas compartidas: la zona horaria (`tiempo`), los accesos, los pacientes (CURP, teléfono, el alta con Zod), la lectura de CSV y `.xlsx` sin dependencias (`hojas`), la importación (`importar`), la agenda (`agenda`: empalmes, choques, lo abierto de cada doctor, el calendario local); desde 1.5, lo de la recepcionista de WhatsApp: `asistente` (lo libre de cada doctor, a quién le toca la cita y el contrato con Zod), `llave` y `totp` (estos dos usan node:crypto: solo servidor, scripts y pruebas); y desde 1.6, el expediente: `odontograma` (FDI, el odontograma de una fecha y el evento contrario), `historia` (los apartados de la NOM-013, 9.2) y `expediente` (la nota, el consentimiento, la huella de las firmas y las consultas en visitas). Se importa como `@crm/dominio/<módulo>` |
-| `docs/` | `PLAN-FASE-1.md`, `DISENO.md` y `decisiones/` (registros cortos de cada decisión de arquitectura) |
+| `docs/` | `PLAN-FASE-1.md` (hecha), `PLAN-FASE-2.md` (la que sigue), `DISENO.md` y `decisiones/` (registros cortos de cada decisión de arquitectura) |
 | `scripts/pnpm.mjs` | Deja que los scripts llamen a pnpm sin que pnpm esté en el PATH |
 | `.env.local` | Lo pega Diego y git lo ignora: `SUPABASE_URL` y `SUPABASE_SECRET_KEY` (para las funciones y los scripts), y `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (las públicas, para la app). Los nombres están en `.env.example` |
 | `.pruebas/` | Git lo ignora: las contraseñas y las claves TOTP de los usuarios ficticios (`usuarios.json`), y el build de la prueba de punta a punta |
