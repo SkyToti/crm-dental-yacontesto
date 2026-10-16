@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { enHorario, SIN_FECHAS, type Horario, type PorFecha } from "./agenda";
 import {
+  CITA_BUSCADA,
   CITA_DEL_ASISTENTE,
   ESQUEMAS_DEL_ASISTENTE,
   OPERACIONES_DEL_ASISTENTE,
   RESPUESTA_CLINICA,
+  RESPUESTA_CONFIRMAR,
+  RESPUESTA_POR_RECORDAR,
+  RESPUESTA_RECORDATORIO,
   aInstante,
   candidatos,
   diaDelAsistente,
@@ -263,7 +267,7 @@ describe("lo que llega a la puerta", () => {
     expect(ESQUEMAS_DEL_ASISTENTE.ocupados.safeParse({ fecha: "2026-10-26" }).success).toBe(true);
     expect(ESQUEMAS_DEL_ASISTENTE["siguiente-dia"].parse({ despues: "2026-10-26" })).toEqual({ despues: "2026-10-26", dias: 30 });
     expect(ESQUEMAS_DEL_ASISTENTE.mover.safeParse({ telefono: "1", cita: "no-es-id", inicio: bien.inicio, duracion_min: 30 }).success).toBe(false);
-    expect(OPERACIONES_DEL_ASISTENTE).toEqual(["ocupados", "siguiente-dia", "crear", "buscar", "mover", "cancelar", "clinica"]);
+    expect(OPERACIONES_DEL_ASISTENTE).toEqual(["ocupados", "siguiente-dia", "crear", "buscar", "mover", "cancelar", "clinica", "por-recordar", "recordatorio", "confirmar"]);
   });
 
   it("clinica (F2.2) pide desde qué fecha y cuántos días: 30 si no se dice, de 1 a 60", () => {
@@ -374,5 +378,81 @@ describe("lo que contesta la puerta (F2.2): el contrato, sin nada de más", () =
     expect(CITA_DEL_ASISTENTE.safeParse({ ...cita, paciente: "Ana" }).success).toBe(false);
     const { doctor: _, ...sinDoctor } = cita;
     expect(CITA_DEL_ASISTENTE.safeParse(sinDoctor).success).toBe(false);
+  });
+});
+
+describe("los recordatorios y la confirmación (F2.3; docs/decisiones/0016): lo que llega y lo que contesta", () => {
+  const cita = "c17a0000-0000-4000-8000-000000000001";
+
+  it("por-recordar no pide nada: cuál es mañana lo decide la base, en la hora de la sucursal", () => {
+    expect(ESQUEMAS_DEL_ASISTENTE["por-recordar"].parse({})).toEqual({});
+    // una fecha que mande el bot no se usa: no hay forma de pedir los teléfonos de otro día
+    expect(ESQUEMAS_DEL_ASISTENTE["por-recordar"].parse({ fecha: "2026-12-24" })).toEqual({});
+  });
+
+  it("recordatorio: la cita, su versión y si se aparta o se suelta", () => {
+    const recordatorio = ESQUEMAS_DEL_ASISTENTE.recordatorio;
+    expect(recordatorio.parse({ cita, version: 2, accion: "apartar" })).toEqual({ cita, version: 2, accion: "apartar" });
+    expect(recordatorio.parse({ cita, version: 2, accion: "soltar" })).toEqual({ cita, version: 2, accion: "soltar" });
+    for (const malo of [{ cita, accion: "apartar" }, { cita, version: 2, accion: "mandar" }, { cita: "no-es-id", version: 2, accion: "apartar" }, { version: 2, accion: "apartar" }]) {
+      expect(recordatorio.safeParse(malo).success, JSON.stringify(malo)).toBe(false);
+    }
+  });
+
+  it("confirmar: el teléfono, la cita, su versión (opcional, como al cancelar) y confirmada o no_puede", () => {
+    const confirmar = ESQUEMAS_DEL_ASISTENTE.confirmar;
+    const bien = { telefono: "5217771234567", cita, version: 1, respuesta: "confirmada" };
+    expect(confirmar.parse(bien)).toEqual(bien);
+    expect(confirmar.parse({ ...bien, respuesta: "no_puede" }).respuesta).toBe("no_puede");
+    const { version: _, ...sinVersion } = bien;
+    expect(confirmar.safeParse(sinVersion).success).toBe(true);
+    for (const malo of [{ ...bien, respuesta: "si" }, { ...bien, respuesta: undefined }, { ...bien, telefono: undefined }, { ...bien, cita: "x" }]) {
+      expect(confirmar.safeParse(malo).success, JSON.stringify(malo)).toBe(false);
+    }
+  });
+
+  it("por-recordar contesta las citas de mañana con el teléfono en E.164 y solo el primer nombre: nada más del paciente", () => {
+    const bien = {
+      fecha: "2026-10-22",
+      zona: "America/Mexico_City",
+      citas: [{ id: cita, version: 1, inicio: "2026-10-22T16:00:00.000Z", fin: "2026-10-22T16:45:00.000Z", telefono: "+527771234567", nombre: "Ana" }],
+    };
+    expect(RESPUESTA_POR_RECORDAR.parse(bien)).toEqual(bien);
+    const malos: [string, unknown][] = [
+      ["el apellido", { ...bien, citas: [{ ...bien.citas[0], apellido: "López" }] }],
+      ["la CURP", { ...bien, citas: [{ ...bien.citas[0], curp: "XXXX000000XXXXXX00" }] }],
+      ["el teléfono como lo manda WhatsApp", { ...bien, citas: [{ ...bien.citas[0], telefono: "5217771234567" }] }],
+      ["sin nombre", { ...bien, citas: [{ ...bien.citas[0], nombre: "" }] }],
+      ["el nombre completo", { ...bien, citas: [{ ...bien.citas[0], nombre: "Ana López Ruiz" }] }],
+      ["sin la fecha de mañana", { zona: bien.zona, citas: bien.citas }],
+    ];
+    for (const [que, malo] of malos) expect(RESPUESTA_POR_RECORDAR.safeParse(malo).success, que).toBe(false);
+  });
+
+  it("recordatorio y confirmar contestan solo su resultado", () => {
+    for (const resultado of ["listo", "ya", "cambio", "no_se_puede"]) expect(RESPUESTA_RECORDATORIO.parse({ resultado })).toEqual({ resultado });
+    expect(RESPUESTA_RECORDATORIO.safeParse({ resultado: "enviado" }).success).toBe(false);
+    for (const resultado of ["listo", "cambio", "no_se_puede"]) expect(RESPUESTA_CONFIRMAR.parse({ resultado })).toEqual({ resultado });
+    expect(RESPUESTA_CONFIRMAR.safeParse({ resultado: "ya" }).success).toBe(false);
+    expect(RESPUESTA_CONFIRMAR.safeParse({ resultado: "listo", paciente: "Ana" }).success).toBe(false);
+  });
+
+  it("la cita de buscar trae además lo que contestó el paciente y cuándo salió su recordatorio", () => {
+    const buscada = {
+      id: cita,
+      version: 1,
+      inicio: "2026-10-22T16:00:00.000Z",
+      fin: "2026-10-22T16:45:00.000Z",
+      servicio: "Limpieza",
+      doctor: "Dra. Ruiz",
+      confirmacion: "confirmada",
+      recordatorio: "2026-10-21T16:00:03.000Z",
+    };
+    expect(CITA_BUSCADA.parse(buscada)).toEqual(buscada);
+    expect(CITA_BUSCADA.parse({ ...buscada, confirmacion: null, recordatorio: null }).confirmacion).toBeNull();
+    expect(CITA_BUSCADA.safeParse({ ...buscada, confirmacion: "tal vez" }).success).toBe(false);
+    expect(CITA_BUSCADA.safeParse({ ...buscada, paciente: "Ana" }).success).toBe(false);
+    // crear y mover siguen con la cita de F2.2: lo de F2.3 es solo de buscar
+    expect(CITA_DEL_ASISTENTE.safeParse(buscada).success).toBe(false);
   });
 });

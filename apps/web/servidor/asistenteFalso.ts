@@ -9,7 +9,9 @@
  * - desde F2.1, los días cerrados y abiertos de su sucursal. Como en la base, cerrar un día no estorba a las funciones de
  *   aquí: lo que se prueba es que la puerta no lo ofrezca;
  * - desde F2.2, el catálogo con su duración y su precio, las columnas que se piden (`select`, con `precio::text` como
- *   lo da PostgreSQL: con sus dos decimales) y los filtros `in.(…)` de citas y doctores.
+ *   lo da PostgreSQL: con sus dos decimales) y los filtros `in.(…)` de citas y doctores;
+ * - desde F2.3, lo que contestó el paciente y su recordatorio: citas_por_recordar (las de mañana de su sucursal, con el
+ *   teléfono y el primer nombre), recordatorio_de_cita y confirmar_cita, y mover o cancelar los borra (como el disparador).
  * Anota cada llamada (con qué llave y qué token) para revisarla. Los datos son ficticios.
  */
 import { armarLlave, correoDelAsistente, type PartesDeLlave } from "@crm/dominio/llave";
@@ -54,6 +56,9 @@ interface CitaFalsa {
   fin: Date;
   estado: string;
   version: number;
+  /** F2.3: lo que contestó el paciente y cuándo se apartó su recordatorio */
+  confirmacion: "confirmada" | "no_puede" | null;
+  recordatorio_en: Date | null;
 }
 type Respuesta = { resultado: string; cita_id: string | null; version: number | null; choque_por: string | null; choque_id: string | null };
 
@@ -160,11 +165,13 @@ export function asistenteFalso() {
     id: c.id,
     doctor_id: c.doctor_id,
     sillon_id: c.sillon_id,
+    confirmacion: c.confirmacion,
+    recordatorio_en: c.recordatorio_en?.toISOString().replace(".000Z", "+00:00") ?? null,
     rango: `["${c.inicio.toISOString().replace("T", " ").replace(".000Z", "+00")}","${c.fin.toISOString().replace("T", " ").replace(".000Z", "+00")}")`,
   });
 
   /** Como la base: si choca, con qué; si no, null */
-  function choque(cita: Omit<CitaFalsa, "id" | "version" | "estado">, excepto?: string): Respuesta | null {
+  function choque(cita: Omit<CitaFalsa, "id" | "version" | "estado" | "confirmacion" | "recordatorio_en">, excepto?: string): Respuesta | null {
     for (const lado of ["doctor", "sillon", "paciente"] as const) {
       const otra = estado.citas.find(
         (c) =>
@@ -264,7 +271,7 @@ export function asistenteFalso() {
               const [op, valor] = [filtro.slice(0, filtro.indexOf(".")), new Date(filtro.slice(filtro.indexOf(".") + 1))];
               citas = citas.filter((c) => (op === "gte" ? c.inicio >= valor : c.inicio < valor));
             }
-            return Response.json(citas.map(filaDeCita));
+            return Response.json(citas.map((c) => proyectar(filaDeCita(c), u.searchParams.get("select"))));
           }
         }
       }
@@ -325,7 +332,7 @@ export function asistenteFalso() {
             const c = choque(nueva);
             if (c) return Response.json([c]);
             const id = nuevoId();
-            estado.citas.push({ ...nueva, id, estado: "agendada", version: 1 });
+            estado.citas.push({ ...nueva, id, estado: "agendada", version: 1, confirmacion: null, recordatorio_en: null });
             return Response.json([{ resultado: "listo", cita_id: id, version: 1, choque_por: null, choque_id: null }]);
           }
           case "mover_cita": {
@@ -335,7 +342,9 @@ export function asistenteFalso() {
             const movida = { ...actual, doctor_id: String(cuerpo.p_doctor), sillon_id: (cuerpo.p_sillon as string | null) ?? null, inicio: new Date(String(cuerpo.p_inicio)), fin: new Date(String(cuerpo.p_fin)) };
             const c = choque(movida, actual.id);
             if (c) return Response.json([{ ...c, cita_id: actual.id, version: actual.version }]);
-            Object.assign(actual, movida, { version: actual.version + 1 });
+            // como el disparador privado.olvidar_confirmacion (F2.3): a otra hora, el paciente no ha confirmado nada
+            const otraHora = movida.inicio.getTime() !== actual.inicio.getTime() || movida.fin.getTime() !== actual.fin.getTime();
+            Object.assign(actual, movida, { version: actual.version + 1 }, otraHora && { confirmacion: null, recordatorio_en: null });
             return Response.json([{ resultado: "listo", cita_id: actual.id, version: actual.version, choque_por: null, choque_id: null }]);
           }
           case "cambiar_estado_cita": {
@@ -344,7 +353,62 @@ export function asistenteFalso() {
             if (actual.version !== cuerpo.p_version) return Response.json([{ resultado: "cambio", cita_id: actual.id, version: actual.version, choque_por: null, choque_id: null }]);
             actual.estado = String(cuerpo.p_estado);
             actual.version++;
+            if (actual.estado === "cancelada") Object.assign(actual, { confirmacion: null, recordatorio_en: null });
             return Response.json([{ resultado: "listo", cita_id: actual.id, version: actual.version, choque_por: null, choque_id: null }]);
+          }
+          // F2.3: las citas de mañana (en la hora de la sucursal) de su sucursal, sin recordatorio ni respuesta, de pacientes
+          // con teléfono; del paciente, solo el teléfono y el primer nombre
+          case "citas_por_recordar": {
+            const mias = estado.miembroSucursales.map((m) => m.sucursal_id);
+            const zonaDe = (sucursal: string) => estado.sucursales.find((x) => x.id === sucursal)?.zona_horaria ?? "America/Mexico_City";
+            const local = (d: Date, zona: string) => new Intl.DateTimeFormat("en-CA", { timeZone: zona }).format(d);
+            return Response.json(
+              estado.citas
+                .filter((c) => {
+                  const zona = zonaDe(c.sucursal_id);
+                  const manana = new Date(`${local(new Date(), zona)}T12:00:00Z`);
+                  manana.setUTCDate(manana.getUTCDate() + 1);
+                  const paciente = estado.pacientes.find((p) => p.id === c.paciente_id);
+                  return mias.includes(c.sucursal_id) && c.estado === "agendada" && c.inicio > new Date() && local(c.inicio, zona) === manana.toISOString().slice(0, 10)
+                    && c.confirmacion === null && c.recordatorio_en === null && !!paciente?.telefono;
+                })
+                .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
+                .map((c) => {
+                  const paciente = estado.pacientes.find((p) => p.id === c.paciente_id)!;
+                  return {
+                    cita_id: c.id,
+                    version: c.version,
+                    inicio: c.inicio.toISOString().replace(".000Z", "+00:00"),
+                    fin: c.fin.toISOString().replace(".000Z", "+00:00"),
+                    telefono: paciente.telefono,
+                    nombre: paciente.nombre.trim().split(/\s+/)[0],
+                  };
+                }),
+            );
+          }
+          case "recordatorio_de_cita": {
+            const mias = estado.miembroSucursales.map((m) => m.sucursal_id);
+            const actual = estado.citas.find((c) => c.id === cuerpo.p_cita && mias.includes(c.sucursal_id));
+            if (!actual) return Response.json({ code: "42501", message: "solo la recepcionista de WhatsApp de esa sucursal manda recordatorios", details: null, hint: null }, { status: 403 });
+            if (actual.version !== cuerpo.p_version) return Response.json("cambio");
+            if (!cuerpo.p_apartar) {
+              actual.recordatorio_en = null;
+              return Response.json("listo");
+            }
+            if (actual.estado !== "agendada" || actual.inicio <= new Date()) return Response.json("no_se_puede");
+            if (actual.recordatorio_en) return Response.json("ya");
+            actual.recordatorio_en = new Date();
+            return Response.json("listo");
+          }
+          case "confirmar_cita": {
+            const mias = estado.miembroSucursales.map((m) => m.sucursal_id);
+            const actual = estado.citas.find((c) => c.id === cuerpo.p_cita && mias.includes(c.sucursal_id));
+            if (!actual) return Response.json({ code: "42501", message: "esa cita no existe o no es tuya", details: null, hint: null }, { status: 403 });
+            const fila = (resultado: string) => Response.json([{ resultado, cita_id: actual.id, version: actual.version }]);
+            if (actual.version !== cuerpo.p_version) return fila("cambio");
+            if (actual.estado !== "agendada" || actual.inicio <= new Date()) return fila("no_se_puede");
+            actual.confirmacion = cuerpo.p_respuesta as "confirmada" | "no_puede";
+            return fila("listo");
           }
         }
       }
@@ -354,7 +418,18 @@ export function asistenteFalso() {
 
   /** Una cita ya en la base (como la agendaría recepción): para armar cada prueba */
   function cita(c: Partial<CitaFalsa> & Pick<CitaFalsa, "doctor_id" | "inicio" | "fin">): CitaFalsa {
-    const completa: CitaFalsa = { id: nuevoId(), sucursal_id: NORTE, sillon_id: null, paciente_id: nuevoId(), servicio_id: null, estado: "agendada", version: 1, ...c };
+    const completa: CitaFalsa = {
+      id: nuevoId(),
+      sucursal_id: NORTE,
+      sillon_id: null,
+      paciente_id: nuevoId(),
+      servicio_id: null,
+      estado: "agendada",
+      version: 1,
+      confirmacion: null,
+      recordatorio_en: null,
+      ...c,
+    };
     estado.citas.push(completa);
     return completa;
   }

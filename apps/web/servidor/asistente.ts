@@ -21,6 +21,11 @@
  *   cancelar       { telefono, cita, version? }                     → { resultado: "listo" | "cambio" | "no_se_puede" }
  *   clinica        { desde, dias? }                                 → { zona, servicios: [{ nombre, duracion_min, precio }],
  *                                                                       semana: [{ dia, abierto }], fechas: [{ fecha, abierto }] }
+ *   por-recordar   {}                                               → { fecha, zona, citas: [{ id, version, inicio, fin,
+ *                                                                       telefono, nombre }] }
+ *   recordatorio   { cita, version, accion: "apartar" | "soltar" }  → { resultado: "listo" | "ya" | "cambio" | "no_se_puede" }
+ *   confirmar      { telefono, cita, version?, respuesta: "confirmada" | "no_puede" }
+ *                                                                   → { resultado: "listo" | "cambio" | "no_se_puede" }
  *
  * - Las horas son instantes ISO con su zona; las fechas, AAAA-MM-DD en la zona de la sucursal (va en `zona`).
  * - Una cita es { id, version, inicio, fin, servicio, doctor }, y un rango, { desde, hasta }.
@@ -35,6 +40,14 @@
  *   - la cita de crear, mover y buscar trae `doctor`: el nombre de su ficha («Dra. Elena Ruiz Campos»), o null. Nunca el
  *     de un paciente.
  *   Lo que contesta se describe con Zod en @crm/dominio/asistente (RESPUESTA_CLINICA y CITA_DEL_ASISTENTE, estrictos).
+ * - Desde F2.3 (docs/decisiones/0016), los recordatorios del día anterior y lo que contesta el paciente:
+ *   - por-recordar: las citas de MAÑANA de la sucursal (cuál es mañana lo decide la base, en la hora de la sucursal), sin
+ *     recordatorio ni respuesta, con el teléfono en E.164 y el PRIMER nombre del paciente: es lo único que la frontera del
+ *     asistente creció, y solo de un día;
+ *   - recordatorio: aparta el recordatorio de una cita antes de mandarlo (solo un corrido gana: el otro oye «ya») o lo suelta
+ *     si Meta dijo que no;
+ *   - confirmar: el «sí» o el «no puedo» del paciente, solo en citas de ese teléfono, como cancelar;
+ *   - la cita de buscar trae además `confirmacion` y `recordatorio` (CITA_BUSCADA). Mover o cancelar la cita los borra.
  * - El teléfono va siempre en el cuerpo, nunca en la URL: las URL quedan en los registros.
  * - Errores, como { error }: 400 (los datos), 401 (la llave no sirve o la revocaron), 404 (esa cita no es de ese
  *   teléfono o ya no está agendada), 405, 409 (la cuenta del asistente no tiene una sola sucursal), 503 (Supabase Auth
@@ -52,11 +65,13 @@ import {
   semanaDeLaSucursal,
   siguienteDiaConHorario,
   telefonoDeWhatsapp,
+  type CitaBuscada,
   type CitaDelAsistente,
   type CitaOcupada,
   type DiaDelAsistente,
   type OperacionDelAsistente,
   type RespuestaClinica,
+  type RespuestaPorRecordar,
   type Tramo,
 } from "@crm/dominio/asistente";
 import { normalizarNombre } from "@crm/dominio/pacientes";
@@ -162,7 +177,45 @@ async function operar(op: Operacion, ctx: Contexto, cuerpo: unknown): Promise<Re
       return cancelar(ctx, tel!, datos as Datos<"cancelar">);
     case "clinica":
       return json(200, await clinica(ctx, datos as Datos<"clinica">));
+    case "por-recordar":
+      return json(200, await porRecordar(ctx));
+    case "recordatorio": {
+      const d = datos as Datos<"recordatorio">;
+      const resultado = await leer(ctx.como.rpc("recordatorio_de_cita", { p_cita: d.cita, p_version: d.version, p_apartar: d.accion === "apartar" }));
+      return json(200, { resultado });
+    }
+    case "confirmar":
+      return confirmar(ctx, tel!, datos as Datos<"confirmar">);
   }
+}
+
+/**
+ * Las citas de mañana para el recordatorio (F2.3): lo que da la base, que decide cuál es mañana y solo deja ver el teléfono
+ * y el primer nombre de quien tiene cita. La `fecha` es para que el bot sepa de qué día son.
+ */
+async function porRecordar(ctx: Contexto): Promise<RespuestaPorRecordar> {
+  const filas = await leer(ctx.como.rpc("citas_por_recordar", { p_empresa: ctx.empresa }));
+  return {
+    fecha: masDias(fechaLocalYMD(new Date(), ctx.zona), 1),
+    zona: ctx.zona,
+    citas: filas.map((c) => ({
+      id: c.cita_id,
+      version: c.version,
+      inicio: new Date(c.inicio).toISOString(),
+      fin: new Date(c.fin).toISOString(),
+      telefono: c.telefono,
+      nombre: c.nombre,
+    })),
+  };
+}
+
+/** Lo que contestó el paciente (F2.3), como cancelar: solo una cita de ese teléfono, con su versión */
+async function confirmar(ctx: Contexto, tel: string, d: Datos<"confirmar">): Promise<Response> {
+  const actual = (await citasDelTelefono(ctx, tel)).find((c) => c.id === d.cita);
+  if (!actual) return fallo(404, "Esa cita no es de ese teléfono, o ya no está agendada.");
+  if (d.version !== undefined && d.version !== actual.version) return json(200, { resultado: "cambio" });
+  const [r] = await leer(ctx.como.rpc("confirmar_cita", { p_cita: d.cita, p_version: actual.version, p_respuesta: d.respuesta }));
+  return json(200, { resultado: r?.resultado === "listo" || r?.resultado === "cambio" ? r.resultado : "no_se_puede" });
 }
 
 const porNombre = new Intl.Collator("es", { sensitivity: "base" });
@@ -196,17 +249,26 @@ async function clinica(ctx: Contexto, d: Datos<"clinica">): Promise<RespuestaCli
 }
 
 /**
- * Las citas de buscar, cada una con el nombre de su doctor (F2.2). Se leen como el asistente: de citas, su doctor (la
- * regla por fila: las de su sucursal, y citas_del_telefono solo da esas), y de doctores, su nombre, también el de uno que
- * ya no está activo. Sin citas, no se pregunta nada más.
+ * Las citas de buscar, cada una con el nombre de su doctor (F2.2) y, desde F2.3, lo que contestó el paciente y cuándo
+ * salió su recordatorio. Se leen como el asistente: de citas, su doctor y esas dos columnas (la regla por fila: las de su
+ * sucursal, y citas_del_telefono solo da esas), y de doctores, su nombre, también el de uno que ya no está activo. Sin
+ * citas, no se pregunta nada más.
  */
-async function conSuDoctor(ctx: Contexto, citas: Omit<CitaDelAsistente, "doctor">[]): Promise<CitaDelAsistente[]> {
+async function conSuDoctor(ctx: Contexto, citas: Omit<CitaDelAsistente, "doctor">[]): Promise<CitaBuscada[]> {
   if (citas.length === 0) return [];
-  const filas = await leer(ctx.como.from("citas").select("id, doctor_id").in("id", citas.map((c) => c.id)));
+  const filas = await leer(ctx.como.from("citas").select("id, doctor_id, confirmacion, recordatorio_en").in("id", citas.map((c) => c.id)));
   const ids = [...new Set(filas.map((f) => f.doctor_id))];
   const doctores = ids.length === 0 ? [] : await leer(ctx.como.from("doctores").select("id, nombre").in("id", ids));
-  const suDoctor = new Map(filas.map((f) => [f.id, nombreDe(doctores, f.doctor_id)]));
-  return citas.map((c) => ({ ...c, doctor: suDoctor.get(c.id) ?? null }));
+  const suFila = new Map(filas.map((f) => [f.id, f]));
+  return citas.map((c) => {
+    const f = suFila.get(c.id);
+    return {
+      ...c,
+      doctor: f ? nombreDe(doctores, f.doctor_id) : null,
+      confirmacion: f?.confirmacion ?? null,
+      recordatorio: f?.recordatorio_en ? new Date(f.recordatorio_en).toISOString() : null,
+    };
+  });
 }
 
 // La base acepta null en el sillón y el servicio aunque el tipo generado no lo diga (igual que la app, src/agenda/datos.ts)

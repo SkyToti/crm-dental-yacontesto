@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { CITA_DEL_ASISTENTE, RESPUESTA_CLINICA } from "@crm/dominio/asistente";
-import { instanteLocal } from "@crm/dominio/tiempo";
+import { masDias } from "@crm/dominio/agenda";
+import {
+  CITA_BUSCADA,
+  CITA_DEL_ASISTENTE,
+  RESPUESTA_CLINICA,
+  RESPUESTA_CONFIRMAR,
+  RESPUESTA_POR_RECORDAR,
+  RESPUESTA_RECORDATORIO,
+} from "@crm/dominio/asistente";
+import { fechaLocalYMD, instanteLocal } from "@crm/dominio/tiempo";
 import { atenderAsistente, type Operacion } from "./asistente";
 import { asistenteFalso, CENTRO, IBARRA, LIMPIEZA, LLAVE, NORTE, PARTES, RUIZ, SILLON_1 } from "./asistenteFalso";
 import { olvidarTodas } from "./sesionAsistente";
@@ -272,8 +280,9 @@ describe("buscar, mover y cancelar: solo las citas de ese teléfono", () => {
     const { cuerpo } = await pedirJson("buscar", { telefono: TELEFONO });
     expect(cuerpo).toEqual({
       citas: [
-        { id: suya.id, version: 1, inicio: iso("10:00"), fin: iso("10:45"), servicio: "Limpieza", doctor: "Dra. Ruiz (ficticia)" },
-        { id: delHijo.id, version: 1, inicio: iso("15:00"), fin: iso("15:30"), servicio: null, doctor: "Dr. Ibarra (ficticio)" },
+        // desde F2.3, con lo que contestó el paciente y su recordatorio (aquí, nada todavía)
+        { id: suya.id, version: 1, inicio: iso("10:00"), fin: iso("10:45"), servicio: "Limpieza", doctor: "Dra. Ruiz (ficticia)", confirmacion: null, recordatorio: null },
+        { id: delHijo.id, version: 1, inicio: iso("15:00"), fin: iso("15:30"), servicio: null, doctor: "Dr. Ibarra (ficticio)", confirmacion: null, recordatorio: null },
       ],
     });
     expect((s.llamadasA("POST", "/rest/v1/rpc/citas_del_telefono")[0]!.cuerpo as { p_telefono: string }).p_telefono).toBe(E164);
@@ -458,7 +467,8 @@ describe("el doctor al confirmar (F2.2): su nombre, nunca el de pacientes", () =
     s.cita({ doctor_id: CAMPOS, paciente_id: ana.id, inicio: t("12:00"), fin: t("12:30") });
     const { cuerpo } = await pedirJson("buscar", { telefono: TELEFONO });
     expect(cuerpo.citas.map((c: { doctor: string | null }) => c.doctor)).toEqual(["Dra. Ruiz (ficticia)", "Dr. Campos (ficticio)"]);
-    for (const c of cuerpo.citas) expect(CITA_DEL_ASISTENTE.parse(c)).toEqual(c);
+    // desde F2.3, la cita de buscar trae además su confirmación y su recordatorio: se revisa con su contrato
+    for (const c of cuerpo.citas) expect(CITA_BUSCADA.parse(c)).toEqual(c);
     expect(JSON.stringify(cuerpo)).not.toContain("Ana Prueba");
   });
 
@@ -469,5 +479,124 @@ describe("el doctor al confirmar (F2.2): su nombre, nunca el de pacientes", () =
     s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: t("10:00"), fin: t("10:45") });
     s.estado.falla = "doctores";
     expect((await pedir("buscar", { telefono: TELEFONO })).status).toBe(502);
+  });
+});
+
+describe("los recordatorios y la confirmación (F2.3; docs/decisiones/0016)", () => {
+  // Mañana en Norte (Cuernavaca): por-recordar y confirmar solo valen para citas por venir, así que van en fechas relativas
+  const ZONA = "America/Mexico_City";
+  const MANANA = masDias(fechaLocalYMD(new Date(), ZONA), 1);
+  const manana = (hora: string) => instanteLocal(`${MANANA}T${hora}:00`, ZONA);
+
+  it("por-recordar: las citas de mañana de su sucursal, con el teléfono en E.164 y solo el primer nombre", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    const luis = s.paciente("Luis Prueba (ficticio)", "+527770000002");
+    const suya = s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: manana("10:00"), fin: manana("10:45"), version: 3 });
+    s.cita({ doctor_id: IBARRA, paciente_id: luis.id, inicio: manana("12:00"), fin: manana("12:30"), recordatorio_en: new Date() });
+    s.cita({ doctor_id: IBARRA, paciente_id: luis.id, inicio: manana("13:00"), fin: manana("13:30"), confirmacion: "confirmada" });
+    s.cita({ doctor_id: IBARRA, sucursal_id: CENTRO, paciente_id: luis.id, inicio: manana("09:00"), fin: manana("09:30") });
+    const pasado = masDias(MANANA, 1);
+    s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: instanteLocal(`${pasado}T10:00:00`, ZONA), fin: instanteLocal(`${pasado}T10:30:00`, ZONA) });
+
+    const { status, cuerpo } = await pedirJson("por-recordar", {});
+    expect(status).toBe(200);
+    expect(RESPUESTA_POR_RECORDAR.parse(cuerpo)).toEqual(cuerpo);
+    expect(cuerpo).toEqual({
+      fecha: MANANA,
+      zona: ZONA,
+      citas: [{ id: suya.id, version: 3, inicio: manana("10:00").toISOString(), fin: manana("10:45").toISOString(), telefono: E164, nombre: "Ana" }],
+    });
+    expect(JSON.stringify(cuerpo)).not.toContain("Prueba");
+    expect(s.llamadasA("POST", "/rest/v1/rpc/citas_por_recordar").map((l) => l.cuerpo)).toEqual([{ p_empresa: s.estado.miembro.empresa_id }]);
+  });
+
+  it("por-recordar: una fecha que mande el bot no cuenta (no hay forma de pedir otro día); si la base falla, 502", async () => {
+    await pedirJson("por-recordar", { fecha: "2026-12-24" });
+    expect(s.llamadasA("POST", "/rest/v1/rpc/citas_por_recordar").map((l) => l.cuerpo)).toEqual([{ p_empresa: s.estado.miembro.empresa_id }]);
+    s.estado.forzar.citas_por_recordar = [{ status: 500, code: "XX000", message: "la base falló (prueba)" }];
+    expect((await pedir("por-recordar", {})).status).toBe(502);
+  });
+
+  it("recordatorio: lo aparta una vez («ya» la segunda), lo suelta, y con otra versión contesta «cambio»", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    const suya = s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: manana("10:00"), fin: manana("10:45") });
+    const recordatorio = async (cuerpo: unknown) => {
+      const r = await pedirJson("recordatorio", cuerpo);
+      expect(r.status).toBe(200);
+      return RESPUESTA_RECORDATORIO.parse(r.cuerpo).resultado;
+    };
+    expect(await recordatorio({ cita: suya.id, version: 1, accion: "apartar" })).toBe("listo");
+    expect(await recordatorio({ cita: suya.id, version: 1, accion: "apartar" })).toBe("ya");
+    expect(await recordatorio({ cita: suya.id, version: 1, accion: "soltar" })).toBe("listo");
+    expect(s.estado.citas.find((c) => c.id === suya.id)?.recordatorio_en).toBeNull();
+    expect(await recordatorio({ cita: suya.id, version: 7, accion: "apartar" })).toBe("cambio");
+    expect(s.llamadasA("POST", "/rest/v1/rpc/recordatorio_de_cita").map((l) => l.cuerpo)).toEqual([
+      { p_cita: suya.id, p_version: 1, p_apartar: true },
+      { p_cita: suya.id, p_version: 1, p_apartar: true },
+      { p_cita: suya.id, p_version: 1, p_apartar: false },
+      { p_cita: suya.id, p_version: 7, p_apartar: true },
+    ]);
+  });
+
+  it("recordatorio de una cancelada: «no_se_puede»; de otra sucursal, la base no lo deja (403)", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    const cancelada = s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: manana("10:00"), fin: manana("10:45"), estado: "cancelada" });
+    expect((await pedirJson("recordatorio", { cita: cancelada.id, version: 1, accion: "apartar" })).cuerpo).toEqual({ resultado: "no_se_puede" });
+    const deCentro = s.cita({ doctor_id: IBARRA, sucursal_id: CENTRO, paciente_id: ana.id, inicio: manana("12:00"), fin: manana("12:30") });
+    expect((await pedir("recordatorio", { cita: deCentro.id, version: 1, accion: "apartar" })).status).toBe(403);
+  });
+
+  it("confirmar: solo las citas de ese teléfono, con su versión; la vieja da «cambio» sin tocar la base", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    const suya = s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: manana("10:00"), fin: manana("10:45") });
+    const confirmar = async (cuerpo: Record<string, unknown>) => {
+      const r = await pedirJson("confirmar", { telefono: TELEFONO, cita: suya.id, ...cuerpo });
+      return r.status === 200 ? RESPUESTA_CONFIRMAR.parse(r.cuerpo).resultado : r.status;
+    };
+    expect(await confirmar({ version: 1, respuesta: "confirmada" })).toBe("listo");
+    expect(s.estado.citas.find((c) => c.id === suya.id)?.confirmacion).toBe("confirmada");
+    expect(await confirmar({ respuesta: "no_puede" })).toBe("listo");
+    expect(s.estado.citas.find((c) => c.id === suya.id)?.confirmacion).toBe("no_puede");
+    expect(s.llamadasA("POST", "/rest/v1/rpc/confirmar_cita").map((l) => l.cuerpo)).toEqual([
+      { p_cita: suya.id, p_version: 1, p_respuesta: "confirmada" },
+      { p_cita: suya.id, p_version: 1, p_respuesta: "no_puede" },
+    ]);
+    expect(await confirmar({ version: 9, respuesta: "confirmada" })).toBe("cambio");
+    expect(s.llamadasA("POST", "/rest/v1/rpc/confirmar_cita")).toHaveLength(2);
+    // la de otro teléfono: como mover y cancelar
+    expect((await pedir("confirmar", { telefono: "5217770000099", cita: suya.id, respuesta: "confirmada" })).status).toBe(404);
+  });
+
+  it("buscar trae lo que contestó el paciente y cuándo salió su recordatorio", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    const cuando = new Date("2026-10-21T16:00:03Z");
+    s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: manana("10:00"), fin: manana("10:45"), confirmacion: "confirmada", recordatorio_en: cuando });
+    s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: manana("11:00"), fin: manana("11:30") });
+    const { cuerpo } = await pedirJson("buscar", { telefono: TELEFONO });
+    for (const c of cuerpo.citas) expect(CITA_BUSCADA.parse(c)).toEqual(c);
+    expect(cuerpo.citas.map((c: { confirmacion: string | null; recordatorio: string | null }) => [c.confirmacion, c.recordatorio])).toEqual([
+      ["confirmada", cuando.toISOString()],
+      [null, null],
+    ]);
+  });
+
+  it("mover la cita a otra hora le quita la confirmación y el recordatorio (como en la base)", async () => {
+    // la Dra. Ruiz atiende mañana en Norte, sea el día que sea (1 = lunes … 7 = domingo)
+    s.estado.horarios.push({ doctor_id: RUIZ, sucursal_id: NORTE, dia: new Date(`${MANANA}T12:00:00Z`).getUTCDay() || 7, abre: "09:00:00", cierra: "18:00:00" });
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    const suya = s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: manana("10:00"), fin: manana("10:45"), confirmacion: "confirmada", recordatorio_en: new Date() });
+    const r = await pedirJson("mover", { telefono: TELEFONO, cita: suya.id, inicio: manana("11:00").toISOString(), duracion_min: 45 });
+    expect(r.cuerpo.resultado).toBe("listo");
+    expect(CITA_DEL_ASISTENTE.parse(r.cuerpo.cita)).toEqual(r.cuerpo.cita);
+    const movida = s.estado.citas.find((c) => c.id === suya.id)!;
+    expect([movida.confirmacion, movida.recordatorio_en]).toEqual([null, null]);
+  });
+
+  it("los datos que no sirven son 400: otra respuesta, sin versión al apartar, o una acción que no existe", async () => {
+    const ana = s.paciente("Ana Prueba (ficticia)", E164);
+    const suya = s.cita({ doctor_id: RUIZ, paciente_id: ana.id, inicio: manana("10:00"), fin: manana("10:45") });
+    expect((await pedir("confirmar", { telefono: TELEFONO, cita: suya.id, respuesta: "si" })).status).toBe(400);
+    expect((await pedir("recordatorio", { cita: suya.id, accion: "apartar" })).status).toBe(400);
+    expect((await pedir("recordatorio", { cita: suya.id, version: 1, accion: "mandar" })).status).toBe(400);
   });
 });

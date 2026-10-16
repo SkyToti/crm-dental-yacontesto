@@ -268,6 +268,13 @@ export const ESQUEMAS_DEL_ASISTENTE = {
   cancelar: z.object({ telefono, cita, version: z.number().int().optional() }),
   // F2.2: el catálogo y el horario, con los días distintos de [desde, desde + dias): el bot pide los de su tabla de días
   clinica: z.object({ desde: fecha, dias: z.number().int().min(1).max(60).default(30) }),
+  // F2.3 (docs/decisiones/0016): las citas de mañana para el recordatorio. No pide nada: cuál es mañana lo decide la base,
+  // en la hora de la sucursal, y así no hay forma de pedir los teléfonos de otro día
+  "por-recordar": z.object({}),
+  // Aparta el recordatorio de una cita antes de mandarlo (solo un corrido gana) o lo suelta si Meta dijo que no
+  recordatorio: z.object({ cita, version: z.number().int(), accion: z.enum(["apartar", "soltar"]) }),
+  // Lo que contestó el paciente (el «sí» o el «no puedo» del recordatorio): solo citas de ese teléfono, como cancelar
+  confirmar: z.object({ telefono, cita, version: z.number().int().optional(), respuesta: z.enum(["confirmada", "no_puede"]) }),
 };
 export type OperacionDelAsistente = keyof typeof ESQUEMAS_DEL_ASISTENTE;
 export const OPERACIONES_DEL_ASISTENTE = Object.keys(ESQUEMAS_DEL_ASISTENTE) as OperacionDelAsistente[];
@@ -302,6 +309,41 @@ export const CITA_DEL_ASISTENTE = z.strictObject({
   doctor: z.string().nullable(),
 });
 export type CitaDelAsistente = z.infer<typeof CITA_DEL_ASISTENTE>;
+
+// ── F2.3: los recordatorios y la confirmación (docs/decisiones/0016) ────────────────────────────────
+
+/** Lo que contestó el paciente de su cita (o recepción por él), o null si nada todavía */
+const confirmacion = z.enum(["confirmada", "no_puede"]).nullable();
+
+/** La cita de buscar: la de F2.2, y además lo que contestó el paciente y cuándo salió su recordatorio (o null) */
+export const CITA_BUSCADA = z.strictObject({ ...CITA_DEL_ASISTENTE.shape, confirmacion, recordatorio: instante.nullable() });
+export type CitaBuscada = z.infer<typeof CITA_BUSCADA>;
+
+/**
+ * por-recordar: las citas de mañana (la `fecha`, en la hora de la sucursal) con lo único que la frontera del asistente
+ * creció: el teléfono en E.164 y el PRIMER nombre del paciente (una sola palabra). Nada más de él.
+ */
+export const RESPUESTA_POR_RECORDAR = z.strictObject({
+  fecha,
+  zona: z.string().min(1),
+  citas: z.array(
+    z.strictObject({
+      id: z.guid(),
+      version: z.number().int(),
+      inicio: instante,
+      fin: instante,
+      telefono: z.string().regex(/^\+[1-9]\d{1,14}$/, "el teléfono en E.164"),
+      nombre: z.string().regex(/^\S+$/, "solo el primer nombre"),
+    }),
+  ),
+});
+export type RespuestaPorRecordar = z.infer<typeof RESPUESTA_POR_RECORDAR>;
+
+/** recordatorio: «listo» (es de quien lo apartó, o quedó suelto), «ya» (otro corrido lo apartó), «cambio» o «no_se_puede» */
+export const RESPUESTA_RECORDATORIO = z.strictObject({ resultado: z.enum(["listo", "ya", "cambio", "no_se_puede"]) });
+
+/** confirmar: «listo», «cambio» (la movieron: el paciente confirmó otra hora) o «no_se_puede» (ya empezó o se canceló) */
+export const RESPUESTA_CONFIRMAR = z.strictObject({ resultado: z.enum(["listo", "cambio", "no_se_puede"]) });
 
 /**
  * El teléfono de WhatsApp en E.164: los de México con su regla (+52 y 10 dígitos, sin el 1 de antes: WhatsApp manda
