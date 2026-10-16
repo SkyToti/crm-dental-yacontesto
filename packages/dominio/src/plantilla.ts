@@ -10,7 +10,8 @@
  * conviene saber (un doctor sin correo no entra al CRM) va en los avisos.
  */
 import { z } from "zod";
-import { esZip, leerLibro, type Celda, type Libro } from "./hojas";
+// con su extensión: el alta (packages/db/semilla/alta.ts) corre en Node, sin empaquetar
+import { esZip, leerLibro, type Celda, type Libro } from "./hojas.ts";
 
 export const HOJAS = ["Clínica", "Sucursales", "Sillones", "Servicios", "Doctores", "Horarios", "Personal"] as const;
 export type Hoja = (typeof HOJAS)[number];
