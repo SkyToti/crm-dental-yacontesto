@@ -4,6 +4,8 @@
  * base si ya existen (public.posibles_duplicados; docs/decisiones/0007):
  *   - la CURP repetida no se guarda (la base tampoco la acepta);
  *   - el teléfono repetido es solo un aviso, porque las familias comparten teléfono: se confirma que es otra persona.
+ * En el alta, arriba, el aviso de privacidad de la clínica (F2.0; docs/decisiones/0013): se le ofrece al paciente antes de
+ * pedirle sus datos, abierto en la pantalla o con su enlace copiado para mandárselo. Si la clínica no lo tiene, no sale.
  */
 import { useMemo, useState, type FormEvent } from "react";
 import { camposDe } from "@crm/dominio/accesos";
@@ -20,12 +22,14 @@ interface Props {
   hoy: string;
   /** null: un alta; si no, sus datos de ahora */
   inicial: Paciente | null;
+  /** el enlace al aviso de privacidad de la clínica, si lo tiene: sale arriba del alta */
+  aviso?: string | null | undefined;
   alGuardar: (paciente: Paciente, antes: Paciente | null) => void;
   alCancelar: () => void;
   alVerFicha: (id: string) => void;
 }
 
-export default function FormularioPaciente({ supabase, empresa, hoy, inicial, alGuardar, alCancelar, alVerFicha }: Props) {
+export default function FormularioPaciente({ supabase, empresa, hoy, inicial, aviso, alGuardar, alCancelar, alVerFicha }: Props) {
   const esquema = useMemo(() => esquemaPaciente(hoy), [hoy]);
   const [nombre, setNombre] = useState(inicial?.nombre ?? "");
   const [telefono, setTelefono] = useState(inicial?.telefono ? telefonoLegible(inicial.telefono) : "");
@@ -36,6 +40,17 @@ export default function FormularioPaciente({ supabase, empresa, hoy, inicial, al
   const [coincidencias, setCoincidencias] = useState<Coincidencia[]>([]);
   const [otraPersona, setOtraPersona] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [copiado, setCopiado] = useState<boolean | null>(null);
+
+  /** El enlace del aviso, para mandárselo al paciente por WhatsApp o por correo */
+  async function copiarAviso() {
+    try {
+      await navigator.clipboard.writeText(aviso ?? "");
+      setCopiado(true);
+    } catch {
+      setCopiado(false); // sin permiso para el portapapeles: el enlace se queda a la vista para copiarlo a mano
+    }
+  }
 
   const porCurp = coincidencias.filter((c) => c.por === "curp");
   const porTelefono = coincidencias.filter((c) => c.por === "telefono");
@@ -86,6 +101,20 @@ export default function FormularioPaciente({ supabase, empresa, hoy, inicial, al
       <h2 className="alta-titulo" id="pac-formulario-titulo">
         {titulo}
       </h2>
+      {!inicial && aviso && (
+        <div className="pac-aviso">
+          <p className="pac-aviso-texto">Antes de pedirle sus datos, ofrécele al paciente el aviso de privacidad de la clínica.</p>
+          <p className="pac-aviso-acciones">
+            <a className="pac-ver" href={aviso} target="_blank" rel="noopener noreferrer">
+              Abrir el aviso
+            </a>
+            <button type="button" className="boton-texto pac-ver" onClick={() => void copiarAviso()}>
+              {copiado ? "Enlace copiado" : "Copiar el enlace"}
+            </button>
+          </p>
+          {copiado === false && <p className="pac-aviso-enlace">{aviso}</p>}
+        </div>
+      )}
       <Campo
         etiqueta="Nombre completo"
         error={errores.nombre}

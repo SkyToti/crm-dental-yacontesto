@@ -13,6 +13,8 @@ export interface Membresia {
   empresa: string;
   puesto: Puesto;
   nombre: string | null;
+  /** el enlace al aviso de privacidad de la clínica (F2.0), para el alta de un paciente; sin él, no se muestra nada */
+  aviso?: string | null;
 }
 
 export interface Sucursal {
@@ -27,6 +29,7 @@ export interface Opcion {
   empresa: string;
   puesto: Puesto;
   nombre: string | null;
+  aviso?: string | null;
   sucursales: Sucursal[];
 }
 

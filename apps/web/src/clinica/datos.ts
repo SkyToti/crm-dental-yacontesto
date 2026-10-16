@@ -26,7 +26,7 @@ const falla = (que: string) => new Error(`No pude leer ${que}. Revisa tu conexi√
  */
 export async function dondeTrabajo(supabase: Cliente, usuario: string) {
   const [miembros, sucursales, mias] = await Promise.all([
-    supabase.from("miembros").select("empresa_id, puesto, nombre, activo, empresas(nombre)").eq("usuario_id", usuario),
+    supabase.from("miembros").select("empresa_id, puesto, nombre, activo, empresas(nombre, aviso_de_privacidad)").eq("usuario_id", usuario),
     supabase.from("sucursales").select("id, empresa_id, nombre, zona_horaria"),
     supabase.from("miembro_sucursales").select("sucursal_id").eq("usuario_id", usuario),
   ]);
@@ -38,6 +38,7 @@ export async function dondeTrabajo(supabase: Cliente, usuario: string) {
       empresa: m.empresas?.nombre ?? "Empresa",
       puesto: m.puesto,
       nombre: m.nombre,
+      aviso: m.empresas?.aviso_de_privacidad ?? null,
     }));
   return {
     membresias,

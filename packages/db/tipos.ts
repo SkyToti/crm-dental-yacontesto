@@ -288,18 +288,21 @@ export type Database = {
       }
       empresas: {
         Row: {
+          aviso_de_privacidad: string | null
           creada_en: string
           demostracion: boolean
           id: string
           nombre: string
         }
         Insert: {
+          aviso_de_privacidad?: string | null
           creada_en?: string
           demostracion?: boolean
           id?: string
           nombre: string
         }
         Update: {
+          aviso_de_privacidad?: string | null
           creada_en?: string
           demostracion?: boolean
           id?: string

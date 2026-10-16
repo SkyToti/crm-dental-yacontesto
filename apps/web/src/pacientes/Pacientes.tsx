@@ -343,6 +343,7 @@ export default function Pacientes({ supabase, opcion, sucursal, usuario, alCerra
               empresa={empresa}
               hoy={hoy}
               inicial={derecha.tipo === "editar" ? derecha.paciente : null}
+              aviso={opcion.aviso}
               alGuardar={alGuardar}
               alCancelar={() => setDerecha(derecha.tipo === "editar" ? { tipo: "ficha", paciente: derecha.paciente } : { tipo: "vacio" })}
               alVerFicha={(id) => void abrirPorId(id)}

@@ -691,6 +691,7 @@ export default function Agenda({ supabase, donde, usuario, tapada, agendarA, alT
             key="nueva"
             supabase={supabase}
             empresa={donde.opcion.empresa_id}
+            aviso={donde.opcion.aviso}
             zona={zona}
             fecha={fecha}
             hoy={hoy}

@@ -24,6 +24,8 @@ const DURACIONES = [15, 30, 45, 60, 75, 90, 120, 150, 180, 240];
 interface Props {
   supabase: Cliente;
   empresa: string;
+  /** el enlace al aviso de privacidad de la clínica: sale en el alta del paciente, si lo tiene (F2.0) */
+  aviso?: string | null | undefined;
   zona: string;
   fecha: string;
   hoy: string;
@@ -140,6 +142,7 @@ export default function FichaNueva(p: Props) {
               empresa={p.empresa}
               hoy={p.hoy}
               inicial={null}
+              aviso={p.aviso}
               alGuardar={(nuevo) => {
                 setPaciente({ id: nuevo.id, nombre: nuevo.nombre });
                 setAlta(false);
