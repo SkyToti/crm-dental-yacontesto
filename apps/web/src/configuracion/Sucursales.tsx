@@ -24,7 +24,7 @@ export default function Sucursales({ ctx }: { ctx: Contexto }) {
               <button type="button" className="boton conf-boton" onClick={() => setEditando(s.id)} aria-label={`Cambiar ${s.nombre}`}>
                 Cambiar
               </button>
-              <span className="conf-detalle">{s.domicilio ?? "Sin domicilio: el consentimiento lo propone como lugar"}</span>
+              <span className="conf-detalle">{s.domicilio ?? "Sin domicilio: si lo pones, el consentimiento lo propone como lugar"}</span>
               <span className="conf-detalle">Zona: {nombreDeLaZona(s.zona_horaria)}</span>
             </li>
           ))}

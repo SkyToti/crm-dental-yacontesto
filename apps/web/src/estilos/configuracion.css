@@ -142,7 +142,10 @@
 .conf-doctores {
   margin: 0 0 var(--e3);
 }
+/* el día a su ancho (es una palabra: nunca se parte) y los turnos con el resto, en dos renglones si no caben. Con la columna
+   del día en minmax(0, 1fr), en el iPad vertical los turnos le dejaban ~60 px y «Miércoles» salía en cinco pedazos */
 .conf-dia {
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: start;
 }
 .conf-dia > .conf-nombre {

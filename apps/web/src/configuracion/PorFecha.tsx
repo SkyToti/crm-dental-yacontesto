@@ -165,6 +165,9 @@ function FormCierre({ ctx }: { ctx: Contexto }) {
     setMotivo("");
   }
 
+  // con todas las sucursales elegidas, lo de todos es la clínica entera
+  const todos = sucursal === "todas" && ctx.clinica.sucursales.length > 1 ? "Toda la clínica" : "Toda la sucursal";
+
   return (
     <form className="formulario" onSubmit={cerrar} noValidate aria-label="Cerrar uno o varios días">
       <CampoElegir etiqueta="Sucursal" name="sucursal" value={sucursal} error={errores.sucursales} onChange={(e) => setSucursal(e.target.value)}>
@@ -180,10 +183,10 @@ function FormCierre({ ctx }: { ctx: Contexto }) {
         etiqueta="Quién"
         name="quien"
         value={doctor}
-        ayuda="Toda la sucursal: un festivo. Un doctor: sus vacaciones; los demás atienden como siempre."
+        ayuda={`${todos}: un festivo. Un doctor: sus vacaciones; los demás atienden como siempre.`}
         onChange={(e) => setDoctor(e.target.value)}
       >
-        <option value="">Toda la sucursal</option>
+        <option value="">{todos}</option>
         {ctx.clinica.doctores
           .filter((d) => d.activo)
           .map((d) => (
