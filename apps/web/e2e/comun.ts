@@ -348,22 +348,40 @@ export async function elegirPorInicio(campo: Locator, inicio: string) {
 // ── La agenda en pantalla ────────────────────────────────────────────────────────────────────────────
 // (de agenda.e2e.ts, 1.4; también los usan asistente.e2e.ts, whatsapp.e2e.ts y el guion del día, 1.7)
 
-/** Del Mes al día que se pide (el Mes avanza hasta su mes) */
-export async function irAlDia(p: Page, fecha: string) {
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** El título del Mes («noviembre de 2026») de un mes contado como año × 12 + (mes − 1) */
+const tituloDelMes = (n: number) => `${MESES[n % 12]} de ${Math.floor(n / 12)}`;
+
+/**
+ * Al Mes de esa fecha y a su celda, sin adivinar (F2.1): lee el mes que se ve en el título, pasa justo los meses que faltan
+ * esperando el título de cada uno, y espera la celda. Antes contaba celdas y avanzaba si no veía el día: al cambiar de mes,
+ * `useCitas` vacía las citas para leer las del mes nuevo y la agenda pasa un instante por «Cargando la agenda…»; si contaba
+ * justo ahí, seguía de largo hasta enero o febrero (3 de 4 corridas de e2e:clinica y, en la cadena de F2.1, e2e:agenda).
+ * El locator que devuelve se vuelve a buscar en cada uso, y un clic espera a que la celda llegue y se quede quieta.
+ */
+export async function alMesDe(p: Page, fecha: string) {
   await p.getByRole("tab", { name: "Mes" }).click();
-  await p.locator(".agenda-mes").waitFor();
-  const celda = p.locator(`.agenda-mes-celda[data-fecha="${fecha}"]:not([data-fuera])`);
   const titulo = p.locator(".agenda-navega .agenda-fecha");
-  for (let i = 0; i < 3 && (await celda.count()) === 0; i++) {
-    // Al cambiar de mes la agenda se vuelve a leer y, mientras, dice «Cargando la agenda…» sin rejilla: se vuelve a
-    // contar cuando ya cambió el título y regresó la rejilla. Sin esperar, contaba en ese rato, no encontraba el día y
-    // seguía de largo hasta enero (la cadena del 13-oct, la primera vez que «dentro de 3 semanas» cayó en otro mes)
-    const antes = (await titulo.textContent()) ?? "";
-    await p.getByRole("button", { name: "Siguiente" }).click();
-    await titulo.filter({ hasNotText: antes }).waitFor();
-    await p.locator(".agenda-mes").waitFor();
+  const forma = /^\s*([a-z]+) de (\d{4})\s*$/;
+  await titulo.filter({ hasText: forma }).waitFor();
+  const [, mes = "", ano = ""] = forma.exec((await titulo.textContent()) ?? "") ?? [];
+  if (!MESES.includes(mes)) throw new Error(`alMesDe: no entendí el título del Mes («${mes} de ${ano}»)`);
+  const meta = Number(fecha.slice(0, 4)) * 12 + Number(fecha.slice(5, 7)) - 1;
+  let n = Number(ano) * 12 + MESES.indexOf(mes);
+  while (n !== meta) {
+    const adelante = meta > n;
+    await p.getByRole("button", { name: adelante ? "Siguiente" : "Anterior" }).click();
+    n += adelante ? 1 : -1;
+    await titulo.filter({ hasText: tituloDelMes(n) }).waitFor();
   }
-  await celda.click();
+  const celda = p.locator(`.agenda-mes-celda[data-fecha="${fecha}"]:not([data-fuera])`);
+  await celda.waitFor();
+  return celda;
+}
+
+/** Del Mes al día que se pide, con su rejilla (o la lista del teléfono) */
+export async function irAlDia(p: Page, fecha: string) {
+  await (await alMesDe(p, fecha)).click();
   await p.locator(".agenda-dia .agenda-lienzo, .agenda-dia .agenda-lista").first().waitFor();
 }
 

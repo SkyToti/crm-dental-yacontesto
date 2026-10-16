@@ -32,6 +32,7 @@ import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { prepararUsuariosDeEjemplo, type Credencial } from "@crm/db/semilla/usuarios";
 import {
+  alMesDe,
   avisoSinTapar,
   bien,
   capturas,
@@ -101,35 +102,7 @@ async function limpiar(credenciales: Credencial[]) {
   return deLaPrueba.length;
 }
 
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const tituloDelMes = (ymd: string) => `${MESES[Number(ymd.slice(5, 7)) - 1]} de ${ymd.slice(0, 4)}`;
-/** El primer día del mes que está n meses después del de esa fecha */
-const mesMas = (ymd: string, n: number) => {
-  const total = Number(ymd.slice(0, 4)) * 12 + Number(ymd.slice(5, 7)) - 1 + n;
-  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}-01`;
-};
-
-/**
- * Al Mes del día y a su celda, sin adivinar: «Hoy», «Mes» y justo los «Siguiente» que hacen falta, esperando el título de
- * cada mes. irAlDia (comun.ts) cuenta celdas y avanza si no la ve: en 3 de 4 corridas, justo después de cerrar «Clínica»,
- * contó antes de tiempo y avanzó de largo hasta febrero (la app se quedaba en noviembre: lo midió una prueba aparte)
- */
-async function alMesDe(p: Page, fecha: string) {
-  await p.getByRole("button", { name: "Hoy", exact: true }).click();
-  await p.getByRole("tab", { name: "Mes" }).click();
-  const titulo = p.locator(".agenda-navega .agenda-fecha");
-  await titulo.filter({ hasText: tituloDelMes(hoy) }).waitFor();
-  const meses = (Number(fecha.slice(0, 4)) - Number(hoy.slice(0, 4))) * 12 + Number(fecha.slice(5, 7)) - Number(hoy.slice(5, 7));
-  for (let i = 1; i <= meses; i++) {
-    await p.getByRole("button", { name: "Siguiente" }).click();
-    await titulo.filter({ hasText: tituloDelMes(mesMas(hoy, i)) }).waitFor();
-  }
-  await titulo.filter({ hasText: tituloDelMes(fecha) }).waitFor();
-  const celda = p.locator(`.agenda-mes-celda[data-fecha="${fecha}"]:not([data-fuera])`);
-  await celda.waitFor();
-  return celda;
-}
-/** Al Día de esa fecha (con rejilla, la lista del teléfono o el día cerrado) */
+/** Al Día de esa fecha (con rejilla, la lista del teléfono o el día cerrado). alMesDe, la de comun.ts, va sin adivinar */
 async function alDia(p: Page, fecha: string) {
   await (await alMesDe(p, fecha)).click();
   await p.locator(".agenda-dia .agenda-lienzo, .agenda-dia .agenda-lista, .agenda-dia .agenda-vacia").first().waitFor();
