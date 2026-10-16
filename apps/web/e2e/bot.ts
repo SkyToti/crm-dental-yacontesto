@@ -6,8 +6,10 @@
  *
  * Del .env del bot solo se toma la llave de Anthropic: arranca sin WhatsApp (sus respuestas salen en su registro y no se
  * manda nada), sin Supabase (la conversación vive en memoria) y sin Google, con CRM_URL apuntando al CRM que se prueba
- * (el de la PC o la vista previa) y su CRM_LLAVE. Su config sale del catálogo del CRM, para que los servicios cuadren.
- * Los mensajes del paciente se mandan con `scripts/simulate.ts` del bot, como los mandaría WhatsApp.
+ * (el de la PC o la vista previa) y su CRM_LLAVE. Su config sale del catálogo del CRM; desde F2.2 el bot ya no se fía de
+ * él: en cada mensaje vuelve a pedir al CRM los servicios, los precios y el horario (e2e:whatsapp le pone a propósito
+ * otro precio para verlo). Los mensajes del paciente se mandan con `scripts/simulate.ts` del bot, como los mandaría
+ * WhatsApp, y con `--de` desde otro número.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -83,11 +85,27 @@ export interface Bot {
   /** ¿arrancó escuchando y sin errores? */
   arranco: boolean;
   sinErrores: boolean;
-  /** Manda los mensajes del paciente uno por uno, imprime cada respuesta y para en cuanto `listo` dice que sí */
-  conversar(textos: string[], listo: () => Promise<boolean>): Promise<boolean>;
+  /**
+   * Manda los mensajes del paciente uno por uno, imprime cada respuesta y para en cuanto `listo` dice que sí. Devuelve
+   * lo que contestó el bot a cada uno. Con `de`, desde otro número (otra conversación; F2.2): el de siempre es el de
+   * `npm run simulate`
+   */
+  conversar(textos: string[], listo: () => Promise<boolean>, de?: string): Promise<string[]>;
   /** cuántas veces contestó el modelo (cada vuelta deja «📊 Tokens» en el registro) */
   vueltas(): number;
   detener(): void;
+}
+
+/** La respuesta del bot que empieza después del renglón `desde` de su registro: el texto entre comillas, completo */
+function respuestaDesde(registro: string[], desde: number): string | null {
+  const i = registro.findIndex((r, k) => k >= desde && r.includes("[SIMULACIÓN] Respuesta"));
+  if (i < 0) return null;
+  const renglones: string[] = [];
+  for (let k = i + 1; k < registro.length; k++) {
+    renglones.push(registro[k]!);
+    if (/"\s*$/.test(registro[k]!)) break;
+  }
+  return renglones.join(" ").trim().replace(/^"|"$/g, "");
 }
 
 export async function arrancarBot(o: { crm: string; llave: string; anthropic: string; puerto: number; config: object }): Promise<Bot> {
@@ -113,19 +131,23 @@ export async function arrancarBot(o: { crm: string; llave: string; anthropic: st
     registro,
     arranco: registro.some((r) => r.includes("Recepcionista IA escuchando")),
     sinErrores: !registro.some((r) => /\[CRM\]|🔴/.test(r)),
-    async conversar(textos, listo) {
+    async conversar(textos, listo, de) {
+      const respuestas: string[] = [];
       for (const texto of textos) {
         const antes = registro.length;
-        const simulate = spawn(process.execPath, ["--import", "tsx", "scripts/simulate.ts", texto], { cwd: BOT, env: entornoDelBot({ PORT: String(o.puerto) }) });
+        const argumentos = ["--import", "tsx", "scripts/simulate.ts", ...(de ? ["--de", de] : []), texto];
+        const simulate = spawn(process.execPath, argumentos, { cwd: BOT, env: entornoDelBot({ PORT: String(o.puerto) }) });
         await new Promise((fin) => simulate.on("close", fin));
         console.log(`   👤 ${texto}`);
         // La respuesta del bot sale en su registro (modo simulación: no se manda nada)
         for (let i = 0; i < 120 && !registro.slice(antes).some((r) => r.includes("[SIMULACIÓN] Respuesta")); i++) await espera(500);
-        const i = registro.findIndex((r, k) => k >= antes && r.includes("[SIMULACIÓN] Respuesta"));
-        console.log(`   🤖 ${i >= 0 ? registro.slice(i + 1, i + 6).join(" ").trim().replace(/^"|"$/g, "") : "(sin respuesta)"}`);
-        if (await listo()) return true;
+        await espera(200); // el texto puede llegar un instante después que su encabezado
+        const respuesta = respuestaDesde(registro, antes);
+        respuestas.push(respuesta ?? "");
+        console.log(`   🤖 ${respuesta ?? "(sin respuesta)"}`);
+        if (await listo()) break;
       }
-      return false;
+      return respuestas;
     },
     vueltas: () => registro.filter((r) => /📊 Tokens/.test(r)).length,
     detener: () => proceso.kill(),

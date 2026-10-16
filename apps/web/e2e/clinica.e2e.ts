@@ -39,12 +39,14 @@ import {
   clicEnHueco,
   clienteDeLaApi,
   codigoDe,
+  enClinica,
   entrar,
   esperarAgenda,
   exigir,
   fallas,
   inscribir as inscribirCon,
   medidas,
+  salirDeClinica,
   type ClienteApi,
 } from "./comun.ts";
 
@@ -106,23 +108,6 @@ async function limpiar(credenciales: Credencial[]) {
 async function alDia(p: Page, fecha: string) {
   await (await alMesDe(p, fecha)).click();
   await p.locator(".agenda-dia .agenda-lienzo, .agenda-dia .agenda-lista, .agenda-dia .agenda-vacia").first().waitFor();
-}
-
-/** Abre «Clínica» en una pestaña */
-async function enClinica(p: Page, pestana: string) {
-  const dialogo = p.getByRole("dialog", { name: "Clínica", exact: true });
-  if (!(await dialogo.isVisible())) {
-    await p.getByRole("button", { name: "Clínica", exact: true }).click();
-    await dialogo.waitFor();
-  }
-  await dialogo.getByRole("tab", { name: pestana, exact: true }).click();
-  await dialogo.locator(".conf-panel").waitFor();
-  return dialogo;
-}
-async function salirDeClinica(p: Page) {
-  await p.getByRole("dialog", { name: "Clínica", exact: true }).getByRole("button", { name: "Regresar (Esc)" }).click();
-  await p.getByRole("dialog", { name: "Clínica", exact: true }).waitFor({ state: "detached" });
-  await esperarAgenda(p);
 }
 
 async function main() {

@@ -13,9 +13,10 @@
  * motivos de cierre ni nombres: solo fechas y horas.
  */
 import { z } from "zod";
-import { bloquesDeLaFecha, bloquesDelDia, diaIsoDe, enHorario, enLaSucursal, masDias, type Bloque, type Horario, type PorFecha } from "./agenda";
-import { telefonoMx } from "./pacientes";
-import { instanteLocal, traeZonaHoraria } from "./tiempo";
+// Con su extensión, como plantilla.ts: desde F2.2 la prueba de punta a punta (Node, sin empaquetar) usa este módulo
+import { bloquesDeLaFecha, bloquesDelDia, diaIsoDe, enHorario, enLaSucursal, masDias, type Bloque, type Horario, type PorFecha } from "./agenda.ts";
+import { telefonoMx } from "./pacientes.ts";
+import { instanteLocal, traeZonaHoraria } from "./tiempo.ts";
 
 /** [desde, hasta) en minutos desde la medianoche de la sucursal */
 export interface Tramo {

@@ -104,6 +104,23 @@ export async function esperarAgenda(pagina: Page) {
   await pagina.locator(".agenda-pagina [aria-busy='true']").waitFor({ state: "detached" });
 }
 
+/** Abre «Clínica» (F2.1, solo el dueño) en una pestaña; desde F2.2 también la usa e2e:whatsapp */
+export async function enClinica(p: Page, pestana: string) {
+  const dialogo = p.getByRole("dialog", { name: "Clínica", exact: true });
+  if (!(await dialogo.isVisible())) {
+    await p.getByRole("button", { name: "Clínica", exact: true }).click();
+    await dialogo.waitFor();
+  }
+  await dialogo.getByRole("tab", { name: pestana, exact: true }).click();
+  await dialogo.locator(".conf-panel").waitFor();
+  return dialogo;
+}
+export async function salirDeClinica(p: Page) {
+  await p.getByRole("dialog", { name: "Clínica", exact: true }).getByRole("button", { name: "Regresar (Esc)" }).click();
+  await p.getByRole("dialog", { name: "Clínica", exact: true }).waitFor({ state: "detached" });
+  await esperarAgenda(p);
+}
+
 /**
  * Sin desborde a lo ancho, nada escrito bajo 11 px ni en vertical (DISENO.md §3, regla 10) y sin dos textos visibles
  * uno encima del otro. Si algo se sale, dice qué.

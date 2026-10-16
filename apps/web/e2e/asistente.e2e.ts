@@ -8,7 +8,9 @@
  * 2. La puerta /api/asistente/v1/, con esa llave (el servidor de desarrollo corre las funciones de Vercel): lo abierto y
  *    lo libre de cada doctor, sin nombres; agendar (con su pre-registro), los choques, fuera de horario, buscar, mover,
  *    la versión vieja y cancelar. Cada paso se coteja contra la base con la llave secreta. Con la llave, directo a la
- *    API de datos como el asistente: ni un paciente.
+ *    API de datos como el asistente: ni un paciente. Desde F2.2: clinica (el catálogo con su precio exacto, la semana de
+ *    Norte y sus días distintos, con su contrato) es lo que dice la base, y crear, buscar y mover dicen el doctor de la
+ *    cita, el mismo que tiene en la base.
  * 3. Carrera: recepción de Norte (por la API, con aal2) y la puerta van por el mismo hueco a la vez, 5 veces: gana una.
  * 4. En pantalla (Playwright, 1280 × 800): recepción de Norte ve las citas de WhatsApp con su punto, y una nueva le
  *    llega en vivo; ve el pre-registro en Pacientes y lo completa. La dueña revoca la llave en «Personal», y la puerta
@@ -23,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { createServer } from "vite";
 import { lunesDe, masDias, minutoLocal } from "@crm/dominio/agenda";
+import { CITA_DEL_ASISTENTE, RESPUESTA_CLINICA, fechasDistintas, horaDelContrato, semanaDeLaSucursal, type Tramo } from "@crm/dominio/asistente";
 import { DOMINIO_DEL_ASISTENTE, correoDelAsistente, leerLlave } from "@crm/dominio/llave";
 import { totp } from "@crm/dominio/totp";
 import { fechaLocalYMD, instanteLocal } from "@crm/dominio/tiempo";
@@ -47,6 +50,8 @@ const DIA = masDias(lunesDe(masDias(hoy, 21)), 2);
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 const local = (min: number, fecha = DIA) => instanteLocal(`${fecha}T${hhmm(min)}:00`, ZONA);
 const iso = (min: number, fecha = DIA) => local(min, fecha).toISOString();
+/** El motivo del cierre y la apertura de prueba de clinica (F2.2): con él se encuentran y se quitan */
+const MOTIVO_DE_LA_PRUEBA = "Prueba de e2e:asistente (ficticio)";
 /** El teléfono de la prueba, como lo manda WhatsApp (lada 000: ficticio) */
 const TELEFONO = "5210000004201";
 const E164 = "+520000004201";
@@ -156,6 +161,68 @@ async function main() {
     const siguiente = await puerta("siguiente-dia", { despues: DIA });
     exigir(siguiente.cuerpo.encontrado === true && siguiente.cuerpo.fecha === masDias(DIA, 1), `el siguiente día con horario es el jueves (${siguiente.cuerpo.fecha})`);
 
+    // F2.2: lo que la recepcionista le dice al paciente de la clínica es lo que dice la base. Con un cierre de Norte y una
+    // apertura de Solís en domingo, de prueba (se quitan enseguida), para que los días distintos digan algo
+    const MOTIVO = `motivo=eq.${encodeURIComponent(MOTIVO_DE_LA_PRUEBA)}`;
+    const cierre = lunesDe(masDias(hoy, 14));
+    const domingo = masDias(cierre, 6);
+    await n.borrar("dias_cerrados", `${EMPRESA}&${MOTIVO}`);
+    await n.borrar("dias_abiertos", `${EMPRESA}&${MOTIVO}`);
+    await n.insertar("dias_cerrados", [{ empresa_id: EMPRESA_EJEMPLO, sucursal_id: norte, doctor_id: null, desde: cierre, hasta: cierre, motivo: MOTIVO_DE_LA_PRUEBA }]);
+    await n.insertar("dias_abiertos", [{ empresa_id: EMPRESA_EJEMPLO, sucursal_id: norte, doctor_id: solis.id, fecha: domingo, abre: "10:00", cierra: "13:00", motivo: MOTIVO_DE_LA_PRUEBA }]);
+    const clinica = await puerta("clinica", { desde: hoy, dias: 30 }).finally(async () => {
+      await n.borrar("dias_cerrados", `${EMPRESA}&${MOTIVO}`);
+      await n.borrar("dias_abiertos", `${EMPRESA}&${MOTIVO}`);
+    });
+    const contrato = RESPUESTA_CLINICA.safeParse(clinica.cuerpo);
+    exigir(clinica.status === 200 && contrato.success, "clinica: 200, y cumple su contrato (estricto: nada de más)", contrato.success ? "" : JSON.stringify(contrato.error.issues).slice(0, 300));
+    const catalogo = await n.leer<{ nombre: string; duracion_min: number; precio: number }>("servicios", `select=nombre,duracion_min,precio&${EMPRESA}&activo=eq.true`);
+    const comoTexto = (s: { nombre: string; duracion_min: number; precio: string | number }) => `${s.nombre} · ${s.duracion_min} min · ${Number(s.precio).toFixed(2)}`;
+    const dados = (clinica.cuerpo.servicios ?? []).map(comoTexto).sort();
+    exigir(
+      JSON.stringify(dados) === JSON.stringify(catalogo.map(comoTexto).sort()) && (clinica.cuerpo.servicios ?? []).every((s: { precio: string }) => /^\d+\.\d{2}$/.test(s.precio)),
+      `clinica: los ${catalogo.length} servicios activos con su duración y su precio exacto (texto con sus dos decimales), como en la base`,
+      `${dados.join(" | ")}`,
+    );
+    const [horariosN, cerradosN, abiertosN, activosN] = await Promise.all([
+      n.leer<{ doctor_id: string; dia: number; abre: string; cierra: string }>("horarios_doctor", `select=doctor_id,dia,abre,cierra&sucursal_id=eq.${norte}`),
+      n.leer<{ doctor_id: string | null; desde: string; hasta: string }>("dias_cerrados", `select=doctor_id,desde,hasta&sucursal_id=eq.${norte}`),
+      n.leer<{ doctor_id: string; fecha: string; abre: string; cierra: string }>("dias_abiertos", `select=doctor_id,fecha,abre,cierra&sucursal_id=eq.${norte}`),
+      n.leer<{ id: string }>("doctores", `select=id&${EMPRESA}&activo=eq.true`),
+    ]);
+    const horariosDeNorte = horariosN.map((h) => ({ doctor: h.doctor_id, sucursal: norte, dia: h.dia, abre: h.abre, cierra: h.cierra }));
+    // lo de la base, más los dos de prueba (que ya se quitaron)
+    const porFechaDeNorte = {
+      cerrados: [
+        ...cerradosN.map((c) => ({ sucursal: norte, doctor: c.doctor_id, desde: c.desde, hasta: c.hasta })),
+        { sucursal: norte, doctor: null, desde: cierre, hasta: cierre },
+      ],
+      abiertos: [
+        ...abiertosN.map((a) => ({ sucursal: norte, doctor: a.doctor_id, fecha: a.fecha, abre: a.abre, cierra: a.cierra })),
+        { sucursal: norte, doctor: solis.id, fecha: domingo, abre: "10:00", cierra: "13:00" },
+      ],
+    };
+    const enHoras = (tramos: readonly Tramo[]) => tramos.map((t) => ({ abre: horaDelContrato(t.desde), cierra: horaDelContrato(t.hasta) }));
+    const activos = activosN.map((d) => d.id);
+    const semanaDeLaBase = semanaDeLaSucursal({ sucursal: norte, horarios: horariosDeNorte, doctores: activos }).map((d) => ({ dia: d.dia, abierto: enHoras(d.abierto) }));
+    exigir(JSON.stringify(clinica.cuerpo.semana) === JSON.stringify(semanaDeLaBase), "clinica: la semana de Norte es la de sus horarios en la base", JSON.stringify(clinica.cuerpo.semana));
+    exigir(
+      JSON.stringify(clinica.cuerpo.semana?.[2]?.abierto) === JSON.stringify([{ abre: "09:00", cierra: "18:00" }]),
+      "el miércoles, de 9:00 a 18:00 (lo mismo que dice ocupados)",
+    );
+    const fechasDeLaBase = fechasDistintas({ sucursal: norte, horarios: horariosDeNorte, porFecha: porFechaDeNorte, doctores: activos, desde: hoy, dias: 30 }).map((f) => ({ fecha: f.fecha, abierto: enHoras(f.abierto) }));
+    exigir(JSON.stringify(clinica.cuerpo.fechas) === JSON.stringify(fechasDeLaBase), `clinica: los días distintos de los próximos 30 son los de la base (${fechasDeLaBase.length})`, JSON.stringify(clinica.cuerpo.fechas));
+    exigir(
+      JSON.stringify(clinica.cuerpo.fechas?.find((f: { fecha: string }) => f.fecha === cierre)?.abierto) === "[]" &&
+        JSON.stringify(clinica.cuerpo.fechas?.find((f: { fecha: string }) => f.fecha === domingo)?.abierto) === JSON.stringify([{ abre: "10:00", cierra: "13:00" }]),
+      `entre ellos, el cierre de Norte del lunes ${cierre} y la apertura de Solís del domingo ${domingo}, de 10:00 a 13:00`,
+    );
+    exigir(
+      !/Ferrer|Solís|Solis|motivo/i.test(JSON.stringify(clinica.cuerpo)) && !JSON.stringify(clinica.cuerpo).includes(MOTIVO_DE_LA_PRUEBA),
+      "sin nombres de doctores ni motivos de cierre",
+    );
+    const doctorDe = (id?: string) => doctores.find((d) => d.id === id)?.nombre ?? null;
+
     const crear = (cambios: Record<string, unknown> = {}) =>
       puerta("crear", { telefono: TELEFONO, nombre: "Paciente WhatsApp (ficticia)", servicio: "limpieza", inicio: iso(10 * 60), duracion_min: 45, ...cambios });
     const primera = await crear();
@@ -171,6 +238,10 @@ async function main() {
       `select=nombre,telefono,pre_registro,creado_por&id=eq.${f1?.paciente_id}`,
     );
     exigir(pre?.pre_registro === true && pre.telefono === E164 && pre.creado_por === emitida.usuario, `el paciente nuevo entró como pre-registro, con su teléfono en E.164 (${pre?.telefono})`);
+    exigir(
+      CITA_DEL_ASISTENTE.safeParse(primera.cuerpo.cita).success && !!primera.cuerpo.cita.doctor && primera.cuerpo.cita.doctor === doctorDe(f1?.doctor_id),
+      `crear dice con qué doctor quedó (F2.2): «${primera.cuerpo.cita.doctor}», el de la cita en la base`,
+    );
 
     const otraVez = await crear();
     exigir(otraVez.cuerpo.resultado === "choque" && otraVez.cuerpo.por === "paciente", "otra vez el mismo paciente a la misma hora: choque por el paciente");
@@ -188,9 +259,16 @@ async function main() {
       JSON.stringify(buscadas.cuerpo.citas.map((c: { id: string }) => c.id).sort()) === JSON.stringify([cita1.id, f2?.id].sort()),
       "buscar: las 2 citas del teléfono (la suya y la de su hermana)",
     );
+    const doctoresDeBuscar = buscadas.cuerpo.citas.map((c: { id: string; doctor: string | null }) => c.doctor === doctorDe(c.id === cita1.id ? f1?.doctor_id : f2?.doctor_id));
+    exigir(
+      doctoresDeBuscar.length === 2 && doctoresDeBuscar.every(Boolean) && buscadas.cuerpo.citas.every((c: unknown) => CITA_DEL_ASISTENTE.safeParse(c).success),
+      "y cada una con su doctor, el de la base (con el otro doctor, la de su hermana)",
+      JSON.stringify(buscadas.cuerpo.citas.map((c: { doctor: string | null }) => c.doctor)),
+    );
     const movida = await puerta("mover", { telefono: TELEFONO, cita: cita1.id, version: 1, inicio: iso(12 * 60), duracion_min: 45 });
     const fm = await leerCita(cita1.id);
     exigir(movida.cuerpo.resultado === "listo" && fm?.version === 2 && minutoLocal(rangoDe(fm.rango)!.inicio, ZONA) === 12 * 60, "mover: a las 12:00, con la versión 2");
+    exigir(!!movida.cuerpo.cita?.doctor && movida.cuerpo.cita.doctor === doctorDe(fm?.doctor_id), `y dice con qué doctor quedó: «${movida.cuerpo.cita?.doctor}», el de la base`);
     exigir((await puerta("mover", { telefono: TELEFONO, cita: cita1.id, version: 1, inicio: iso(13 * 60), duracion_min: 45 })).cuerpo.resultado === "cambio", "con la versión vieja: «cambio», y no la toca");
     exigir((await puerta("cancelar", { telefono: TELEFONO, cita: f2?.id })).cuerpo.resultado === "listo" && (await leerCita(f2!.id))?.estado === "cancelada", "cancelar la de su hermana");
     exigir((await puerta("mover", { telefono: "5210000009999", cita: cita1.id, inicio: iso(13 * 60), duracion_min: 45 })).status === 404, "con otro teléfono, esa cita no existe: 404");
