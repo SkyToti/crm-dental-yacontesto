@@ -14,12 +14,12 @@ import type { Paciente } from "../pacientes/datos";
 import { Aviso, type DatosAviso } from "../ui/Aviso";
 import Pantalla from "../ui/PantallaCompleta";
 import { useTelefono } from "../ui/pantalla";
-import { fecha } from "../expediente/logica";
+import { fecha, fechaHora } from "../expediente/logica";
 import ArmarPresupuesto from "./ArmarPresupuesto";
 import Cobrar from "./Cobrar";
 import { catalogoDe, doctoresDe, leerCuenta, type Cuenta as DatosCuenta } from "./datos";
 import HojaPresupuesto from "./HojaPresupuesto";
-import { ESTADO_DEL_PRESUPUESTO, metodoEnFrase, saldoEnPalabras } from "./logica";
+import { ESTADO_DEL_PRESUPUESTO, metodoEnFrase, saldoEnPalabras, seConfunden } from "./logica";
 import Recibo from "./Recibo";
 
 export interface ContextoCuenta {
@@ -107,6 +107,7 @@ export default function Cuenta({ supabase, opcion, sucursal, paciente, alCerrar 
   const aArmar = vista.tipo === "armar" && vista.id ? cuenta?.presupuestos.find((p) => p.id === vista.id) : undefined;
   const cobro = vista.tipo === "cobro" ? cuenta?.cobros.find((c) => c.id === vista.id) : undefined;
   const aceptados = cuenta?.presupuestos.filter((p) => p.estado === "aceptado") ?? [];
+  const confusos = seConfunden(cuenta?.presupuestos ?? [], (p) => fecha(p.creado_en, zona));
 
   return (
     <Pantalla
@@ -160,7 +161,7 @@ export default function Cuenta({ supabase, opcion, sucursal, paciente, alCerrar 
                       {pesos(p.total)} · {ESTADO_DEL_PRESUPUESTO[p.estado]}
                     </span>
                     <span className="exp-fila-meta">
-                      {fecha(p.creado_en, zona)} · {p.partidas.length} {p.partidas.length === 1 ? "partida" : "partidas"}
+                      {(confusos.has(p.id) ? fechaHora : fecha)(p.creado_en, zona)} · {p.partidas.length} {p.partidas.length === 1 ? "partida" : "partidas"}
                       {p.estado === "aceptado" && ` · abonado ${pesos(p.pagado)}`}
                     </span>
                   </button>

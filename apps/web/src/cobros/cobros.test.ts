@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descuentoEscrito, diferenciaEnPalabras, metodoEnFrase, saldoEnPalabras, totalDelArmado, ESTADO_DEL_PRESUPUESTO } from "./logica";
+import { descuentoEscrito, diferenciaEnPalabras, metodoEnFrase, saldoEnPalabras, seConfunden, totalDelArmado, ESTADO_DEL_PRESUPUESTO } from "./logica";
 
 describe("la cuenta y la caja, en palabras", () => {
   it("el saldo dice si debe, si tiene a favor o si está al corriente", () => {
@@ -53,5 +53,18 @@ describe("la cuenta y la caja, en palabras", () => {
 
   it("cada estado del presupuesto con su nombre", () => {
     expect(ESTADO_DEL_PRESUPUESTO).toEqual({ propuesto: "Propuesto", aceptado: "Aceptado", cancelado: "Cancelado" });
+  });
+
+  it("los presupuestos del mismo día y con el mismo total se confunden: a esos se les pone la hora", () => {
+    const dia = (p: { creado_en: string }) => p.creado_en.slice(0, 10);
+    const lista = [
+      { id: "a", creado_en: "2026-10-16T21:50:00Z", total: 136500 },
+      { id: "b", creado_en: "2026-10-16T22:33:00Z", total: 136500 },
+      { id: "c", creado_en: "2026-10-16T22:40:00Z", total: 90000 },
+      { id: "d", creado_en: "2026-10-15T10:00:00Z", total: 136500 },
+    ];
+    expect([...seConfunden(lista, dia)].sort()).toEqual(["a", "b"]);
+    expect(seConfunden(lista.slice(1), dia).size).toBe(0);
+    expect(seConfunden([], dia).size).toBe(0);
   });
 });

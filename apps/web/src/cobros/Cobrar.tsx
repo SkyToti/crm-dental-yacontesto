@@ -8,10 +8,10 @@ import { METODOS, centavosDe, pesos, revisarCobro, type Metodo } from "@crm/domi
 import { Campo } from "../sesion/Acceso";
 import { marcarUso } from "../sesion/uso";
 import { Elegir } from "../ui/Elegir";
-import { fecha } from "../expediente/logica";
+import { fecha, fechaHora } from "../expediente/logica";
 import type { ContextoCuenta } from "./Cuenta";
 import { registrarPago, type Presupuesto } from "./datos";
-import { metodoEnFrase } from "./logica";
+import { metodoEnFrase, seConfunden } from "./logica";
 
 interface Props {
   ctx: ContextoCuenta;
@@ -33,6 +33,7 @@ export default function Cobrar({ ctx, aceptados, inicial, alCobrar, alCancelar }
   const [enviando, setEnviando] = useState(false);
   const zona = ctx.sucursal.zona_horaria;
   const elegido = aceptados.find((p) => p.id === presupuesto);
+  const confusos = seConfunden(aceptados, (p) => fecha(p.creado_en, zona));
 
   async function cobrar(e: FormEvent) {
     e.preventDefault();
@@ -98,11 +99,11 @@ export default function Cobrar({ ctx, aceptados, inicial, alCobrar, alCancelar }
           entrada={(p) => <input {...p} className="campo-entrada" autoComplete="off" maxLength={60} value={referencia} onChange={(e) => setReferencia(e.target.value)} />}
         />
       )}
-      <Elegir etiqueta="A qué se abona" value={presupuesto} onChange={(e) => setPresupuesto(e.target.value)}>
-        <option value="">A cuenta (sin presupuesto)</option>
+      <Elegir etiqueta="A qué presupuesto se abona" value={presupuesto} onChange={(e) => setPresupuesto(e.target.value)}>
+        <option value="">Ninguno: a cuenta</option>
         {aceptados.map((p) => (
           <option key={p.id} value={p.id}>
-            Presupuesto del {fecha(p.creado_en, zona)} · {pesos(p.total)}
+            {(confusos.has(p.id) ? fechaHora : fecha)(p.creado_en, zona)} · {pesos(p.total)}
           </option>
         ))}
       </Elegir>

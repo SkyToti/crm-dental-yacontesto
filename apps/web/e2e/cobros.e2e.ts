@@ -10,9 +10,9 @@
  * 2. Recepción de Norte (PC) recoge la firma del paciente con el ratón: queda aceptado, con su huella. Cobra 500 en
  *    efectivo y 300 con tarjeta, y 50 en efectivo que cancela con su motivo: cada recibo lo dice, el saldo de la pantalla es
  *    el de la base y el cancelado ya no cuenta.
- * 3. En «Caja», lo del corte abierto es la suma de sus cobros vigentes; recepción cuenta el efectivo y cierra: cuadra.
+ * 3. El recibo como sale en el papel (el CSS de imprimir: solo el recibo, sin botones).
+ * 4. En «Caja», lo del corte abierto es la suma de sus cobros vigentes; recepción cuenta el efectivo y cierra: cuadra.
  *    Cerrado, un cobro suyo ya no se cancela (la base contesta 55000) y el siguiente cobro abre otro corte.
- * 4. El recibo como sale en el papel (el CSS de imprimir: solo el recibo, sin botones).
  * 5. Las medidas (sin desborde, nada cortado ni encimado) de la cuenta, el presupuesto, armar, cobrar, el recibo y la caja
  *    en 1280, 1194 y 390, con capturas.
  *
@@ -205,7 +205,7 @@ async function main() {
       await forma.getByLabel("Cuánto paga").fill(monto);
       await forma.getByRole("radio", { name: metodo }).check();
       if (referencia) await forma.getByLabel(/Autorización/).fill(referencia);
-      exigir((await forma.getByLabel("A qué se abona").inputValue()) === PR, `el cobro de ${monto} va de entrada al presupuesto recién aceptado`);
+      exigir((await forma.getByLabel("A qué presupuesto se abona").inputValue()) === PR, `el cobro de ${monto} va de entrada al presupuesto recién aceptado`);
       await forma.getByRole("button", { name: "Cobrar", exact: true }).click();
       await cuenta.locator(".recibo").waitFor();
       return cuenta.locator(".recibo");
@@ -237,7 +237,7 @@ async function main() {
     exigir((await cuenta.locator(".cuenta-saldo .agenda-cifra-valor").textContent()) === saldoEnPalabras(despues.saldo).texto, `y la pantalla dice el de la base: «${saldoEnPalabras(despues.saldo).texto}»`);
 
     // ── 4. El recibo en el papel ──
-    console.log("\n4. El recibo, como sale al imprimir:");
+    console.log("\n3. El recibo, como sale al imprimir:");
     await cuenta.locator(".exp-fila", { hasText: "$500.00" }).first().click();
     await cuenta.locator(".recibo .recibo-monto", { hasText: "$500.00" }).waitFor();
     await pN.emulateMedia({ media: "print" });
@@ -256,7 +256,7 @@ async function main() {
     await pN.emulateMedia({ media: "screen" });
 
     // ── 3. La caja: el corte cuadra ──
-    console.log("\n3. Recepción abre «Caja» y cierra el corte de Norte:");
+    console.log("\n4. Recepción abre «Caja» y cierra el corte de Norte:");
     await aLaAgenda(pN);
     await pN.getByRole("button", { name: "Caja", exact: true }).click();
     const caja = pN.getByRole("dialog", { name: "Caja de Norte" });

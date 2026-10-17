@@ -31,6 +31,20 @@ const FRASE: Record<Metodo, string> = { efectivo: "en efectivo", tarjeta: "con t
 export const metodoEnFrase = (m: Metodo) => FRASE[m];
 
 /**
+ * Los presupuestos que se confunden en la cuenta y en «A qué presupuesto se abona»: el mismo día y el mismo total. A
+ * esos se les pone la hora; si no, recepción no sabría a cuál abona (lo vio una captura de F2.4: dos de $1,365.00 del
+ * 16 oct). `dia` es la fecha en la zona de la sucursal.
+ */
+export function seConfunden<T extends { id: string; total: number }>(lista: readonly T[], dia: (p: T) => string): Set<string> {
+  const porClave = new Map<string, string[]>();
+  for (const p of lista) {
+    const clave = `${dia(p)} ${p.total}`;
+    porClave.set(clave, [...(porClave.get(clave) ?? []), p.id]);
+  }
+  return new Set([...porClave.values()].filter((ids) => ids.length > 1).flat());
+}
+
+/**
  * El descuento como lo escribe quien arma el presupuesto, en centavos: en pesos («150», «$1,000.50») o en porcentaje del
  * precio («10%», «33.3 %»). Vacío es cero; lo que no se entiende (o pasa del 100 %) es null.
  */
