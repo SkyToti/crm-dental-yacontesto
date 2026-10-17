@@ -257,6 +257,75 @@ export type Database = {
         }
         Relationships: []
       }
+      cortes: {
+        Row: {
+          abierto_en: string
+          cancelados: number | null
+          cerrado_en: string | null
+          cerrado_por: string | null
+          cerro: string | null
+          cobros: number | null
+          diferencia: number | null
+          efectivo: number | null
+          efectivo_contado: number | null
+          empresa_id: string
+          id: string
+          nota: string | null
+          sucursal_id: string
+          tarjeta: number | null
+          transferencia: number | null
+        }
+        Insert: {
+          abierto_en?: string
+          cancelados?: number | null
+          cerrado_en?: string | null
+          cerrado_por?: string | null
+          cerro?: string | null
+          cobros?: number | null
+          diferencia?: number | null
+          efectivo?: number | null
+          efectivo_contado?: number | null
+          empresa_id: string
+          id?: string
+          nota?: string | null
+          sucursal_id: string
+          tarjeta?: number | null
+          transferencia?: number | null
+        }
+        Update: {
+          abierto_en?: string
+          cancelados?: number | null
+          cerrado_en?: string | null
+          cerrado_por?: string | null
+          cerro?: string | null
+          cobros?: number | null
+          diferencia?: number | null
+          efectivo?: number | null
+          efectivo_contado?: number | null
+          empresa_id?: string
+          id?: string
+          nota?: string | null
+          sucursal_id?: string
+          tarjeta?: number | null
+          transferencia?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cortes_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cortes_empresa_id_sucursal_id_fkey"
+            columns: ["empresa_id", "sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["empresa_id", "id"]
+          },
+        ]
+      }
       dias_abiertos: {
         Row: {
           abre: string
@@ -638,6 +707,304 @@ export type Database = {
           },
         ]
       }
+      pagos: {
+        Row: {
+          cancelado_en: string | null
+          cancelado_por: string | null
+          cancelo: string | null
+          corte_id: string
+          empresa_id: string
+          folio: number
+          id: string
+          metodo: Database["public"]["Enums"]["metodo_pago"]
+          monto: number
+          motivo_cancelacion: string | null
+          paciente_id: string
+          presupuesto_id: string | null
+          recibido_en: string
+          recibido_por: string | null
+          recibio: string
+          referencia: string | null
+          sucursal_id: string
+        }
+        Insert: {
+          cancelado_en?: string | null
+          cancelado_por?: string | null
+          cancelo?: string | null
+          corte_id: string
+          empresa_id: string
+          folio: number
+          id?: string
+          metodo: Database["public"]["Enums"]["metodo_pago"]
+          monto: number
+          motivo_cancelacion?: string | null
+          paciente_id: string
+          presupuesto_id?: string | null
+          recibido_en?: string
+          recibido_por?: string | null
+          recibio: string
+          referencia?: string | null
+          sucursal_id: string
+        }
+        Update: {
+          cancelado_en?: string | null
+          cancelado_por?: string | null
+          cancelo?: string | null
+          corte_id?: string
+          empresa_id?: string
+          folio?: number
+          id?: string
+          metodo?: Database["public"]["Enums"]["metodo_pago"]
+          monto?: number
+          motivo_cancelacion?: string | null
+          paciente_id?: string
+          presupuesto_id?: string | null
+          recibido_en?: string
+          recibido_por?: string | null
+          recibio?: string
+          referencia?: string | null
+          sucursal_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagos_empresa_id_paciente_id_fkey"
+            columns: ["empresa_id", "paciente_id"]
+            isOneToOne: false
+            referencedRelation: "pacientes"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "pagos_empresa_id_sucursal_id_fkey"
+            columns: ["empresa_id", "sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "pagos_paciente_id_presupuesto_id_fkey"
+            columns: ["paciente_id", "presupuesto_id"]
+            isOneToOne: false
+            referencedRelation: "presupuestos"
+            referencedColumns: ["paciente_id", "id"]
+          },
+          {
+            foreignKeyName: "pagos_sucursal_id_corte_id_fkey"
+            columns: ["sucursal_id", "corte_id"]
+            isOneToOne: false
+            referencedRelation: "cortes"
+            referencedColumns: ["sucursal_id", "id"]
+          },
+        ]
+      }
+      partidas: {
+        Row: {
+          descuento: number
+          empresa_id: string
+          id: string
+          orden: number
+          pieza: number | null
+          precio: number
+          presupuesto_id: string
+          servicio: string
+          servicio_id: string
+        }
+        Insert: {
+          descuento?: number
+          empresa_id: string
+          id?: string
+          orden: number
+          pieza?: number | null
+          precio: number
+          presupuesto_id: string
+          servicio: string
+          servicio_id: string
+        }
+        Update: {
+          descuento?: number
+          empresa_id?: string
+          id?: string
+          orden?: number
+          pieza?: number | null
+          precio?: number
+          presupuesto_id?: string
+          servicio?: string
+          servicio_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partidas_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partidas_empresa_id_presupuesto_id_fkey"
+            columns: ["empresa_id", "presupuesto_id"]
+            isOneToOne: false
+            referencedRelation: "presupuestos"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "partidas_empresa_id_servicio_id_fkey"
+            columns: ["empresa_id", "servicio_id"]
+            isOneToOne: false
+            referencedRelation: "servicios"
+            referencedColumns: ["empresa_id", "id"]
+          },
+        ]
+      }
+      presupuesto_firmas: {
+        Row: {
+          empresa_id: string
+          firmada_en: string
+          huella: string | null
+          nombre: string
+          paciente_id: string
+          parentesco: string | null
+          png: string
+          presupuesto_id: string
+          quien: string
+          recogida_por: string | null
+        }
+        Insert: {
+          empresa_id: string
+          firmada_en?: string
+          huella?: string | null
+          nombre: string
+          paciente_id: string
+          parentesco?: string | null
+          png: string
+          presupuesto_id: string
+          quien: string
+          recogida_por?: string | null
+        }
+        Update: {
+          empresa_id?: string
+          firmada_en?: string
+          huella?: string | null
+          nombre?: string
+          paciente_id?: string
+          parentesco?: string | null
+          png?: string
+          presupuesto_id?: string
+          quien?: string
+          recogida_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "presupuesto_firmas_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "presupuesto_firmas_empresa_id_presupuesto_id_fkey"
+            columns: ["empresa_id", "presupuesto_id"]
+            isOneToOne: false
+            referencedRelation: "presupuestos"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "presupuesto_firmas_paciente_id_presupuesto_id_fkey"
+            columns: ["paciente_id", "presupuesto_id"]
+            isOneToOne: false
+            referencedRelation: "presupuestos"
+            referencedColumns: ["paciente_id", "id"]
+          },
+        ]
+      }
+      presupuestos: {
+        Row: {
+          aceptado_en: string | null
+          aceptado_por: string | null
+          cancelado_en: string | null
+          cancelado_por: string | null
+          creado_en: string
+          creado_por: string | null
+          doctor_id: string | null
+          empresa_id: string
+          estado: Database["public"]["Enums"]["estado_presupuesto"]
+          id: string
+          motivo_cancelacion: string | null
+          nota: string | null
+          paciente_id: string
+          sucursal_id: string
+          version: number
+        }
+        Insert: {
+          aceptado_en?: string | null
+          aceptado_por?: string | null
+          cancelado_en?: string | null
+          cancelado_por?: string | null
+          creado_en?: string
+          creado_por?: string | null
+          doctor_id?: string | null
+          empresa_id: string
+          estado?: Database["public"]["Enums"]["estado_presupuesto"]
+          id?: string
+          motivo_cancelacion?: string | null
+          nota?: string | null
+          paciente_id: string
+          sucursal_id: string
+          version?: number
+        }
+        Update: {
+          aceptado_en?: string | null
+          aceptado_por?: string | null
+          cancelado_en?: string | null
+          cancelado_por?: string | null
+          creado_en?: string
+          creado_por?: string | null
+          doctor_id?: string | null
+          empresa_id?: string
+          estado?: Database["public"]["Enums"]["estado_presupuesto"]
+          id?: string
+          motivo_cancelacion?: string | null
+          nota?: string | null
+          paciente_id?: string
+          sucursal_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "presupuestos_empresa_id_doctor_id_fkey"
+            columns: ["empresa_id", "doctor_id"]
+            isOneToOne: false
+            referencedRelation: "doctores"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "presupuestos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "presupuestos_empresa_id_paciente_id_fkey"
+            columns: ["empresa_id", "paciente_id"]
+            isOneToOne: false
+            referencedRelation: "pacientes"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "presupuestos_empresa_id_sucursal_id_fkey"
+            columns: ["empresa_id", "sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["empresa_id", "id"]
+          },
+        ]
+      }
       restablecimientos: {
         Row: {
           empresa_id: string
@@ -786,6 +1153,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      aceptar_presupuesto: {
+        Args: { p_firma: Json; p_presupuesto: string; p_version: number }
+        Returns: string
+      }
       agendar_cita: {
         Args: {
           p_doctor: string
@@ -867,12 +1238,38 @@ export type Database = {
           version: number
         }[]
       }
+      cancelar_pago: {
+        Args: { p_motivo: string; p_pago: string }
+        Returns: string
+      }
+      cancelar_presupuesto: {
+        Args: { p_motivo?: string; p_presupuesto: string }
+        Returns: string
+      }
       catalogo_del_esquema: {
         Args: never
         Returns: {
           categoria: string
           clave: string
           definicion: string
+        }[]
+      }
+      cerrar_corte: {
+        Args: {
+          p_efectivo_contado: string
+          p_nota?: string
+          p_sucursal: string
+        }
+        Returns: {
+          cancelados: number
+          cerrado_en: string
+          cobros: number
+          corte_id: string
+          diferencia: number
+          efectivo: number
+          efectivo_contado: number
+          tarjeta: number
+          transferencia: number
         }[]
       }
       cerrar_nota: { Args: { p_firma?: Json; p_nota: string }; Returns: string }
@@ -942,6 +1339,20 @@ export type Database = {
           p_version_vista: number
         }
         Returns: number
+      }
+      guardar_presupuesto: {
+        Args: {
+          p_nota?: string
+          p_paciente: string
+          p_partidas: Json
+          p_presupuesto: string
+          p_sucursal: string
+          p_version?: number
+        }
+        Returns: {
+          presupuesto_id: string
+          version: number
+        }[]
       }
       huellas_de_las_firmas: {
         Args: never
@@ -1051,7 +1462,51 @@ export type Database = {
         Args: { p_apartar: boolean; p_cita: string; p_version: number }
         Returns: string
       }
+      registrar_pago: {
+        Args: {
+          p_metodo: Database["public"]["Enums"]["metodo_pago"]
+          p_monto: string
+          p_paciente: string
+          p_presupuesto?: string
+          p_referencia?: string
+          p_sucursal: string
+        }
+        Returns: {
+          corte_id: string
+          folio: number
+          pago_id: string
+          recibido_en: string
+        }[]
+      }
       reiniciar_la_demostracion: { Args: never; Returns: string }
+      saldo_del_paciente: {
+        Args: { p_paciente: string }
+        Returns: {
+          aceptado: number
+          pagado: number
+          saldo: number
+        }[]
+      }
+      totales_de_presupuestos: {
+        Args: { p_paciente: string }
+        Returns: {
+          descuento: number
+          pagado: number
+          presupuesto_id: string
+          subtotal: number
+          total: number
+        }[]
+      }
+      totales_del_corte: {
+        Args: { p_corte: string }
+        Returns: {
+          cancelados: number
+          cobros: number
+          efectivo: number
+          tarjeta: number
+          transferencia: number
+        }[]
+      }
     }
     Enums: {
       confirmacion_cita: "confirmada" | "no_puede"
@@ -1061,6 +1516,8 @@ export type Database = {
         | "atendida"
         | "no_llego"
         | "cancelada"
+      estado_presupuesto: "propuesto" | "aceptado" | "cancelado"
+      metodo_pago: "efectivo" | "tarjeta" | "transferencia"
       origen_cita: "recepcion" | "doctor" | "whatsapp"
       puesto: "dueno" | "doctor" | "recepcion" | "asistente"
     }
@@ -1198,6 +1655,8 @@ export const Constants = {
         "no_llego",
         "cancelada",
       ],
+      estado_presupuesto: ["propuesto", "aceptado", "cancelado"],
+      metodo_pago: ["efectivo", "tarjeta", "transferencia"],
       origen_cita: ["recepcion", "doctor", "whatsapp"],
       puesto: ["dueno", "doctor", "recepcion", "asistente"],
     },

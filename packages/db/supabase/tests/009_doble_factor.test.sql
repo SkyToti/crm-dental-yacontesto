@@ -2,17 +2,19 @@
 -- dice que ya pasó el segundo factor (aal2) y ya no trae la contraseña temporal. Si no: con solo la
 -- contraseña (aal1), con un token sin ese dato o con la contraseña temporal, cada puesto ve 0 filas en cada
 -- tabla de public, no abre el expediente y no escribe. Lo exigen las funciones de permisos de privado y las
--- dos reglas de «solo su renglón». Datos ficticios (pruebas/escenario.sql).
+-- dos reglas de «solo su renglón». Datos ficticios (pruebas/escenario.sql; desde F2.4, con su dinero).
 begin;
 select plan(36);
 select pruebas.escenario();
+select pruebas.dinero();
 
 -- Las tablas de public, exactas: una tabla nueva hace fallar la primera aserción hasta que alguien la
--- agregue aquí, y desde ese momento todas las de abajo la revisan solas.
+-- agregue aquí, y desde ese momento todas las de abajo la revisan solas. Desde F2.4, 22: los presupuestos, sus
+-- partidas y sus firmas, los cobros y los cortes.
 create function pruebas.tablas() returns text[] language sql immutable as $$
-  select array['bitacora', 'cambios_de_sucursal', 'citas', 'consultas', 'dias_abiertos', 'dias_cerrados', 'doctores', 'empresas',
-               'horarios_doctor', 'llaves_asistente', 'miembro_sucursales', 'miembros', 'pacientes', 'restablecimientos', 'servicios',
-               'sillones', 'sucursales']
+  select array['bitacora', 'cambios_de_sucursal', 'citas', 'consultas', 'cortes', 'dias_abiertos', 'dias_cerrados', 'doctores',
+               'empresas', 'horarios_doctor', 'llaves_asistente', 'miembro_sucursales', 'miembros', 'pacientes', 'pagos', 'partidas',
+               'presupuesto_firmas', 'presupuestos', 'restablecimientos', 'servicios', 'sillones', 'sucursales']
 $$;
 -- Cuántas filas ve, en cada tabla, quien esté «del otro lado» en ese momento
 create function pruebas.filas_por_tabla() returns table (tabla text, filas bigint) language plpgsql as $$
@@ -34,7 +36,7 @@ select set_eq(
   'la lista de tablas de public está completa'
 );
 
--- ── Que lo de abajo no pase en vacío: con la sesión completa, la dueña ve filas en las 17 tablas ─────
+-- ── Que lo de abajo no pase en vacío: con la sesión completa, la dueña ve filas en las 22 tablas ─────
 select pruebas.como(pruebas.id('doctor_a_centro'));
 select lives_ok($$select privado.leer_notas(pruebas.id('paciente_a_1'))$$,
   'con aal2, el doctor abre el expediente (y deja su renglón en consultas)');

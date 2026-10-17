@@ -6,8 +6,9 @@
 -- otra empresa, todo sigue igual: ni la llave maestra ni la secreta borran lo cerrado. La bitácora y las consultas no se
 -- borran nunca, tampoco en la demo. Datos ficticios.
 begin;
-select plan(32);
+select plan(37);
 select pruebas.escenario();
+select pruebas.dinero();
 select pruebas.nombrar(n, gen_random_uuid())
 from unnest(array['demo', 'demo_centro', 'demo_dr', 'demo_paciente', 'demo_nota', 'demo_historia', 'demo_marca',
                   'demo_consentimiento', 'demo_firma', 'demo_doctor_usuario', 'otra_demo', 'a_nota', 'a_firma']) n;
@@ -62,6 +63,27 @@ values (pruebas.id('demo_consentimiento'), pruebas.id('demo'), pruebas.id('demo_
 insert into public.consultas (empresa_id, paciente_id, usuario_id, puesto, que)
 values (pruebas.id('demo'), pruebas.id('demo_paciente'), pruebas.id('demo_doctor_usuario'), 'doctor', 'notas');
 
+-- y su dinero (F2.4): un presupuesto aceptado con su firma, un cobro en un corte ya cerrado y otro, cancelado, en el abierto
+insert into pruebas.ids (nombre) values ('demo_servicio'), ('demo_presupuesto'), ('demo_pago_1'), ('demo_pago_2');
+insert into public.servicios (id, empresa_id, nombre, duracion_min, precio)
+values (pruebas.id('demo_servicio'), pruebas.id('demo'), 'Limpieza (ficticia)', 45, 500);
+insert into public.presupuestos (id, empresa_id, paciente_id, sucursal_id)
+values (pruebas.id('demo_presupuesto'), pruebas.id('demo'), pruebas.id('demo_paciente'), pruebas.id('demo_centro'));
+insert into public.partidas (empresa_id, presupuesto_id, orden, servicio_id)
+values (pruebas.id('demo'), pruebas.id('demo_presupuesto'), 1, pruebas.id('demo_servicio'));
+insert into public.presupuesto_firmas (presupuesto_id, empresa_id, paciente_id, quien, nombre, png)
+values (pruebas.id('demo_presupuesto'), pruebas.id('demo'), pruebas.id('demo_paciente'), 'paciente', 'Paciente de demo (ficticio)',
+        decode(pruebas.png(), 'base64'));
+update public.presupuestos set estado = 'aceptado', aceptado_en = now() where id = pruebas.id('demo_presupuesto');
+insert into public.pagos (id, empresa_id, sucursal_id, paciente_id, presupuesto_id, monto, metodo, recibio)
+values (pruebas.id('demo_pago_1'), pruebas.id('demo'), pruebas.id('demo_centro'), pruebas.id('demo_paciente'), pruebas.id('demo_presupuesto'),
+        300, 'efectivo', 'Recepción de demo (ficticia)');
+update public.cortes set cerrado_en = now(), efectivo_contado = 300 where empresa_id = pruebas.id('demo') and cerrado_en is null;
+insert into public.pagos (id, empresa_id, sucursal_id, paciente_id, monto, metodo, recibio)
+values (pruebas.id('demo_pago_2'), pruebas.id('demo'), pruebas.id('demo_centro'), pruebas.id('demo_paciente'), 200, 'tarjeta',
+        'Recepción de demo (ficticia)');
+update public.pagos set cancelado_en = now(), motivo_cancelacion = 'Prueba de la demo (ficticia)' where id = pruebas.id('demo_pago_2');
+
 -- y una clínica real, con su nota cerrada y su firma
 insert into clinico.notas (id, empresa_id, paciente_id, sucursal_id, doctor_id, autor_id, texto)
 values (pruebas.id('a_nota'), pruebas.id('empresa_a'), pruebas.id('paciente_a_2'), pruebas.id('a_centro'), pruebas.id('dr_centro'),
@@ -80,6 +102,8 @@ select throws_ok($$delete from public.empresas where id = pruebas.id('demo')$$, 
 select set_config('crm.borrando_demostracion', '', true);
 select throws_ok($$delete from storage.objects where name = pruebas.ruta('demo', 'demo_paciente', 'demo_firma')$$, '42501', null,
   'ni sus firmas en Storage');
+select throws_ok($$delete from public.pagos where id = pruebas.id('demo_pago_1')$$, 'P0001', null,
+  'ni un cobro de la demo se borra sin su puerta (F2.4)');
 
 -- ── Con la llave secreta, en una clínica real: nada cambia ───────────────────────────────────────────
 select pg_temp.con_la_llave_secreta();
@@ -89,6 +113,8 @@ select throws_ok($$delete from public.empresas where id = pruebas.id('empresa_a'
   'una clínica real con expediente no se borra ni con la llave secreta');
 select throws_ok($$delete from storage.objects where name = pruebas.ruta('empresa_a', 'paciente_a_2', 'a_firma')$$, '42501', null,
   'ni sus firmas en Storage');
+select throws_ok($$delete from public.pagos where id = pruebas.id('pago_a_norte_1')$$, '42501', null,
+  'ni sus cobros: la llave secreta no tiene ese permiso (F2.4)');
 select throws_ok($$update public.empresas set demostracion = false where id = pruebas.id('demo')$$, '42501', null,
   'ni le quita el sello a la demo');
 select throws_ok($$delete from public.empresas where id = pruebas.id('demo')$$, 'P0001', null,
@@ -108,12 +134,22 @@ select is(
     + (select count(*)::int from clinico.consentimientos where empresa_id = pruebas.id('demo')),
   0, 'ni su historia, su odontograma ni sus consentimientos');
 select is((select count(*)::int from public.pacientes where empresa_id = pruebas.id('demo')), 0, 'ni sus pacientes');
+select is(
+  (select count(*)::int from public.presupuestos where empresa_id = pruebas.id('demo'))
+    + (select count(*)::int from public.partidas where empresa_id = pruebas.id('demo'))
+    + (select count(*)::int from public.presupuesto_firmas where empresa_id = pruebas.id('demo'))
+    + (select count(*)::int from public.pagos where empresa_id = pruebas.id('demo'))
+    + (select count(*)::int from public.cortes where empresa_id = pruebas.id('demo')),
+  0, 'ni su dinero: presupuestos, firmas, cobros (también el cancelado) y cortes (también el cerrado)');
+select ok((select count(*) from public.bitacora where empresa_id = pruebas.id('demo') and tabla = 'public.pagos' and operacion = 'baja') = 2,
+  'la bitácora se queda con la baja de sus dos cobros');
 select ok((select count(*) from public.bitacora where empresa_id = pruebas.id('demo') and tabla = 'clinico.notas' and operacion = 'baja') = 1,
   'la bitácora se queda, con la baja de la nota anotada');
 select is((select count(*)::int from public.consultas where empresa_id = pruebas.id('demo')), 1,
   'y quién abrió su expediente, también');
 
 -- La clínica real sigue intacta
+select is((select count(*)::int from public.pagos where empresa_id = pruebas.id('empresa_a')), 4, 'sus cobros siguen ahí');
 select is((select estado from clinico.notas where id = pruebas.id('a_nota')), 'cerrada', 'la nota de la clínica real sigue ahí, cerrada');
 select throws_ok($$delete from clinico.notas where id = pruebas.id('a_nota')$$, 'P0001', null, 'y no se borra');
 set constraints all immediate; -- la revisión diferida de las firmas pendiente choca con truncate (55006), como en 1.6

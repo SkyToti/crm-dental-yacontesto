@@ -199,3 +199,82 @@ create function pruebas.ruta(p_empresa text, p_paciente text, p_firma text) retu
   select pruebas.id(p_empresa) || '/' || pruebas.id(p_paciente) || '/' || pruebas.id(p_firma) || '.png'
 $$;
 grant execute on function pruebas.ruta(text, text, text) to anon, authenticated, service_role;
+
+-- Una firma de mentira para las pruebas: lo que la base revisa de un PNG (su firma de 8 bytes) y algo de tinta, en base64,
+-- como la manda la app (F2.4)
+create function pruebas.png() returns text language sql immutable as $$
+  select encode('\x89504e470d0a1a0a'::bytea || convert_to('firma de ejemplo (ficticia)', 'UTF8'), 'base64')
+$$;
+grant execute on function pruebas.png() to anon, authenticated, service_role;
+
+-- El dinero del escenario (F2.4; docs/decisiones/0017). Aparte de pruebas.escenario(): lo arman las pruebas que lo usan.
+-- Se carga directo, como postgres; los disparadores ponen lo que pone la base (el precio de cada partida, el folio, el
+-- corte y sus totales). Datos ficticios:
+--   A: el presupuesto de Ana, aceptado con su firma (una resina en el 16 con 100 de descuento y una limpieza: 1,400); el
+--      de Luis, propuesto (una corona en el 26 con 500 de descuento: 4,000). En Centro, un corte cerrado (500 en efectivo y
+--      300 con tarjeta, a su presupuesto; contó 500) y uno abierto (200 por transferencia, a cuenta); en Norte, uno abierto
+--      (150 en efectivo de Luis, a cuenta: un anticipo). Ana debe 400; Luis tiene 150 a favor.
+--   B: el presupuesto de Marta, aceptado (una limpieza, 650), pagado en efectivo en Sur, en su corte abierto.
+-- El id de un nombre que se dio dentro de la misma función: pruebas.id() es STABLE y en el WHERE de un UPDATE (o de un
+-- subselect) no ve lo que la función acaba de insertar en pruebas.ids (lo encontró F2.4); este es VOLATILE y sí lo ve
+create function pruebas.nuevo(p_nombre text) returns uuid language sql volatile as $$
+  select i.id from pruebas.ids i where i.nombre = p_nombre
+$$;
+
+create function pruebas.dinero() returns void language plpgsql as $$
+begin
+  insert into pruebas.ids (nombre) values
+    ('resina_a'), ('corona_a'), ('presupuesto_a_1'), ('presupuesto_a_2'), ('presupuesto_b_1'),
+    ('pago_a_centro_1'), ('pago_a_centro_2'), ('pago_a_centro_3'), ('pago_a_norte_1'), ('pago_b_1');
+
+  -- El nombre con que firman los recibos
+  update public.miembros set nombre = 'Dueña A (ficticia)' where usuario_id = pruebas.id('duena_a');
+  update public.miembros set nombre = 'Rocío Recepción (ficticia)' where usuario_id = pruebas.id('recepcion_a_norte');
+  update public.miembros set nombre = 'Recepción B (ficticia)' where usuario_id = pruebas.id('recepcion_b');
+
+  insert into public.servicios (id, empresa_id, nombre, duracion_min, precio) values
+    (pruebas.id('resina_a'), pruebas.id('empresa_a'), 'Resina', 60, 900),
+    (pruebas.id('corona_a'), pruebas.id('empresa_a'), 'Corona de zirconia', 90, 4500);
+
+  insert into public.presupuestos (id, empresa_id, paciente_id, sucursal_id, doctor_id, creado_por) values
+    (pruebas.id('presupuesto_a_1'), pruebas.id('empresa_a'), pruebas.id('paciente_a_1'), pruebas.id('a_centro'),
+     pruebas.id('dr_centro'), pruebas.id('doctor_a_centro')),
+    (pruebas.id('presupuesto_a_2'), pruebas.id('empresa_a'), pruebas.id('paciente_a_2'), pruebas.id('a_norte'),
+     pruebas.id('dra_rota'), pruebas.id('doctora_a_rota')),
+    (pruebas.id('presupuesto_b_1'), pruebas.id('empresa_b'), pruebas.id('paciente_b_1'), pruebas.id('b_sur'), pruebas.id('dr_b'), null);
+  insert into public.partidas (empresa_id, presupuesto_id, orden, servicio_id, pieza, descuento) values
+    (pruebas.id('empresa_a'), pruebas.id('presupuesto_a_1'), 1, pruebas.id('resina_a'), 16, 100),
+    (pruebas.id('empresa_a'), pruebas.id('presupuesto_a_1'), 2, pruebas.id('limpieza_a'), null, 0),
+    (pruebas.id('empresa_a'), pruebas.id('presupuesto_a_2'), 1, pruebas.id('corona_a'), 26, 500),
+    (pruebas.id('empresa_b'), pruebas.id('presupuesto_b_1'), 1, pruebas.id('limpieza_b'), null, 0);
+  insert into public.presupuesto_firmas (presupuesto_id, empresa_id, paciente_id, quien, nombre, png, recogida_por) values
+    (pruebas.id('presupuesto_a_1'), pruebas.id('empresa_a'), pruebas.id('paciente_a_1'), 'paciente', 'Ana González Ruiz',
+     decode(pruebas.png(), 'base64'), pruebas.id('doctor_a_centro')),
+    (pruebas.id('presupuesto_b_1'), pruebas.id('empresa_b'), pruebas.id('paciente_b_1'), 'paciente', 'Marta Díaz León',
+     decode(pruebas.png(), 'base64'), null);
+  update public.presupuestos set estado = 'aceptado', aceptado_en = now(), aceptado_por = creado_por
+  where id in (select i.id from pruebas.ids i where i.nombre in ('presupuesto_a_1', 'presupuesto_b_1'));
+
+  -- Centro: dos cobros y su corte, cerrado; luego otro cobro abre el siguiente
+  insert into public.pagos (id, empresa_id, sucursal_id, paciente_id, presupuesto_id, monto, metodo, referencia, recibido_por, recibio) values
+    (pruebas.id('pago_a_centro_1'), pruebas.id('empresa_a'), pruebas.id('a_centro'), pruebas.id('paciente_a_1'),
+     pruebas.id('presupuesto_a_1'), 500, 'efectivo', null, pruebas.id('duena_a'), 'Dueña A (ficticia)'),
+    (pruebas.id('pago_a_centro_2'), pruebas.id('empresa_a'), pruebas.id('a_centro'), pruebas.id('paciente_a_1'),
+     pruebas.id('presupuesto_a_1'), 300, 'tarjeta', 'Aut. 123456 (ejemplo)', pruebas.id('duena_a'), 'Dueña A (ficticia)');
+  update public.cortes set cerrado_en = now(), cerrado_por = pruebas.id('duena_a'), cerro = 'Dueña A (ficticia)',
+         efectivo = 0, tarjeta = 0, transferencia = 0, cobros = 0, cancelados = 0, efectivo_contado = 500
+  where sucursal_id = pruebas.id('a_centro') and cerrado_en is null;
+  perform pruebas.nombrar('corte_a_centro_cerrado', (select corte_id from public.pagos where id = pruebas.nuevo('pago_a_centro_1')));
+
+  insert into public.pagos (id, empresa_id, sucursal_id, paciente_id, presupuesto_id, monto, metodo, referencia, recibido_por, recibio) values
+    (pruebas.id('pago_a_centro_3'), pruebas.id('empresa_a'), pruebas.id('a_centro'), pruebas.id('paciente_a_1'), null,
+     200, 'transferencia', 'SPEI (ejemplo)', pruebas.id('duena_a'), 'Dueña A (ficticia)'),
+    (pruebas.id('pago_a_norte_1'), pruebas.id('empresa_a'), pruebas.id('a_norte'), pruebas.id('paciente_a_2'), null,
+     150, 'efectivo', null, pruebas.id('recepcion_a_norte'), 'Rocío Recepción (ficticia)'),
+    (pruebas.id('pago_b_1'), pruebas.id('empresa_b'), pruebas.id('b_sur'), pruebas.id('paciente_b_1'), pruebas.id('presupuesto_b_1'),
+     650, 'efectivo', null, pruebas.id('recepcion_b'), 'Recepción B (ficticia)');
+  perform pruebas.nombrar('corte_a_centro', (select corte_id from public.pagos where id = pruebas.nuevo('pago_a_centro_3')));
+  perform pruebas.nombrar('corte_a_norte', (select corte_id from public.pagos where id = pruebas.nuevo('pago_a_norte_1')));
+  perform pruebas.nombrar('corte_b_sur', (select corte_id from public.pagos where id = pruebas.nuevo('pago_b_1')));
+end
+$$;

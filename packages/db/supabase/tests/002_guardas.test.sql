@@ -3,7 +3,7 @@
 -- «Nuestros esquemas»: public (el que expone la API), privado (funciones, fuera de la API) y clinico (el
 -- expediente, fuera de la API).
 begin;
-select plan(15);
+select plan(16);
 
 select is_empty(
   $$select n.nspname || '.' || c.relname
@@ -108,7 +108,16 @@ select set_eq(
     -- citas de mañana con el teléfono y el primer nombre (solo el asistente). Las de privado corren con privilegios y
     -- revisan el puesto; las de public son su envoltura
     ('privado.confirmar_cita'), ('privado.recordatorio_de_cita'), ('privado.citas_por_recordar'),
-    ('public.confirmar_cita'), ('public.recordatorio_de_cita'), ('public.citas_por_recordar')$$,
+    ('public.confirmar_cita'), ('public.recordatorio_de_cita'), ('public.citas_por_recordar'),
+    -- presupuestos y cobros (F2.4): armar, aceptar con la firma y cancelar un presupuesto; cobrar, cancelar un cobro y cerrar
+    -- el corte. Las de privado corren con privilegios y revisan el puesto (D6); las de public son su envoltura. Y las que
+    -- leen el saldo, los totales de cada presupuesto y los de un corte, con los permisos de quien llama (las sumas de un
+    -- corte, también para el disparador que lo cierra)
+    ('privado.guardar_presupuesto'), ('privado.aceptar_presupuesto'), ('privado.cancelar_presupuesto'),
+    ('privado.registrar_pago'), ('privado.cancelar_pago'), ('privado.cerrar_corte'), ('privado.sumas_del_corte'),
+    ('public.guardar_presupuesto'), ('public.aceptar_presupuesto'), ('public.cancelar_presupuesto'),
+    ('public.registrar_pago'), ('public.cancelar_pago'), ('public.cerrar_corte'),
+    ('public.saldo_del_paciente'), ('public.totales_de_presupuestos'), ('public.totales_del_corte')$$,
   'authenticated ejecuta justo las funciones de su lista'
 );
 select set_eq(
@@ -135,7 +144,12 @@ select set_eq(
     -- el expediente; la de public es su envoltura)
     ('privado.huellas_de_las_firmas'), ('public.huellas_de_las_firmas'),
     -- (F2.3) el disparador que borra la confirmación y el recordatorio de una cita que se mueve o se cancela
-    ('privado.olvidar_confirmacion')$$,
+    ('privado.olvidar_confirmacion'),
+    -- (F2.4) el dinero: leer pesos escritos como texto, el nombre con que firma un recibo, el cerrojo de la caja de una
+    -- sucursal y los disparadores que cuidan presupuestos, partidas, firmas, cobros y cortes
+    ('privado.dinero'), ('privado.nombre_en'), ('privado.cerrojo_de_caja'), ('privado.cuidar_presupuesto'),
+    ('privado.cuidar_partida'), ('privado.cuidar_firma_de_presupuesto'), ('privado.sellar_pago'), ('privado.cuidar_pago'),
+    ('privado.cuidar_corte')$$,
   'las funciones internas son justo estas: nadie de la API las ejecuta'
 );
 
@@ -163,6 +177,17 @@ select is_empty(
     cross join (values ('insert'), ('update'), ('delete'), ('truncate')) p (permiso)
     where has_table_privilege(r.rol, t.tabla, p.permiso)$$,
   'en la bitácora y en las consultas nadie escribe, cambia, borra ni vacía: solo los disparadores y las funciones'
+);
+
+-- El dinero (F2.4): nadie de la API escribe directo, ni la llave secreta. Solo las funciones, que revisan el puesto (D6)
+select is_empty(
+  $$select r.rol || ' ' || p.permiso || ' ' || t.tabla
+    from (values ('anon'), ('authenticated'), ('service_role')) r (rol)
+    cross join (values ('public.presupuestos'), ('public.partidas'), ('public.presupuesto_firmas'), ('public.pagos'),
+                       ('public.cortes')) t (tabla)
+    cross join (values ('insert'), ('update'), ('delete'), ('truncate')) p (permiso)
+    where has_table_privilege(r.rol, t.tabla, p.permiso)$$,
+  'en presupuestos, partidas, firmas, cobros y cortes nadie de la API escribe, cambia, borra ni vacía: solo las funciones'
 );
 
 -- Multiempresa (CLAUDE.md, invariante 1)

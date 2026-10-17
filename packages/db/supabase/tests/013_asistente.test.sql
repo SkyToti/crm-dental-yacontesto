@@ -8,7 +8,7 @@
 -- mismo nombre es el mismo paciente; si no lo hay, entra un pre-registro) y las próximas citas de un teléfono, sin
 -- nombres. Datos ficticios (pruebas/escenario.sql): la llave del asistente de Centro de la empresa A.
 begin;
-select plan(62);
+select plan(65);
 select pruebas.escenario();
 
 -- Un lunes de dentro de unas semanas, a una hora de Cuernavaca: las citas de un teléfono son las de hoy en adelante,
@@ -231,6 +231,19 @@ select results_eq($$select cita_id from public.citas_por_recordar(pruebas.id('em
 select results_eq($$select resultado from public.confirmar_cita(pruebas.id('manana_carla'), 1, 'confirmada')$$, $$values ('listo'::text)$$,
   'Carla confirma por WhatsApp');
 select is_empty($$select 1 from public.citas_por_recordar(pruebas.id('empresa_a'))$$, 'y la que ya confirmó, tampoco');
+
+-- ── El dinero (F2.4; docs/decisiones/0017): la frontera no crece. Ni presupuestos, ni cobros, ni saldos, ni la caja ──
+select pruebas.como_postgres();
+select pruebas.dinero();
+select pruebas.como(pruebas.id('asistente_a_centro'));
+select is_empty(
+  $$select 'presupuestos' from public.presupuestos union all select 'partidas' from public.partidas
+    union all select 'firmas' from public.presupuesto_firmas union all select 'pagos' from public.pagos
+    union all select 'cortes' from public.cortes$$,
+  'el asistente no ve dinero: ni presupuestos, ni sus firmas, ni cobros, ni cortes');
+select throws_ok($$select * from public.saldo_del_paciente(pruebas.id('paciente_a_1'))$$, '42501', null, 'ni pide un saldo');
+select throws_ok($$select * from public.registrar_pago(pruebas.id('paciente_a_1'), pruebas.id('a_centro'), '100.00', 'efectivo')$$,
+  '42501', null, 'ni cobra');
 
 -- ── La dueña revoca la llave: la cuenta se apaga en la base, y la llave no revive ────────────────────
 select pruebas.como(pruebas.id('duena_a'));
