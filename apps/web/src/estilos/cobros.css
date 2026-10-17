@@ -20,6 +20,11 @@
 /* ── La lista: presupuestos y cobros ──────────────────────────────────────────────────────────────── */
 .cuenta-lista-col {
   overflow-y: auto;
+  /* la columna se desplaza, así que recorta lo que se sale de ella: el anillo de 1 px del botón principal y el del foco
+     (4.5 px) se cortaban en el borde (lo vio la captura del iPhone de F2.4). El margen interior les da lugar y el negativo
+     deja todo donde estaba */
+  padding: 6px 6px 0;
+  margin: -6px -6px 0;
 }
 .cuenta-seccion {
   margin: var(--e2) 0 0;
@@ -163,6 +168,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  /* el renglón se acomoda al ancho de la hoja, no al de la pantalla: en el iPad vertical la hoja es angosta y el servicio se
+     aplastaba a casi nada (lo vieron las capturas del recorrido de F2.4; las medidas no, porque no desborda) */
+  container-type: inline-size;
 }
 .armar-renglon {
   display: grid;
@@ -172,11 +180,13 @@
   padding-bottom: var(--e3);
   border-bottom: var(--trazo) solid var(--linea);
 }
-.agenda[data-telefono] .armar-renglon {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-.agenda[data-telefono] .armar-renglon > .agenda-campo {
-  grid-column: 1 / -1;
+@container (max-width: 560px) {
+  .armar-renglon {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .armar-renglon > .agenda-campo {
+    grid-column: 1 / -1;
+  }
 }
 .armar-error {
   grid-column: 1 / -1;

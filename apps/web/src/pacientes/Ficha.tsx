@@ -166,15 +166,16 @@ export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucurs
             Expediente
           </motion.button>
         )}
-        {alCuenta && (
-          <motion.button layoutId="cuenta" type="button" className="agenda-accion" data-secundaria={alExpediente ? true : undefined} onClick={alCuenta}>
-            Cuenta
-          </motion.button>
-        )}
         {alAgendar && (
-          <button type="button" className="agenda-accion" data-secundaria={alExpediente || alCuenta ? true : undefined} onClick={alAgendar}>
+          <button type="button" className="agenda-accion" data-secundaria={alExpediente ? true : undefined} onClick={alAgendar}>
             Agendar cita
           </button>
+        )}
+        {/* la cuenta (F2.4) va después: el doctor conserva «Expediente» como principal y recepción, «Agendar cita» */}
+        {alCuenta && (
+          <motion.button layoutId="cuenta" type="button" className="agenda-accion" data-secundaria={alExpediente || alAgendar ? true : undefined} onClick={alCuenta}>
+            Cuenta
+          </motion.button>
         )}
         <button type="button" className="agenda-accion" data-secundaria={alAgendar || alExpediente || alCuenta ? true : undefined} onClick={alEditar}>
           Editar sus datos

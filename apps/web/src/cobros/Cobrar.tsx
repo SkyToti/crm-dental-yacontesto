@@ -32,6 +32,7 @@ export default function Cobrar({ ctx, aceptados, inicial, alCobrar, alCancelar }
   const [general, setGeneral] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const zona = ctx.sucursal.zona_horaria;
+  const elegido = aceptados.find((p) => p.id === presupuesto);
 
   async function cobrar(e: FormEvent) {
     e.preventDefault();
@@ -101,10 +102,15 @@ export default function Cobrar({ ctx, aceptados, inicial, alCobrar, alCancelar }
         <option value="">A cuenta (sin presupuesto)</option>
         {aceptados.map((p) => (
           <option key={p.id} value={p.id}>
-            Presupuesto del {fecha(p.creado_en, zona)} · {pesos(p.total)} · abonado {pesos(p.pagado)}
+            Presupuesto del {fecha(p.creado_en, zona)} · {pesos(p.total)}
           </option>
         ))}
       </Elegir>
+      {elegido && (
+        <p className="campo-ayuda">
+          Abonado: {pesos(elegido.pagado)} · {elegido.total > elegido.pagado ? `le faltan ${pesos(elegido.total - elegido.pagado)}` : "ya está pagado"}
+        </p>
+      )}
       {general && (
         <p className="campo-error" role="alert">
           {general}
