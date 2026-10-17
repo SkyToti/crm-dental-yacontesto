@@ -1,6 +1,6 @@
 # 0005 · La matriz de permisos: quién ve y quién cambia qué
 
-**Fecha:** 7-oct-2026 · **Estado:** vigente (la aprobó Diego antes de escribir la subfase 1.1; el alta de personal entró en 1.2, también aprobada por él; desde F2.1, el aviso de privacidad del dueño y los días cerrados y abiertos, con el plan de F2.1 que aprobó Diego el 16-oct: `docs/decisiones/0014`)
+**Fecha:** 7-oct-2026 · **Estado:** vigente (la aprobó Diego antes de escribir la subfase 1.1; el alta de personal entró en 1.2, también aprobada por él; desde F2.1, el aviso de privacidad del dueño y los días cerrados y abiertos, con el plan de F2.1 que aprobó Diego el 16-oct: `docs/decisiones/0014`; desde F2.4, el dinero, con D6 de Diego del 16-oct, la opción A: `docs/decisiones/0017`)
 
 ## Contexto
 
@@ -37,6 +37,19 @@
 | citas | L A C (S) | L A C (S) | L A C (S) | L A C (S): agenda, mueve y cancela, solo dentro del horario del doctor (desde 1.4); no puede marcar «en sillón», «atendida» ni «no llegó» |
 | bitácora | L (E) | — | — | — |
 | consultas | L (E) | — | — | — |
+
+**El dinero** (F2.4, D6; en `public`, con reglas por fila de lectura; nadie de la API escribe, ni la llave secreta: solo las funciones, `docs/decisiones/0017`):
+
+| | Dueño | Doctor | Recepción | Asistente |
+|---|---|---|---|---|
+| presupuestos, partidas, presupuesto_firmas y pagos | L (E) | L (E) | L (E) | — |
+| cortes (la caja) | L (S) | — | L (S) | — |
+| armar un presupuesto y dar descuento (`guardar_presupuesto`) | sí | sí, en sus sucursales | no | no |
+| registrar que el paciente lo acepta, con su firma (`aceptar_presupuesto`) | sí | sí | sí | no |
+| descartar uno propuesto / cancelar uno aceptado (`cancelar_presupuesto`) | los dos, el aceptado con su motivo | el propuesto, en sus sucursales | no | no |
+| cobrar (`registrar_pago`) | sí | no | sí, en sus sucursales | no |
+| cancelar un cobro, con su motivo, mientras su corte siga abierto (`cancelar_pago`) | sí | no | sí, en sus sucursales | no |
+| cerrar el corte (`cerrar_corte`) | sí | no | sí, en sus sucursales | no |
 
 **Expediente** (esquema `clinico`; la API no lo ve y solo se entra por funciones de `privado`):
 
@@ -78,7 +91,7 @@
 
 ## Consecuencias
 
-- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente`, `007_bitacora_y_consultas`; desde 1.2, `009_doble_factor` y `010_alta_de_personal`; desde 1.3, `011_busqueda_y_duplicados`; desde 1.4, `012_agenda`; y desde F2.1, `020_aviso_de_privacidad` (el permiso del dueño), `023_por_fecha`, `024_motivo_de_cancelacion` y `025_sucursales`.
+- **La matriz está escrita como pruebas pgTAP:** `003_lecturas_por_puesto`, `004_escrituras_por_puesto`, `006_expediente`, `007_bitacora_y_consultas`; desde 1.2, `009_doble_factor` y `010_alta_de_personal`; desde 1.3, `011_busqueda_y_duplicados`; desde 1.4, `012_agenda`; y desde F2.1, `020_aviso_de_privacidad` (el permiso del dueño), `023_por_fecha`, `024_motivo_de_cancelacion` y `025_sucursales`; desde F2.4, `027_presupuestos_y_cobros` (lo de D6, puesto por puesto) y `013_asistente` (el asistente no ve dinero).
   - Cambiar un permiso es cambiar su prueba primero.
   - El 7-oct se comprobó que las pruebas vigilan de verdad: se rompieron a propósito cinco reglas, una por una, y cada vez se puso roja la prueba que le tocaba.
 - **Un intento de lectura negado no queda en `consultas`:** PostgreSQL deshace todo lo que hizo una función que truena. Anotar los intentos y avisar de las lecturas masivas es el control P1-9 de REVISION-STACK, para después.
