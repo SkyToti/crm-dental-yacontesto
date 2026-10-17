@@ -16,6 +16,8 @@ export interface Pantalla {
 }
 
 export const PACIENTE_DEL_EXPEDIENTE = "Paciente del expediente (ficticio)";
+/** El paciente de e2e:cobros (F2.4): sus presupuestos y sus cobros se quedan de corrida en corrida */
+export const PACIENTE_DE_COBROS = "Paciente de cobros (ficticio)";
 
 /** Lo que pidió a la base ya llegó, la letra ya cargó y lo que se mueve ya se detuvo */
 export async function quieta(p: Page) {
@@ -40,6 +42,29 @@ async function abrirExpediente(p: Page, pestana: string) {
   await p.getByRole("heading", { name: PACIENTE_DEL_EXPEDIENTE, level: 1 }).waitFor();
   if (pestana !== "Notas") await p.getByRole("tab", { name: pestana }).click();
   await p.locator(".exp-cuenta").first().filter({ hasNotText: "Abriendo" }).waitFor().catch(() => undefined);
+}
+
+/** La cuenta del paciente de cobros (F2.4), ya leída */
+async function abrirCuenta(p: Page) {
+  await abrirPacientes(p);
+  await p.getByRole("combobox", { name: /Buscar paciente/ }).fill("Paciente de cobros");
+  await p.locator(".pac-fila", { hasText: PACIENTE_DE_COBROS }).first().click();
+  await p.locator(".pac-ficha", { hasText: PACIENTE_DE_COBROS }).waitFor();
+  await p.getByRole("button", { name: "Cuenta", exact: true }).click();
+  const cuenta = p.getByRole("dialog", { name: PACIENTE_DE_COBROS });
+  await cuenta.waitFor();
+  await cuenta.locator(".cuenta-cuerpo[aria-busy='false']").waitFor();
+  return cuenta;
+}
+
+/** La caja de la sucursal (F2.4: recepción y el dueño), ya leída */
+async function abrirCaja(p: Page) {
+  await esperarAgenda(p);
+  await p.getByRole("button", { name: "Caja", exact: true }).click();
+  const caja = p.locator(".pantalla.caja");
+  await caja.waitFor();
+  await caja.locator(".cuenta-cuerpo[aria-busy='false']").waitFor();
+  return caja;
 }
 
 /** «Clínica» (F2.1, solo el dueño), en una de sus pestañas, ya leída */
@@ -270,6 +295,59 @@ export const PANTALLAS: Pantalla[] = [
   { id: "expediente-odontograma", nombre: "Expediente · Odontograma", quien: "ruiz", ir: (p) => abrirExpediente(p, "Odontograma") },
   { id: "expediente-consentimientos", nombre: "Expediente · Consentimientos", quien: "ruiz", ir: (p) => abrirExpediente(p, "Consentimientos") },
   { id: "quien-lo-abrio", nombre: "Expediente · Quién lo abrió", quien: "duena", ir: (p) => abrirExpediente(p, "Quién lo abrió") },
+  // F2.4: la cuenta de un paciente (sus presupuestos y sus cobros) y la caja de la sucursal
+  { id: "cuenta", nombre: "Cuenta del paciente", quien: "norte", ir: async (p) => void (await abrirCuenta(p)) },
+  {
+    id: "cuenta-presupuesto",
+    nombre: "Cuenta · Un presupuesto aceptado",
+    quien: "norte",
+    ir: async (p) => {
+      const cuenta = await abrirCuenta(p);
+      await cuenta.locator(".exp-fila", { hasText: "Aceptado" }).first().click();
+      await cuenta.locator(".presupuesto-firma img").waitFor();
+    },
+  },
+  {
+    id: "cuenta-armar",
+    nombre: "Cuenta · Armar un presupuesto",
+    quien: "ferrer",
+    ir: async (p) => {
+      const cuenta = await abrirCuenta(p);
+      await cuenta.getByRole("button", { name: "Nuevo presupuesto", exact: true }).click();
+      await cuenta.getByRole("form", { name: "Nuevo presupuesto" }).waitFor();
+    },
+  },
+  {
+    id: "cuenta-cobrar",
+    nombre: "Cuenta · Cobrar",
+    quien: "norte",
+    ir: async (p) => {
+      const cuenta = await abrirCuenta(p);
+      await cuenta.getByRole("button", { name: "Cobrar", exact: true }).click();
+      await cuenta.getByRole("form", { name: "Cobrar" }).waitFor();
+    },
+  },
+  {
+    id: "cuenta-recibo",
+    nombre: "Cuenta · Un recibo",
+    quien: "norte",
+    ir: async (p) => {
+      const cuenta = await abrirCuenta(p);
+      await cuenta.locator(".exp-fila", { hasText: "$500.00 en efectivo" }).first().click();
+      await cuenta.locator(".recibo").waitFor();
+    },
+  },
+  { id: "caja", nombre: "Caja", quien: "norte", ir: async (p) => void (await abrirCaja(p)) },
+  {
+    id: "caja-corte",
+    nombre: "Caja · Un corte cerrado",
+    quien: "norte",
+    ir: async (p) => {
+      const caja = await abrirCaja(p);
+      await caja.getByRole("list", { name: "Cortes anteriores" }).locator(".exp-fila").first().click();
+      await caja.locator(".corte-resultado").waitFor();
+    },
+  },
 ];
 
 /** `--solo agenda,expediente`: solo las pantallas cuyo id empieza con alguno de esos textos */

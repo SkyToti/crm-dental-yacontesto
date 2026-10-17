@@ -108,7 +108,10 @@ function FormServicio({ ctx, servicio, alTerminar }: { ctx: Contexto; servicio: 
           entrada={(p) => <input {...p} className="campo-entrada" inputMode="decimal" autoComplete="off" value={precio} onChange={(e) => setPrecio(e.target.value)} />}
         />
       </div>
-      <p className="campo-ayuda">Si tienes la recepcionista de WhatsApp, dice este precio y esta duración desde el siguiente mensaje.</p>
+      <p className="campo-ayuda">
+        Si tienes la recepcionista de WhatsApp, dice este precio y esta duración desde el siguiente mensaje. Los presupuestos que ya se armaron se quedan con el precio
+        de cuando se armaron.
+      </p>
       {errores.general && (
         <p className="campo-error" role="alert">
           {errores.general}

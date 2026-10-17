@@ -3,8 +3,9 @@
  *
  *   corepack pnpm --filter @crm/web e2e
  *
- * 1. Sin el segundo factor (aal1), la API da 0 filas en las 12 tablas, para cada puesto, y las funciones de
- *    Vercel dicen que no.
+ * 1. Sin el segundo factor (aal1), la API da 0 filas en sus tablas, para cada puesto, y las funciones de Vercel dicen
+ *    que no. Desde F2.4, también en las del dinero (presupuestos, partidas, firmas, cobros y cortes): para que ese 0 diga
+ *    algo, la demo tiene que traer dinero, y si no, la prueba lo dice (lo deja e2e:cobros, que en la cadena va antes).
  * 2. En pantalla, con Playwright (Chromium, como una PC de la clínica): la dueña entra e inscribe su factor,
  *    elige sucursal, ve las dos y «Personal», y da de alta a una recepcionista. La recepcionista entra con la
  *    contraseña temporal, inscribe su factor, elige la suya y ve solo su sucursal, sin «Personal». Recepción
@@ -33,7 +34,10 @@ import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir
 const TABLAS = [
   "empresas", "sucursales", "miembros", "miembro_sucursales", "doctores", "servicios",
   "sillones", "horarios_doctor", "pacientes", "citas", "bitacora", "consultas", "restablecimientos", "cambios_de_sucursal",
+  // F2.4: el dinero
+  "presupuestos", "partidas", "presupuesto_firmas", "pagos", "cortes",
 ] as const;
+const DEL_DINERO = ["presupuestos", "partidas", "presupuesto_firmas", "pagos", "cortes"] as const;
 type Tabla = (typeof TABLAS)[number];
 type Conteos = Record<Tabla, number>;
 
@@ -66,6 +70,12 @@ async function main() {
   // Lo que la llave secreta ve de la empresa de ejemplo: contra esto se cuadra lo de cada puesto
   const sucursales = await n.leer<{ id: string; nombre: string }>("sucursales", `select=id,nombre&empresa_id=eq.${EMPRESA_EJEMPLO}`);
   const idDe = (nombre: string) => sucursales.find((s) => s.nombre === nombre)!.id;
+
+  // Sin dinero en la demo, el 0 de aal1 de esas tablas no diría nada (lo deja e2e:cobros; el reinicio de la demo lo borra)
+  for (const t of DEL_DINERO) {
+    const filas = await n.contar(t, `empresa_id=eq.${EMPRESA_EJEMPLO}`);
+    exigir(filas > 0, `la demo trae filas en ${t} (${filas}): el 0 sin el segundo factor dice algo`, "corre antes corepack pnpm --filter @crm/web e2e:cobros");
+  }
 
   // ── 1. Sin el segundo factor ──
   console.log(`\n1. Con solo la contraseña (aal1), la API da 0 filas en las ${TABLAS.length} tablas:`);
@@ -443,6 +453,13 @@ async function main() {
         c.puesto === "asistente"
           ? 0
           : await total("cambios_de_sucursal", suyas === "todas" ? "" : `&de_sucursal=in.(${suyas.map(idDe).join(",")})`),
+      // el dinero (F2.4, D6): dueño, doctor y recepción, el de toda la empresa; el asistente, nada. La caja, el dueño y
+      // recepción de sus sucursales
+      presupuestos: c.puesto === "asistente" ? 0 : await total("presupuestos"),
+      partidas: c.puesto === "asistente" ? 0 : await total("partidas"),
+      presupuesto_firmas: c.puesto === "asistente" ? 0 : await total("presupuesto_firmas"),
+      pagos: c.puesto === "asistente" ? 0 : await total("pagos"),
+      cortes: c.puesto === "dueno" || c.puesto === "recepcion" ? await enSucursales("cortes", suyas) : 0,
     };
     const distintas = TABLAS.filter((t) => vio[t] !== esperado[t]);
     exigir(
