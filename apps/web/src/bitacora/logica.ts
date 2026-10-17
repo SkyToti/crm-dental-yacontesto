@@ -7,6 +7,7 @@
  * Todo es sin React y sin la base: lo prueba bitacora.test.ts.
  */
 import type { Database, Json } from "@crm/db/tipos";
+import { centavosDeLaBase, pesos as pesosExactos } from "@crm/dominio/dinero";
 import { instanteLocal } from "@crm/dominio/tiempo";
 import { doctorCorto, pesos } from "../agenda/logica";
 import { NOMBRE_DEL_PUESTO, type Puesto } from "../clinica/datos";
@@ -26,11 +27,13 @@ export interface Nombres {
   pacienteDeLoClinico?: Map<string, string>;
 }
 
-export type Tema = "agenda" | "pacientes" | "expediente" | "equipo";
+export type Tema = "agenda" | "pacientes" | "expediente" | "dinero" | "equipo";
 export const TEMAS: { tema: Tema; nombre: string; tablas: string[] }[] = [
   { tema: "agenda", nombre: "Agenda", tablas: ["public.citas"] },
   { tema: "pacientes", nombre: "Pacientes", tablas: ["public.pacientes"] },
   { tema: "expediente", nombre: "Expediente", tablas: ["clinico.notas", "clinico.historia_clinica", "clinico.odontograma", "clinico.consentimientos", "clinico.firmas"] },
+  // F2.4: los presupuestos, sus partidas y su firma, los cobros y los cortes de la caja
+  { tema: "dinero", nombre: "Dinero", tablas: ["public.presupuestos", "public.partidas", "public.presupuesto_firmas", "public.pagos", "public.cortes"] },
   {
     tema: "equipo",
     nombre: "Equipo y clínica",
@@ -139,6 +142,23 @@ const CAMPO: Record<string, string> = {
   desde: "desde",
   hasta: "hasta",
   fecha: "fecha",
+  // F2.4: el dinero
+  nota: "condiciones",
+  aceptado_en: "aceptado",
+  aceptado_por: "quién recogió la firma",
+  cancelado_en: "cancelado",
+  cancelado_por: "quién lo canceló",
+  cancelo: "lo canceló",
+  cerrado_en: "cerrado",
+  cerrado_por: "quién lo cerró",
+  cerro: "lo cerró",
+  efectivo: "efectivo",
+  tarjeta: "tarjeta",
+  transferencia: "transferencia",
+  efectivo_contado: "efectivo contado",
+  diferencia: "diferencia",
+  cobros: "cobros",
+  cancelados: "cancelados",
 };
 
 const ESTADO: Record<string, string> = {
@@ -214,6 +234,60 @@ function fraseDeCita(f: FilaBitacora, n: Nombres): string {
   if (campos.includes("doctor_id")) return `Cambió el doctor de la cita de ${paciente}${conDoctor(n.doctores.get(texto(despues.doctor_id) ?? ""))}${deLas}`;
   if (campos.includes("servicio_id")) return `Cambió el servicio de la cita de ${paciente}: ${n.servicios.get(texto(despues.servicio_id) ?? "") ?? "sin servicio"}${deLas}`;
   return `Cambió la cita de ${paciente}${deLas}`;
+}
+
+/** Un monto de la base (un numeric dentro del JSON), en pesos: «$850.00» */
+const monto = (v: Json | undefined) => pesosExactos(centavosDeLaBase(typeof v === "number" || typeof v === "string" ? v : 0));
+const EN: Record<string, string> = { efectivo: "en efectivo", tarjeta: "con tarjeta", transferencia: "por transferencia" };
+/** «: se cobró dos veces», con su primera letra en minúscula, si se dijo por qué */
+const porque = (v: Json | undefined) => (texto(v) ? `: ${texto(v)!.charAt(0).toLowerCase()}${texto(v)!.slice(1)}` : "");
+
+/** El dinero (F2.4): el presupuesto, sus partidas y su firma, los cobros con su folio y el corte de la caja */
+function fraseDelDinero(f: FilaBitacora, n: Nombres): string {
+  const antes = datos(f.antes);
+  const despues = datos(f.despues);
+  const ahora = f.operacion === "baja" ? antes : despues;
+  const paciente = n.pacientes.get(texto(ahora.paciente_id) ?? "") ?? "un paciente";
+  const sucursal = n.sucursales.get(texto(ahora.sucursal_id) ?? "") ?? "una sucursal";
+  switch (f.tabla) {
+    case "public.presupuestos": {
+      if (f.operacion === "alta") return `Armó un presupuesto para ${paciente}`;
+      if (f.operacion === "baja") return `Borró el presupuesto de ${paciente}`;
+      const estado = texto(despues.estado);
+      if (estado !== texto(antes.estado)) {
+        if (estado === "aceptado") return `Registró que ${paciente} aceptó su presupuesto, con su firma`;
+        if (estado === "cancelado")
+          return texto(antes.estado) === "aceptado"
+            ? `Canceló el presupuesto aceptado de ${paciente}${porque(despues.motivo_cancelacion)}`
+            : `Descartó el presupuesto propuesto de ${paciente}${porque(despues.motivo_cancelacion)}`;
+      }
+      return `Volvió a armar el presupuesto de ${paciente}`;
+    }
+    case "public.partidas": {
+      const que = `${texto(ahora.servicio) ?? "un servicio"}${typeof ahora.pieza === "number" ? ` en la pieza ${ahora.pieza}` : ""}`;
+      if (f.operacion === "baja") return `Quitó de un presupuesto: ${que}`;
+      const descuento = centavosDeLaBase(typeof ahora.descuento === "number" || typeof ahora.descuento === "string" ? ahora.descuento : 0);
+      return `Puso en un presupuesto: ${que}, ${monto(ahora.precio)}${descuento > 0 ? ` con ${pesosExactos(descuento)} de descuento` : ""}`;
+    }
+    case "public.presupuesto_firmas":
+      return "Guardó la firma con que se aceptó un presupuesto";
+    case "public.pagos": {
+      const cual = `${paciente} (folio ${String(ahora.folio ?? "?")} de ${sucursal})`;
+      if (f.operacion === "alta") return `Cobró ${monto(ahora.monto)} ${EN[texto(ahora.metodo) ?? ""] ?? ""} a ${cual}`.replace("  ", " ");
+      if (f.operacion === "baja") return `Borró el cobro de ${monto(ahora.monto)} de ${cual}`;
+      if (despues.cancelado_en) return `Canceló el cobro de ${monto(ahora.monto)} de ${cual}${porque(despues.motivo_cancelacion)}`;
+      return `Cambió el cobro de ${monto(ahora.monto)} de ${cual}`;
+    }
+    case "public.cortes": {
+      if (f.operacion === "alta") return `Abrió el corte de caja de ${sucursal} con el primer cobro`;
+      if (f.operacion === "baja") return `Borró un corte de caja de ${sucursal}`;
+      const diferencia = centavosDeLaBase(typeof despues.diferencia === "number" || typeof despues.diferencia === "string" ? despues.diferencia : 0);
+      const resultado = diferencia === 0 ? "cuadró" : diferencia < 0 ? `faltaron ${pesosExactos(-diferencia)}` : `sobraron ${pesosExactos(diferencia)}`;
+      return `Cerró el corte de caja de ${sucursal}: ${resultado}`;
+    }
+    default:
+      return `Cambio en ${f.tabla}`;
+  }
 }
 
 /** La frase de un renglón, sin quién (eso va aparte) */
@@ -304,6 +378,12 @@ export function frase(f: FilaBitacora, n: Nombres): string {
       if (f.operacion === "baja") return `Quitó la apertura de ${doctor} en ${sucursal} del ${fecha}`;
       return `${f.operacion === "alta" ? "Abrió" : "Cambió la apertura de"} ${sucursal} para ${doctor} el ${fecha}, ${horas}${motivo}`;
     }
+    case "public.presupuestos":
+    case "public.partidas":
+    case "public.presupuesto_firmas":
+    case "public.pagos":
+    case "public.cortes":
+      return fraseDelDinero(f, n);
     default:
       return `${f.operacion === "alta" ? "Alta" : f.operacion === "baja" ? "Baja" : "Cambio"} en ${f.tabla}`;
   }
@@ -325,7 +405,9 @@ export function cambiosDe(f: FilaBitacora, n: Nombres): { campo: string; antes: 
     }
     const mapa = { sillon_id: n.sillones, doctor_id: n.doctores, servicio_id: n.servicios, paciente_id: n.pacientes, sucursal_id: n.sucursales }[campo];
     if (mapa) return mapa.get(String(v)) ?? "otro";
-    if (campo === "usuario_id" || campo === "revocada_por") return n.personas.get(String(v))?.nombre ?? "alguien";
+    if (["usuario_id", "revocada_por", "aceptado_por", "cancelado_por", "cerrado_por"].includes(campo)) return n.personas.get(String(v))?.nombre ?? "alguien";
+    if (["efectivo", "tarjeta", "transferencia", "efectivo_contado", "diferencia"].includes(campo) && (typeof v === "number" || typeof v === "string"))
+      return pesosExactos(centavosDeLaBase(v));
     if (typeof v === "boolean") return v ? "Sí" : "No";
     if (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v)) return `${dia(new Date(v), n.zona)}, ${hora(new Date(v), n.zona)}`;
     return typeof v === "object" ? JSON.stringify(v) : String(v);
@@ -352,6 +434,7 @@ const COSAS: Record<string, [string, string]> = {
   "public.miembro_sucursales": ["Hizo", "asignaciones de sucursal"],
   "clinico.odontograma": ["Anotó", "marcas en el odontograma"],
   "clinico.firmas": ["Guardó", "firmas"],
+  "public.partidas": ["Puso", "servicios en un presupuesto"],
 };
 
 export interface Renglon {
@@ -369,7 +452,10 @@ export interface Renglon {
 export function agrupar(filas: FilaBitacora[]): Renglon[] {
   const renglones: Renglon[] = [];
   const juntable = (f: FilaBitacora) =>
-    (f.usuario_id === null && f.operacion !== "cambio") || (f.operacion === "alta" && (f.tabla === "clinico.odontograma" || f.tabla === "clinico.firmas"));
+    (f.usuario_id === null && f.operacion !== "cambio") ||
+    (f.operacion === "alta" && (f.tabla === "clinico.odontograma" || f.tabla === "clinico.firmas")) ||
+    // F2.4: las partidas de un presupuesto, que se arman de una vez (y al volver a armarlo, se quitan de una vez)
+    (f.operacion !== "cambio" && f.tabla === "public.partidas");
   for (const f of filas) {
     const ultimo = renglones.at(-1);
     const previa = ultimo?.filas.at(-1);
@@ -416,11 +502,12 @@ export function rangoDelDia(ymd: string, zona: string): { desde: Date; hasta: Da
   return { desde, hasta: instanteLocal(`${siguiente}T00:00:00`, zona) };
 }
 
-/** Los ids de pacientes que nombran estos renglones (los de las citas): se piden juntos */
+/** Los ids de pacientes que nombran estos renglones (los de las citas y, desde F2.4, los del dinero): se piden juntos */
+const NOMBRAN = new Set(["public.citas", "public.presupuestos", "public.pagos"]);
 export function pacientesQueNombran(filas: FilaBitacora[]): string[] {
   const ids = new Set<string>();
   for (const f of filas) {
-    if (f.tabla !== "public.citas") continue;
+    if (!NOMBRAN.has(f.tabla)) continue;
     for (const d of [datos(f.antes), datos(f.despues)]) {
       const p = texto(d.paciente_id);
       if (p) ids.add(p);

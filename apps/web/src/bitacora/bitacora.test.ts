@@ -161,6 +161,46 @@ describe("la bitácora, en frases", () => {
     expect(TEMAS.find((t) => t.tema === "equipo")?.tablas).toEqual(expect.arrayContaining(["public.dias_cerrados", "public.dias_abiertos"]));
   });
 
+  it("el dinero (F2.4): el presupuesto, su firma, los cobros con su folio y el corte de la caja", () => {
+    const presupuesto = { id: "pr-1", paciente_id: ANA, sucursal_id: "suc-norte", estado: "propuesto", version: 1, nota: null };
+    expect(frase(fila("public.presupuestos", "alta", { despues: presupuesto }), nombres)).toBe("Armó un presupuesto para Ana López Ruiz");
+    expect(frase(fila("public.presupuestos", "cambio", { antes: presupuesto, despues: { ...presupuesto, version: 2 }, campos: ["version"] }), nombres)).toBe(
+      "Volvió a armar el presupuesto de Ana López Ruiz",
+    );
+    const aceptado = { ...presupuesto, estado: "aceptado" };
+    expect(frase(fila("public.presupuestos", "cambio", { antes: presupuesto, despues: aceptado, campos: ["aceptado_en", "aceptado_por", "estado"] }), nombres)).toBe(
+      "Registró que Ana López Ruiz aceptó su presupuesto, con su firma",
+    );
+    const cancelado = { ...aceptado, estado: "cancelado", motivo_cancelacion: "No quiso tratarse" };
+    expect(frase(fila("public.presupuestos", "cambio", { antes: aceptado, despues: cancelado, campos: ["cancelado_en", "estado", "motivo_cancelacion"] }), nombres)).toBe(
+      "Canceló el presupuesto aceptado de Ana López Ruiz: no quiso tratarse",
+    );
+    expect(frase(fila("public.presupuestos", "cambio", { antes: presupuesto, despues: { ...presupuesto, estado: "cancelado" }, campos: ["estado"] }), nombres)).toBe(
+      "Descartó el presupuesto propuesto de Ana López Ruiz",
+    );
+    const partida = { presupuesto_id: "pr-1", servicio: "Resina", pieza: 16, precio: 850, descuento: 85 };
+    expect(frase(fila("public.partidas", "alta", { despues: partida }), nombres)).toBe("Puso en un presupuesto: Resina en la pieza 16, $850.00 con $85.00 de descuento");
+    expect(frase(fila("public.partidas", "alta", { despues: { ...partida, servicio: "Limpieza", pieza: null, precio: 600, descuento: 0 } }), nombres)).toBe(
+      "Puso en un presupuesto: Limpieza, $600.00",
+    );
+    expect(frase(fila("public.partidas", "baja", { antes: partida }), nombres)).toBe("Quitó de un presupuesto: Resina en la pieza 16");
+    expect(frase(fila("public.presupuesto_firmas", "alta"), nombres)).toBe("Guardó la firma con que se aceptó un presupuesto");
+    const pago = { paciente_id: ANA, sucursal_id: "suc-norte", folio: 12, monto: 500, metodo: "efectivo", cancelado_en: null, motivo_cancelacion: null };
+    expect(frase(fila("public.pagos", "alta", { despues: pago }), nombres)).toBe("Cobró $500.00 en efectivo a Ana López Ruiz (folio 12 de Norte)");
+    const cancelacion = { ...pago, cancelado_en: "2026-10-16T22:00:00Z", motivo_cancelacion: "Se cobró dos veces" };
+    expect(frase(fila("public.pagos", "cambio", { antes: pago, despues: cancelacion, campos: ["cancelado_en", "cancelado_por", "cancelo", "motivo_cancelacion"] }), nombres)).toBe(
+      "Canceló el cobro de $500.00 de Ana López Ruiz (folio 12 de Norte): se cobró dos veces",
+    );
+    const corte = { sucursal_id: "suc-norte", cerrado_en: null, efectivo: null, efectivo_contado: null, diferencia: null };
+    expect(frase(fila("public.cortes", "alta", { despues: corte }), nombres)).toBe("Abrió el corte de caja de Norte con el primer cobro");
+    const cierra = (diferencia: number) =>
+      frase(fila("public.cortes", "cambio", { antes: corte, despues: { ...corte, cerrado_en: "2026-10-16T22:00:00Z", efectivo: 500, efectivo_contado: 500 + diferencia, diferencia }, campos: ["cerrado_en"] }), nombres);
+    expect(cierra(0)).toBe("Cerró el corte de caja de Norte: cuadró");
+    expect(cierra(-0.3)).toBe("Cerró el corte de caja de Norte: faltaron $0.30");
+    expect(cierra(50)).toBe("Cerró el corte de caja de Norte: sobraron $50.00");
+    expect(TEMAS.find((t) => t.tema === "dinero")?.tablas).toEqual(["public.presupuestos", "public.partidas", "public.presupuesto_firmas", "public.pagos", "public.cortes"]);
+  });
+
   it("qué cambió, con nombres y horas en vez de ids, y sin los campos que pone la base", () => {
     const rango = '["2026-10-15 16:00:00+00","2026-10-15 16:45:00+00")';
     const cambio = fila("public.citas", "cambio", {

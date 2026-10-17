@@ -60,6 +60,15 @@ export const IconoBitacora = (p: P) => (
   </Base>
 );
 
+/** La caja (F2.4): un billete */
+export const IconoCaja = (p: P) => (
+  <Base {...p}>
+    <rect x="3.5" y="7" width="17" height="10" rx="1.5" />
+    <circle cx="12" cy="12" r="2.2" />
+    <path d="M6.5 10v4M17.5 10v4" opacity=".75" />
+  </Base>
+);
+
 /** Hoy: el día como un reloj */
 export const IconoHoy = (p: P) => (
   <Base {...p}>

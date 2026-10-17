@@ -13,9 +13,9 @@ import { elegirDonde, opcionesDe, type Donde, type Opcion } from "../sesion/dond
 import { almacenLocal, guardarRecientes, leerRecientes, recordar } from "../sesion/recientes";
 import type { CopiaDelDia } from "../sinRed/copia";
 import { useEnLinea } from "../sinRed/useEnLinea";
-import { Arcada, IconoBitacora, IconoBuscar, IconoClinica, IconoEquipo } from "../ui/iconos";
+import { Arcada, IconoBitacora, IconoBuscar, IconoCaja, IconoClinica, IconoEquipo } from "../ui/iconos";
 import Agenda from "../agenda/Agenda";
-import { Bitacora, Configuracion, Pacientes, Personal } from "../perezosas";
+import { Bitacora, Caja, Configuracion, Pacientes, Personal } from "../perezosas";
 import Pantalla from "../ui/PantallaCompleta";
 import { dondeTrabajo, NOMBRE_DEL_PUESTO } from "./datos";
 
@@ -60,6 +60,8 @@ export default function Clinica({
   const [personal, setPersonal] = useState(false);
   const [bitacora, setBitacora] = useState(false);
   const [configurando, setConfigurando] = useState(false);
+  // la caja de la sucursal activa (F2.4, D6): la ven recepción y el dueño
+  const [caja, setCaja] = useState(false);
   // sube con cada cambio en «Clínica» (F2.1): la agenda vuelve a leer sus horarios, y aquí se vuelven a leer las sucursales
   const [refresco, setRefresco] = useState(0);
   const [pacientes, setPacientes] = useState(false);
@@ -107,7 +109,7 @@ export default function Clinica({
 
   // «/» abre Pacientes desde Hoy, como la búsqueda del prototipo (ya abierta, «/» lleva a su campo)
   useEffect(() => {
-    if (!vePacientes || sinRed || pacientes || personal || bitacora || configurando || eligiendo) return;
+    if (!vePacientes || sinRed || pacientes || personal || bitacora || configurando || caja || eligiendo) return;
     const tecla = (e: KeyboardEvent) => {
       const en = e.target as HTMLElement | null;
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || en?.closest("input, textarea, select, [contenteditable]")) return;
@@ -116,7 +118,7 @@ export default function Clinica({
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [vePacientes, sinRed, pacientes, personal, bitacora, configurando, eligiendo]);
+  }, [vePacientes, sinRed, pacientes, personal, bitacora, configurando, caja, eligiendo]);
 
   if (error) {
     return (
@@ -183,6 +185,12 @@ export default function Clinica({
             Pacientes
           </motion.button>
         )}
+        {(yo?.puesto === "dueno" || yo?.puesto === "recepcion") && sinRed !== "oculto" && (
+          <motion.button layoutId="caja" type="button" className="boton barra-boton" onClick={() => setCaja(true)} disabled={sinRed === "apagado"}>
+            <IconoCaja tam={20} />
+            Caja
+          </motion.button>
+        )}
         {yo?.puesto === "dueno" && sinRed !== "oculto" && (
           <motion.button layoutId="personal" type="button" className="boton barra-boton" onClick={() => setPersonal(true)} disabled={sinRed === "apagado"}>
             <IconoEquipo tam={20} />
@@ -207,7 +215,7 @@ export default function Clinica({
         supabase={supabase}
         donde={donde}
         usuario={usuario}
-        tapada={pacientes || personal || bitacora || configurando || eligiendo}
+        tapada={pacientes || personal || bitacora || configurando || caja || eligiendo}
         agendarA={agendarA}
         alTerminarDeAgendar={() => setAgendarA(null)}
         alElegirSucursal={(s) => elegir({ opcion: donde.opcion, sucursal: s })}
@@ -231,6 +239,7 @@ export default function Clinica({
         )}
         {personal && yo && <Personal supabase={supabase} opcion={yo} usuario={usuario} alCerrar={() => setPersonal(false)} />}
         {bitacora && yo && <Bitacora supabase={supabase} opcion={yo} alCerrar={() => setBitacora(false)} />}
+        {caja && yo && <Caja supabase={supabase} opcion={yo} sucursal={donde.sucursal} alCerrar={() => setCaja(false)} />}
         {configurando && yo && (
           <Configuracion supabase={supabase} opcion={yo} alCambiar={() => setRefresco((n) => n + 1)} alCerrar={() => setConfigurando(false)} />
         )}

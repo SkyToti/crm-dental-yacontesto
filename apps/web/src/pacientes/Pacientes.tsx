@@ -16,7 +16,7 @@ import { useTelefono } from "../ui/pantalla";
 import { buscar, guardar, pagina, POR_PAGINA, type Paciente } from "./datos";
 import Ficha from "./Ficha";
 import FormularioPaciente from "./FormularioPaciente";
-import { Expediente, Importar } from "../perezosas";
+import { Cuenta, Expediente, Importar } from "../perezosas";
 import { consultaUtil } from "./logica";
 
 type Derecha = { tipo: "vacio" } | { tipo: "ficha"; paciente: Paciente } | { tipo: "alta" } | { tipo: "editar"; paciente: Paciente };
@@ -66,6 +66,9 @@ export default function Pacientes({ supabase, opcion, sucursal, usuario, alCerra
   // El expediente (1.6) lo ven el dueño y los doctores; recepción y el asistente, no (docs/decisiones/0005)
   const [expediente, setExpediente] = useState<Paciente | null>(null);
   const veExpediente = opcion.puesto === "dueno" || opcion.puesto === "doctor";
+  // La cuenta (F2.4, D6): el dinero lo ven el dueño, los doctores y recepción; el asistente, no
+  const [cuenta, setCuenta] = useState<Paciente | null>(null);
+  const veCuenta = opcion.puesto !== "asistente";
   // estable: el aviso cuenta sus 6 s desde que aparece, no desde la última tecla
   const cerrarAviso = useCallback(() => setAviso(null), []);
   const version = useRef(0);
@@ -333,6 +336,7 @@ export default function Pacientes({ supabase, opcion, sucursal, usuario, alCerra
               alEditar={() => setDerecha({ tipo: "editar", paciente: derecha.paciente })}
               alAgendar={alAgendar && (() => alAgendar(derecha.paciente))}
               alExpediente={veExpediente ? () => setExpediente(derecha.paciente) : undefined}
+              alCuenta={veCuenta ? () => setCuenta(derecha.paciente) : undefined}
               alVolver={telefono ? () => setDerecha({ tipo: "vacio" }) : undefined}
             />
           )}
@@ -363,6 +367,7 @@ export default function Pacientes({ supabase, opcion, sucursal, usuario, alCerra
         {expediente && (
           <Expediente supabase={supabase} opcion={opcion} sucursal={sucursal} usuario={usuario} paciente={expediente} alCerrar={() => setExpediente(null)} />
         )}
+        {cuenta && <Cuenta supabase={supabase} opcion={opcion} sucursal={sucursal} paciente={cuenta} alCerrar={() => setCuenta(null)} />}
       </AnimatePresence>
     </Pantalla>
   );

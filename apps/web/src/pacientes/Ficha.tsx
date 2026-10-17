@@ -1,6 +1,7 @@
 /**
  * La ficha de un paciente (subfase 1.3): sus datos y sus citas, las próximas primero y luego las pasadas. Las
  * citas son de cada sucursal (docs/decisiones/0005): quien no es dueño ve las de sus sucursales, y la ficha lo dice.
+ * Desde F2.4, a quien ve el dinero (D6) le dice su saldo, y «Cuenta» abre sus presupuestos y sus cobros.
  */
 import { useEffect, useState } from "react";
 import { m as motion } from "motion/react";
@@ -8,6 +9,8 @@ import { edad, telefonoLegible } from "@crm/dominio/pacientes";
 import { horaLegible } from "@crm/dominio/tiempo";
 import type { Cliente } from "../supabase";
 import type { EstadoCita } from "../clinica/datos";
+import { saldoDe } from "../cobros/datos";
+import { saldoEnPalabras } from "../cobros/logica";
 import { citasDe, type Paciente } from "./datos";
 import { dividirCitas, type CitaDePaciente } from "./logica";
 
@@ -58,11 +61,15 @@ interface Props {
   alAgendar?: (() => void) | undefined;
   /** «Expediente» (1.6): solo para el dueño y los doctores; recepción y el asistente no lo ven (docs/decisiones/0005) */
   alExpediente?: (() => void) | undefined;
+  /** «Cuenta» (F2.4): sus presupuestos, sus cobros y su saldo; para el dueño, los doctores y recepción (D6) */
+  alCuenta?: (() => void) | undefined;
   alVolver?: (() => void) | undefined;
 }
 
-export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucursales, alEditar, alAgendar, alExpediente, alVolver }: Props) {
+export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucursales, alEditar, alAgendar, alExpediente, alCuenta, alVolver }: Props) {
   const [citas, setCitas] = useState<CitaDePaciente[] | null>(null);
+  const [saldo, setSaldo] = useState<number | null>(null);
+  const veDinero = !!alCuenta;
   const [error, setError] = useState<string | null>(null);
   const [ahora] = useState(() => new Date());
 
@@ -73,10 +80,15 @@ export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucurs
     citasDe(supabase, p.id)
       .then((c) => vigente && setCitas(c))
       .catch((e: Error) => vigente && setError(e.message));
+    setSaldo(null);
+    if (veDinero)
+      saldoDe(supabase, p.id)
+        .then((s) => vigente && setSaldo(s.saldo))
+        .catch(() => undefined);
     return () => {
       vigente = false;
     };
-  }, [supabase, p.id]);
+  }, [supabase, p.id, veDinero]);
 
   const d = citas ? dividirCitas(citas, ahora) : null;
   const meta = [
@@ -108,6 +120,12 @@ export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucurs
               <p className="agenda-cifra">
                 <span className="agenda-cifra-valor">{diaCorto(d.siguiente.inicio, d.siguiente.zona, ahora)}</span>
                 <span className="agenda-cifra-etiqueta">su próxima cita, {horaLegible(d.siguiente.inicio, d.siguiente.zona)}</span>
+              </p>
+            )}
+            {saldo !== null && (
+              <p className="agenda-cifra cuenta-saldo" data-tono={saldoEnPalabras(saldo).tono}>
+                <span className="agenda-cifra-valor">{saldoEnPalabras(saldo).texto}</span>
+                <span className="agenda-cifra-etiqueta">su saldo</span>
               </p>
             )}
           </div>
@@ -148,12 +166,17 @@ export default function Ficha({ supabase, paciente: p, zona, hoy, todasLasSucurs
             Expediente
           </motion.button>
         )}
+        {alCuenta && (
+          <motion.button layoutId="cuenta" type="button" className="agenda-accion" data-secundaria={alExpediente ? true : undefined} onClick={alCuenta}>
+            Cuenta
+          </motion.button>
+        )}
         {alAgendar && (
-          <button type="button" className="agenda-accion" data-secundaria={alExpediente ? true : undefined} onClick={alAgendar}>
+          <button type="button" className="agenda-accion" data-secundaria={alExpediente || alCuenta ? true : undefined} onClick={alAgendar}>
             Agendar cita
           </button>
         )}
-        <button type="button" className="agenda-accion" data-secundaria={alAgendar || alExpediente ? true : undefined} onClick={alEditar}>
+        <button type="button" className="agenda-accion" data-secundaria={alAgendar || alExpediente || alCuenta ? true : undefined} onClick={alEditar}>
           Editar sus datos
         </button>
       </div>

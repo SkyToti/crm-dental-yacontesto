@@ -1,0 +1,253 @@
+/* Presupuestos, cobros y la caja (F2.4): crecen desde «Cuenta» en la ficha y desde «Caja» en la barra, con las dos
+   columnas y el papel de tarjeta del expediente (expediente.css). El dinero no lleva color: el rojo y el azul son
+   clínicos y el lima es «ahora» (DISENO.md §3). Lo que dice una cifra lo dice su etiqueta, y un cancelado se tacha pero
+   se queda a la vista. Pensado primero para la PC de la clínica; en el teléfono, todo en una columna. */
+
+/* ── Arriba: las cifras (el saldo, o lo del corte) ────────────────────────────────────────────────── */
+.cuenta-cuerpo {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.cuenta-resumen {
+  margin-top: -6px;
+}
+.cuenta-resumen .agenda-cifra-valor {
+  font-size: clamp(1.4rem, 1.1rem + 0.8vw, 2rem);
+}
+.cuenta-saldo[data-tono="al_corriente"] .agenda-cifra-valor {
+  color: var(--tinta-2);
+}
+
+/* ── La lista: presupuestos y cobros ──────────────────────────────────────────────────────────────── */
+.cuenta-lista-col {
+  overflow-y: auto;
+}
+.cuenta-seccion {
+  margin: var(--e2) 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.cuenta-lista {
+  flex: 0 1 auto;
+  max-height: 34vh;
+}
+.agenda[data-telefono] .cuenta-lista {
+  max-height: none;
+}
+.cuenta-vacio {
+  padding: 12px;
+  font-size: 14.5px;
+  color: var(--tinta-2);
+}
+.exp-fila[data-cancelado] .exp-fila-titulo {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* ── El presupuesto como documento ───────────────────────────────────────────────────────────────── */
+.presupuesto-estado {
+  justify-self: start;
+  margin: 2px 0 0;
+  padding: 3px 10px;
+  border-radius: var(--r-pastilla);
+  font-size: 13.5px;
+  background: var(--pastilla);
+}
+.presupuesto-estado[data-estado="aceptado"] {
+  background: var(--tinta);
+  color: #fff;
+}
+.presupuesto-partidas {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--trazo) solid var(--linea);
+}
+.presupuesto-partida {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 11px 0;
+  border-bottom: var(--trazo) solid var(--linea);
+}
+.presupuesto-que,
+.presupuesto-importe {
+  display: grid;
+  gap: 2px;
+}
+.presupuesto-importe {
+  text-align: right;
+  margin-left: auto;
+}
+.presupuesto-servicio,
+.presupuesto-total {
+  font-size: 15.5px;
+}
+.presupuesto-pieza,
+.presupuesto-descuento {
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+.presupuesto-totales {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  justify-self: end;
+  min-width: min(100%, 300px);
+}
+.presupuesto-totales > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--e4);
+  font-size: 15px;
+}
+.presupuesto-totales dt {
+  color: var(--tinta-2);
+}
+.presupuesto-totales dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.presupuesto-gran-total {
+  padding-top: 6px;
+  border-top: var(--trazo) solid var(--linea);
+  font-size: 18px !important;
+  font-weight: 600;
+}
+.presupuesto-gran-total dt {
+  color: var(--tinta);
+}
+.presupuesto-nota {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  color: var(--tinta-2);
+}
+.presupuesto-firma {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.presupuesto-firma img,
+.presupuesto-firma-espera {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+  height: 120px;
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: var(--r-control);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px rgba(24, 25, 25, 0.12);
+  object-fit: contain;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.presupuesto-firma figcaption {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--tinta-2);
+}
+.presupuesto-cancelar {
+  justify-self: start;
+  font-size: 14px;
+}
+
+/* ── Armar un presupuesto ─────────────────────────────────────────────────────────────────────────── */
+.armar-renglones {
+  display: grid;
+  gap: var(--e3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.armar-renglon {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5em 9.5em auto;
+  align-items: start;
+  gap: var(--e2) var(--e3);
+  padding-bottom: var(--e3);
+  border-bottom: var(--trazo) solid var(--linea);
+}
+.agenda[data-telefono] .armar-renglon {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.agenda[data-telefono] .armar-renglon > .agenda-campo {
+  grid-column: 1 / -1;
+}
+.armar-error {
+  grid-column: 1 / -1;
+}
+.armar-quitar {
+  align-self: center;
+  font-size: 14px;
+}
+.armar-otro {
+  justify-self: start;
+}
+
+/* ── Cobrar y cerrar el corte ─────────────────────────────────────────────────────────────────────── */
+.cobrar-monto {
+  max-width: 14em;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.cobrar-metodos {
+  display: grid;
+  gap: var(--e2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ── El recibo y el corte ─────────────────────────────────────────────────────────────────────────── */
+.recibo-monto,
+.corte-resultado {
+  margin: 0;
+  font-size: var(--t-cifra);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.corte-resultado {
+  font-size: clamp(1.8rem, 1.3rem + 1.4vw, 2.8rem);
+}
+.recibo[data-cancelado] .recibo-monto {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  color: var(--tinta-2);
+}
+.recibo-cancelado {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-control);
+  font-size: 14.5px;
+  box-shadow: inset 0 0 0 1px var(--tinta);
+}
+
+/* Al imprimir, en el papel solo va el recibo, sin sus botones */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .recibo,
+  .recibo * {
+    visibility: visible !important;
+  }
+  .recibo {
+    position: fixed;
+    inset: 0;
+    min-height: 0;
+    padding: 12mm;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+  }
+  .recibo-acciones {
+    display: none !important;
+  }
+}
