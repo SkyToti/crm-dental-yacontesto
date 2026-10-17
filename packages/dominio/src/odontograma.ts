@@ -7,7 +7,7 @@
  * packages/db/pruebas/odontograma.test.ts lo compara contra la misma reconstrucción hecha en SQL.
  */
 import { z } from "zod";
-import { fechaLocalYMD } from "./tiempo";
+import { fechaLocalYMD } from "./tiempo.ts";
 
 /** Las zonas de una pieza (las del prototipo, clinica.ts). Vacía = la pieza completa. */
 export const CARAS = ["oclusal", "mesial", "distal", "vestibular", "palatina", "cervical", "raiz", "periapical", "conducto"] as const;
