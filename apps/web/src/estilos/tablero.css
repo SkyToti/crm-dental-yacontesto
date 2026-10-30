@@ -1,0 +1,288 @@
+/* ── El tablero del dueño (F2.5): los mosaicos del prototipo en gris cálido, separados por canales del papel ──────── */
+.tablero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--e3);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* en el teléfono se desplaza la hoja entera (como la bitácora) */
+.agenda[data-telefono] .tablero {
+  min-height: auto;
+  overflow: visible;
+}
+.tab-cargando,
+.tab-error-que {
+  margin: 0;
+  font-size: 15px;
+  color: var(--tinta-2);
+}
+.tab-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--e3);
+}
+
+/* En la PC y el iPad horizontal: arriba las citas y el WhatsApp, en medio los nuevos y el dinero, abajo la ocupación */
+.tab-mosaico {
+  display: grid;
+  /* el canal del prototipo (--canal, 6 px), que aquí no es token */
+  gap: 6px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  /* el de en medio crece con el dinero (dos cifras); los gráficos se estiran a su alto */
+  grid-template-rows: 280px minmax(260px, auto) auto;
+  grid-template-areas:
+    "citas citas citas origen origen origen"
+    "nuevos nuevos dinero dinero dinero dinero"
+    "ocupacion ocupacion ocupacion ocupacion ocupacion ocupacion";
+  transition: opacity 0.25s var(--suave);
+}
+.tab-mosaico[data-cargando] {
+  opacity: 0.62;
+}
+/* el iPad vertical: dos columnas */
+@media (max-width: 1000px) {
+  .tab-mosaico {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 270px 270px minmax(260px, auto) auto;
+    grid-template-areas:
+      "citas citas"
+      "origen origen"
+      "nuevos dinero"
+      "ocupacion ocupacion";
+  }
+}
+/* el teléfono: uno abajo del otro */
+.agenda[data-telefono] .tab-mosaico {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 260px 260px 240px auto auto;
+  grid-template-areas: "citas" "origen" "nuevos" "dinero" "ocupacion";
+}
+
+.tab-tesela {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 18px 10px;
+  border-radius: 5px;
+  color: #fff;
+  animation: tab-revela 0.9s var(--salida) both;
+}
+.tab-tesela[data-tesela="origen"] { animation-delay: 0.08s; }
+.tab-tesela[data-tesela="nuevos"] { animation-delay: 0.16s; }
+.tab-tesela[data-tesela="dinero"] { animation-delay: 0.24s; }
+.tab-tesela[data-tesela="ocupacion"] { animation-delay: 0.32s; }
+@keyframes tab-revela {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.tab-fondo,
+.tab-grano {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+}
+.tab-fondo {
+  background-color: #45403b;
+}
+.tab-grano {
+  z-index: -1;
+  background-size: 180px 180px;
+  mix-blend-mode: overlay;
+  opacity: 0.16;
+}
+
+.tab-cabeza {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--e4);
+}
+.tab-etiqueta {
+  margin: 0;
+  font-size: var(--t-etiqueta);
+  font-weight: 400;
+  opacity: 0.9;
+}
+.tab-cifra {
+  margin: 4px 0 0;
+  font-size: var(--t-cifra);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tab-unidad {
+  font-size: var(--t-unidad, 1.05rem);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.tab-sub {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.tab-estado {
+  margin: 2px 0 0;
+  font-size: var(--t-estado);
+  text-align: right;
+  white-space: nowrap;
+}
+.tab-lienzo {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 60px;
+  margin: 0 -8px;
+}
+.tab-grafico {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+}
+.tab-rotulo {
+  font-family: var(--letra);
+  font-size: 12px;
+  fill: currentColor;
+  opacity: 0.86;
+}
+.tab-rotulo[data-fuerte] {
+  font-weight: 500;
+  opacity: 1;
+}
+.tab-sonda-fondo {
+  fill: #fff;
+  fill-opacity: 0.95;
+}
+.tab-sonda-texto {
+  font-family: var(--letra);
+  font-size: 12px;
+  font-weight: 500;
+  fill: var(--tinta);
+}
+.tab-pie {
+  display: flex;
+  gap: var(--e4);
+  font-size: 12.5px;
+}
+/* la leyenda: el trazo de su serie antes del nombre (lleno o punteado, como en el gráfico) */
+.tab-leyenda::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 1px solid currentColor;
+}
+.tab-leyenda[data-tenue]::before {
+  border-top-style: dashed;
+  opacity: 0.75;
+}
+.tab-nota {
+  margin: auto 0 0;
+  font-size: var(--t-nota);
+  line-height: 1.3;
+  opacity: 0.95;
+}
+
+/* el dinero: lo cobrado arriba y lo que falta por cobrar abajo, a la izquierda, sobre su línea fina */
+.tab-por-cobrar {
+  margin-top: auto;
+  padding-top: var(--e3);
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+}
+.tab-cifra-segunda {
+  font-size: var(--t-cifra-llamada, clamp(1.9rem, 1.2rem + 1.4vw, 3rem));
+}
+.tab-tesela[data-tesela="dinero"] .tab-nota {
+  margin-top: var(--e2);
+}
+
+/* la ocupación: los doctores y los sillones en dos columnas de renglones; en el teléfono, una */
+.tab-ocupacion {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--e3) var(--e6);
+  margin-top: var(--e2);
+}
+.agenda[data-telefono] .tab-ocupacion {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tab-grupo {
+  min-width: 0;
+}
+.tab-grupo-titulo {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.tab-filas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tab-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px var(--e3);
+  padding: 9px 0 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+}
+.tab-fila-nombre {
+  min-width: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.tab-fila-cifra {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* la pista: una línea fina con lo ocupado encima, más gruesa */
+.tab-pista {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 3px;
+  margin-top: 2px;
+}
+.tab-pista::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1px;
+  border-top: 1px solid rgba(255, 255, 255, 0.34);
+}
+.tab-pista-lleno {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: #fff;
+}
+.tab-vacio {
+  margin: 0;
+  padding: 9px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 14px;
+}
+.tab-tesela[data-tesela="ocupacion"] .tab-nota {
+  margin-top: var(--e2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-tesela {
+    animation: none;
+  }
+}

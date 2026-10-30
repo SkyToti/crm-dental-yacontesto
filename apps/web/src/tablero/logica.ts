@@ -1,0 +1,111 @@
+/**
+ * Lo que el tablero decide sin React (F2.5): de las filas de la base a lo que dice cada mosaico. Las cifras ya las
+ * calculó la base; aquí solo se eligen, se comparan con la semana anterior y se dicen en palabras. El dinero, en
+ * centavos enteros (@crm/dominio/dinero), nunca con parseFloat.
+ */
+import { lunesDe } from "@crm/dominio/agenda";
+import { centavosDeLaBase } from "@crm/dominio/dinero";
+import { fechaLocalYMD } from "@crm/dominio/tiempo";
+import type { DatosDelTablero, FilaOcupacion, FilaSemana } from "./datos";
+
+/** Cuántas semanas se piden: las de los gráficos, de la más vieja a la elegida */
+export const SEMANAS = 8;
+
+/** El lunes de esta semana, en la zona de la sucursal */
+export const lunesDeHoy = (zona: string, ahora = new Date()) => lunesDe(fechaLocalYMD(ahora, zona));
+
+/** a de b, en porcentaje redondeado; null si b es cero (no es 0 %: no hay de qué) */
+export const porcentaje = (a: number, b: number): number | null => (b > 0 ? Math.round((a / b) * 100) : null);
+
+/** «2 más que la semana anterior», «1 menos…», «igual que…» */
+export function comparar(ahora: number, antes: number): string {
+  if (ahora === antes) return "igual que la semana anterior";
+  return `${Math.abs(ahora - antes)} ${ahora > antes ? "más" : "menos"} que la semana anterior`;
+}
+
+/** «45 min», «1 h 30 min», «20 h» */
+export function horas(min: number): string {
+  if (min > 0 && min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+const MES_CORTO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+/** El lunes de una semana como rótulo de un gráfico: «26 oct» */
+export function semanaCorta(lunes: string): string {
+  const [, m, d] = lunes.split("-").map(Number) as [number, number, number];
+  return `${d} ${MES_CORTO[m - 1]}`;
+}
+
+export interface Ocupado {
+  id: string;
+  nombre: string;
+  ocupados: number;
+  disponibles: number | null;
+  /** ocupado de lo disponible; null si no hay horario de dónde sacarlo (los sillones) */
+  pct: number | null;
+}
+
+const ocupado = (f: FilaOcupacion): Ocupado => ({
+  id: f.id,
+  nombre: f.nombre,
+  ocupados: f.minutos_ocupados,
+  disponibles: f.minutos_disponibles,
+  pct: f.minutos_disponibles === null ? null : porcentaje(f.minutos_ocupados, f.minutos_disponibles),
+});
+const porNombre = (a: Ocupado, b: Ocupado) => a.nombre.localeCompare(b.nombre, "es");
+
+export interface Resumen {
+  semanas: FilaSemana[];
+  /** la semana elegida (la última) y la de antes, si vino */
+  semana: FilaSemana;
+  anterior: FilaSemana | null;
+  citas: {
+    n: number;
+    noLlego: number;
+    /** las que ya tienen desenlace: atendidas o «no llegó» */
+    cerradas: number;
+    /** de las cerradas, cuántas no llegaron */
+    inasistencia: number | null;
+    contra: string | null;
+  };
+  origen: { whatsapp: number; recepcion: number; doctor: number; pctWhatsapp: number | null };
+  nuevos: { n: number; contra: string | null };
+  dinero: { cobrado: number; cobros: number; porCobrar: number };
+  doctores: Ocupado[];
+  sillones: Ocupado[];
+}
+
+export function resumir(d: DatosDelTablero): Resumen {
+  const semana = d.semanas.at(-1);
+  if (!semana) throw new Error("la base no mandó las semanas del tablero");
+  const anterior = d.semanas.at(-2) ?? null;
+  const cerradas = semana.atendidas + semana.no_llego;
+  return {
+    semanas: d.semanas,
+    semana,
+    anterior,
+    citas: {
+      n: semana.citas,
+      noLlego: semana.no_llego,
+      cerradas,
+      inasistencia: porcentaje(semana.no_llego, cerradas),
+      contra: anterior && comparar(semana.citas, anterior.citas),
+    },
+    origen: {
+      whatsapp: semana.por_whatsapp,
+      recepcion: semana.por_recepcion,
+      doctor: semana.por_doctor,
+      pctWhatsapp: porcentaje(semana.por_whatsapp, semana.citas),
+    },
+    nuevos: { n: semana.pacientes_nuevos, contra: anterior && comparar(semana.pacientes_nuevos, anterior.pacientes_nuevos) },
+    dinero: {
+      cobrado: centavosDeLaBase(d.dinero.cobrado),
+      cobros: d.dinero.cobros,
+      porCobrar: centavosDeLaBase(d.dinero.por_cobrar),
+    },
+    doctores: d.ocupacion.filter((f) => f.tipo === "doctor").map(ocupado).sort(porNombre),
+    sillones: d.ocupacion.filter((f) => f.tipo === "sillon").map(ocupado).sort(porNombre),
+  };
+}

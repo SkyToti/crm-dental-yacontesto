@@ -69,6 +69,14 @@ export const IconoCaja = (p: P) => (
   </Base>
 );
 
+/** El tablero del dueño (F2.5): una línea que sube sobre su base */
+export const IconoTablero = (p: P) => (
+  <Base {...p}>
+    <path d="M4 19.5h16" opacity=".75" />
+    <path d="m5 15.5 4.5-4.5 3.5 3 6-6.5" />
+  </Base>
+);
+
 /** Hoy: el día como un reloj */
 export const IconoHoy = (p: P) => (
   <Base {...p}>

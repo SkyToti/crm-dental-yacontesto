@@ -274,6 +274,18 @@ export const PANTALLAS: Pantalla[] = [
     },
   },
   {
+    // F2.5: el tablero de la semana, solo del dueño
+    id: "tablero",
+    nombre: "Tablero",
+    quien: "duena",
+    ir: async (p) => {
+      await esperarAgenda(p);
+      await p.getByRole("button", { name: /^Tablero/ }).first().click();
+      await p.getByRole("dialog", { name: "Tablero" }).waitFor();
+      await p.locator(".tablero[aria-busy='false'] .tab-mosaico").waitFor();
+    },
+  },
+  {
     id: "elegir-sucursal",
     nombre: "¿Dónde trabajas hoy?",
     quien: "duena",

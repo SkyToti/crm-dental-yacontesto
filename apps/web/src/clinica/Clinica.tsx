@@ -1,8 +1,8 @@
 /**
  * Adentro (subfase 1.2): la sesión ya está completa. Se lee dónde trabaja quien entró, se elige la empresa y
  * la sucursal activas (sola, si solo hay una) y se muestra la agenda (1.4; antes, Hoy). El dueño abre además
- * «Personal», la bitácora y, desde F2.1, «Clínica»: lo que cambia ahí lo vuelven a leer la agenda (refresco) y la lista de
- * sucursales. Todo lo de aquí se desmonta al cambiar de usuario (App lo monta con la clave del usuario): nada de
+ * «Personal», la bitácora, desde F2.1, «Clínica» (lo que cambia ahí lo vuelven a leer la agenda, con refresco, y la lista de
+ * sucursales) y, desde F2.5, el tablero de la semana. Todo lo de aquí se desmonta al cambiar de usuario (App lo monta con la clave del usuario): nada de
  * una persona queda en la pantalla de la siguiente.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -13,9 +13,9 @@ import { elegirDonde, opcionesDe, type Donde, type Opcion } from "../sesion/dond
 import { almacenLocal, guardarRecientes, leerRecientes, recordar } from "../sesion/recientes";
 import type { CopiaDelDia } from "../sinRed/copia";
 import { useEnLinea } from "../sinRed/useEnLinea";
-import { Arcada, IconoBitacora, IconoBuscar, IconoCaja, IconoClinica, IconoEquipo } from "../ui/iconos";
+import { Arcada, IconoBitacora, IconoBuscar, IconoCaja, IconoClinica, IconoEquipo, IconoTablero } from "../ui/iconos";
 import Agenda from "../agenda/Agenda";
-import { Bitacora, Caja, Configuracion, Pacientes, Personal } from "../perezosas";
+import { Bitacora, Caja, Configuracion, Pacientes, Personal, Tablero } from "../perezosas";
 import Pantalla from "../ui/PantallaCompleta";
 import { dondeTrabajo, NOMBRE_DEL_PUESTO } from "./datos";
 
@@ -62,6 +62,8 @@ export default function Clinica({
   const [configurando, setConfigurando] = useState(false);
   // la caja de la sucursal activa (F2.4, D6): la ven recepción y el dueño
   const [caja, setCaja] = useState(false);
+  // el tablero de la semana (F2.5): solo el dueño
+  const [tablero, setTablero] = useState(false);
   // sube con cada cambio en «Clínica» (F2.1): la agenda vuelve a leer sus horarios, y aquí se vuelven a leer las sucursales
   const [refresco, setRefresco] = useState(0);
   const [pacientes, setPacientes] = useState(false);
@@ -109,7 +111,7 @@ export default function Clinica({
 
   // «/» abre Pacientes desde Hoy, como la búsqueda del prototipo (ya abierta, «/» lleva a su campo)
   useEffect(() => {
-    if (!vePacientes || sinRed || pacientes || personal || bitacora || configurando || caja || eligiendo) return;
+    if (!vePacientes || sinRed || pacientes || personal || bitacora || configurando || caja || tablero || eligiendo) return;
     const tecla = (e: KeyboardEvent) => {
       const en = e.target as HTMLElement | null;
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || en?.closest("input, textarea, select, [contenteditable]")) return;
@@ -118,7 +120,7 @@ export default function Clinica({
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [vePacientes, sinRed, pacientes, personal, bitacora, configurando, caja, eligiendo]);
+  }, [vePacientes, sinRed, pacientes, personal, bitacora, configurando, caja, tablero, eligiendo]);
 
   if (error) {
     return (
@@ -192,6 +194,12 @@ export default function Clinica({
           </motion.button>
         )}
         {yo?.puesto === "dueno" && sinRed !== "oculto" && (
+          <motion.button layoutId="tablero" type="button" className="boton barra-boton" onClick={() => setTablero(true)} disabled={sinRed === "apagado"}>
+            <IconoTablero tam={20} />
+            Tablero
+          </motion.button>
+        )}
+        {yo?.puesto === "dueno" && sinRed !== "oculto" && (
           <motion.button layoutId="personal" type="button" className="boton barra-boton" onClick={() => setPersonal(true)} disabled={sinRed === "apagado"}>
             <IconoEquipo tam={20} />
             Personal
@@ -215,7 +223,7 @@ export default function Clinica({
         supabase={supabase}
         donde={donde}
         usuario={usuario}
-        tapada={pacientes || personal || bitacora || configurando || caja || eligiendo}
+        tapada={pacientes || personal || bitacora || configurando || caja || tablero || eligiendo}
         agendarA={agendarA}
         alTerminarDeAgendar={() => setAgendarA(null)}
         alElegirSucursal={(s) => elegir({ opcion: donde.opcion, sucursal: s })}
@@ -239,6 +247,7 @@ export default function Clinica({
         )}
         {personal && yo && <Personal supabase={supabase} opcion={yo} usuario={usuario} alCerrar={() => setPersonal(false)} />}
         {bitacora && yo && <Bitacora supabase={supabase} opcion={yo} alCerrar={() => setBitacora(false)} />}
+        {tablero && yo && <Tablero supabase={supabase} opcion={yo} alCerrar={() => setTablero(false)} />}
         {caja && yo && <Caja supabase={supabase} opcion={yo} sucursal={donde.sucursal} alCerrar={() => setCaja(false)} />}
         {configurando && yo && (
           <Configuracion supabase={supabase} opcion={yo} alCambiar={() => setRefresco((n) => n + 1)} alCerrar={() => setConfigurando(false)} />
