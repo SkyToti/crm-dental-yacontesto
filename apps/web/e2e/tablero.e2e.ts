@@ -18,7 +18,7 @@
  * No va dentro de `pnpm check`: necesita la nube y la llave secreta. Solo lee: no deja nada en la base.
  */
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { createServer } from "vite";
 import { lunesDe, masDias } from "@crm/dominio/agenda";
 import { centavosDeLaBase, pesos } from "@crm/dominio/dinero";
@@ -106,10 +106,13 @@ function loQueDebeDecir(semanas: Filas<"tablero_semanas">, ocupacion: Filas<"tab
   };
 }
 
-/** Las cifras del tablero, desde la pantalla: el texto de cada mosaico, ya quieto */
-async function cifrasEnPantalla(p: Page) {
-  const texto = (selector: string) => p.locator(selector).first().innerText().then((t) => t.replace(/\s+/g, " ").trim());
-  const estado = p.locator("[data-tesela='citas'] .tab-estado");
+/**
+ * Las cifras del tablero, desde su pantalla: el texto de cada mosaico, ya quieto. Todo se busca DENTRO del diálogo del
+ * tablero: la agenda sigue montada detrás, tapada, y comparte clases (`.agenda-fecha`; 31, al correrla contra la nube)
+ */
+async function cifrasEnPantalla(t: Locator) {
+  const texto = (selector: string) => t.locator(selector).first().innerText().then((x) => x.replace(/\s+/g, " ").trim());
+  const estado = t.locator("[data-tesela='citas'] .tab-estado");
   return {
     citas: await texto("[data-tesela='citas'] .tab-cifra"),
     noLlegaron: (await estado.count()) ? await texto("[data-tesela='citas'] .tab-estado") : null,
@@ -117,19 +120,19 @@ async function cifrasEnPantalla(p: Page) {
     nuevos: await texto("[data-tesela='nuevos'] .tab-cifra"),
     ocupacion: await texto("[data-tesela='ocupacion'] .tab-cifra"),
     cobrado: await texto("[data-tesela='dinero'] .tab-cabeza .tab-cifra"),
-    porCobrar: (await p.locator(".tab-cifra-segunda").textContent())?.replace(/\s+/g, " ").trim() ?? "",
+    porCobrar: (await t.locator(".tab-cifra-segunda").textContent())?.replace(/\s+/g, " ").trim() ?? "",
   };
 }
 
 /** Lo que se ve contra lo que la API le da a la dueña para esa semana y esa sucursal; también el título de la semana */
-async function compararConLaApi(p: Page, api: ClienteApi, donde: string, lunes: string, sucursal?: string) {
+async function compararConLaApi(t: Locator, api: ClienteApi, donde: string, lunes: string, sucursal?: string) {
   const [s, o, d] = await lasTres(api, lunes, sucursal);
   const debe = loQueDebeDecir(s.data ?? [], o.data ?? [], d.data ?? []);
-  const visto = await cifrasEnPantalla(p);
+  const visto = await cifrasEnPantalla(t);
   for (const k of Object.keys(debe.textos) as (keyof typeof debe.textos)[]) {
     exigir(visto[k] === debe.textos[k], `${donde}, ${k}: la pantalla dice «${visto[k] ?? "(nada)"}»`, `según la API: «${debe.textos[k] ?? "(nada)"}»`);
   }
-  const titulo = await p.locator(".agenda-fecha").innerText();
+  const titulo = await t.locator(".agenda-fecha").innerText();
   const domingo = masDias(lunes, 6);
   exigir(
     titulo.startsWith(`semana del ${Number(lunes.slice(8))}`) && titulo.endsWith(`al ${Number(domingo.slice(8))} de ${MES[Number(domingo.slice(5, 7)) - 1]}`),
@@ -140,10 +143,10 @@ async function compararConLaApi(p: Page, api: ClienteApi, donde: string, lunes: 
 }
 
 /** Después de tocar algo: que la pantalla vuelva a pedir y ya esté quieta */
-async function quietoOtraVez(p: Page) {
-  await p.waitForTimeout(300);
-  await p.locator(".tablero[aria-busy='false'] .tab-mosaico").waitFor();
-  await p.waitForTimeout(1600);
+async function quietoOtraVez(t: Locator) {
+  await t.page().waitForTimeout(300);
+  await t.locator(".tablero[aria-busy='false'] .tab-mosaico").waitFor();
+  await t.page().waitForTimeout(1600);
 }
 
 /** Desde la agenda: «Tablero» y, ya leído, quieto (las cifras cuentan hasta su número en ~1 s) */
@@ -229,7 +232,7 @@ async function main() {
     exigir(await pD.getByRole("button", { name: "Tablero", exact: true }).isVisible(), "la dueña ve «Tablero» en la barra");
     const dialogo = await abrirTablero(pD);
     exigir((await dialogo.getByLabel("Sucursal").inputValue()) === "", "abre con todas las sucursales");
-    const todas = await compararConLaApi(pD, apiD, "Todas, esta semana", LUNES);
+    const todas = await compararConLaApi(dialogo, apiD, "Todas, esta semana", LUNES);
     // que la semana visible no venga vacía: si no, las comparaciones de arriba no dirían nada (31 reinició la demo)
     exigir(todas.numeros.citas > 0, `la semana visible trae citas (${todas.numeros.citas})`);
     exigir(todas.numeros.doctores > 0 && todas.numeros.ocupado !== null, `trae al menos un doctor con horario (${todas.numeros.doctores}; ${todas.numeros.ocupado ?? "sin"} %)`);
@@ -239,20 +242,24 @@ async function main() {
     bien(`esta semana, todas: ${Object.values(todas.textos).join(" · ")}`);
 
     await dialogo.getByLabel("Sucursal").selectOption({ label: "Norte" });
-    await quietoOtraVez(pD);
-    const norte = await compararConLaApi(pD, apiD, "Norte, esta semana", LUNES, NORTE);
+    await quietoOtraVez(dialogo);
+    const norte = await compararConLaApi(dialogo, apiD, "Norte, esta semana", LUNES, NORTE);
+    // si la pantalla ignorara el filtro, lo de Norte coincidiría con lo de todas por sí solo (fe)
+    exigir(norte.numeros.citas > 0 && norte.numeros.citas < todas.numeros.citas, `con Norte, menos citas que con todas y más de cero (${norte.numeros.citas} de ${todas.numeros.citas})`);
     exigir(norte.textos.porCobrar === todas.textos.porCobrar, "lo por cobrar no cambia con la sucursal (es de hoy y de todas)");
     const sillonesNorte = await dialogo.locator(".tab-grupo", { hasText: "Sillones" }).locator(".tab-fila-nombre").allInnerTexts();
     exigir(sillonesNorte.every((x) => !x.includes(" · ")), "con una sucursal, los sillones van sin el agregado", sillonesNorte.join(", "));
 
     await dialogo.getByRole("button", { name: "Semana anterior" }).click();
-    await quietoOtraVez(pD);
-    await compararConLaApi(pD, apiD, "Norte, la semana anterior", masDias(LUNES, -7), NORTE);
+    await quietoOtraVez(dialogo);
+    // con la semilla de dos semanas, la anterior suele venir en ceros: aquí se prueba el título y que no se queden las
+    // cifras de esta semana, no la cuenta (fe)
+    await compararConLaApi(dialogo, apiD, "Norte, la semana anterior", masDias(LUNES, -7), NORTE);
     exigir(await dialogo.getByRole("button", { name: "Semana siguiente" }).isEnabled(), "una semana antes, «›» se puede tocar");
 
     await dialogo.getByRole("button", { name: "Hoy", exact: true }).click();
-    await quietoOtraVez(pD);
-    await compararConLaApi(pD, apiD, "Norte, de vuelta con «Hoy»", LUNES, NORTE);
+    await quietoOtraVez(dialogo);
+    await compararConLaApi(dialogo, apiD, "Norte, de vuelta con «Hoy»", LUNES, NORTE);
     exigir(await dialogo.getByRole("button", { name: "Semana siguiente" }).isDisabled(), "en la semana de hoy, «›» no avanza al futuro");
 
     // ── 3. Las medidas en los 4 tamaños ──
@@ -261,12 +268,12 @@ async function main() {
       await aLaAgenda(pD);
       await pD.setViewportSize({ width: ancho, height: alto });
       await pD.waitForTimeout(400);
-      await abrirTablero(pD);
+      const tablero = await abrirTablero(pD);
       await medidas(pD, `El tablero, en ${ancho} × ${alto}`);
       await captura(pD, `1-${ancho}-tablero.png`);
       // lo de abajo (la ocupación): la hoja del teléfono se desplaza entera; en la PC, el cuerpo del tablero
-      await pD.evaluate(() => {
-        const t = document.querySelector<HTMLElement>(".agenda[data-telefono]") ?? document.querySelector<HTMLElement>(".tablero");
+      await tablero.evaluate((el) => {
+        const t = el.hasAttribute("data-telefono") ? el : el.querySelector<HTMLElement>(".tablero");
         if (t) t.scrollTop = t.scrollHeight;
       });
       await medidas(pD, `El tablero, abajo, en ${ancho} × ${alto}`);
