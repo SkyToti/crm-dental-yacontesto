@@ -10,7 +10,7 @@
     "test": "vitest run",
     "build": "vite build",
     "preview": "vite preview --port 5194",
-    "e2e": "node e2e/cobros.e2e.ts && node e2e/accesos.e2e.ts && node e2e/pacientes.e2e.ts && node e2e/agenda.e2e.ts && node e2e/asistente.e2e.ts && node e2e/expediente.e2e.ts && node e2e/clinica.e2e.ts && node e2e/piloto.e2e.ts",
+    "e2e": "node e2e/cobros.e2e.ts && node e2e/tablero.e2e.ts && node e2e/accesos.e2e.ts && node e2e/pacientes.e2e.ts && node e2e/agenda.e2e.ts && node e2e/asistente.e2e.ts && node e2e/expediente.e2e.ts && node e2e/clinica.e2e.ts && node e2e/piloto.e2e.ts",
     "e2e:accesos": "node e2e/accesos.e2e.ts",
     "e2e:pacientes": "node e2e/pacientes.e2e.ts",
     "e2e:agenda": "node e2e/agenda.e2e.ts",
@@ -18,6 +18,7 @@
     "e2e:expediente": "node e2e/expediente.e2e.ts",
     "e2e:clinica": "node e2e/clinica.e2e.ts",
     "e2e:cobros": "node e2e/cobros.e2e.ts",
+    "e2e:tablero": "node e2e/tablero.e2e.ts",
     "e2e:piloto": "node e2e/piloto.e2e.ts",
     "e2e:whatsapp": "node e2e/whatsapp.e2e.ts",
     "e2e:dia": "node e2e/dia.e2e.ts"

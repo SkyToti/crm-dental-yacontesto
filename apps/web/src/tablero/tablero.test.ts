@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { comparar, horas, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
-import type { DatosDelTablero, FilaSemana } from "./datos";
+import type { DatosDelTablero, FilaSemana } from "./tipos";
 
 const semana = (s: string, c: Partial<FilaSemana> = {}): FilaSemana => ({
   semana: s,

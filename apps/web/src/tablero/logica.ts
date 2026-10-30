@@ -6,7 +6,7 @@
 import { lunesDe } from "@crm/dominio/agenda";
 import { centavosDeLaBase } from "@crm/dominio/dinero";
 import { fechaLocalYMD } from "@crm/dominio/tiempo";
-import type { DatosDelTablero, FilaOcupacion, FilaSemana } from "./datos";
+import type { DatosDelTablero, FilaOcupacion, FilaSemana } from "./tipos";
 
 /** Cuántas semanas se piden: las de los gráficos, de la más vieja a la elegida */
 export const SEMANAS = 8;
