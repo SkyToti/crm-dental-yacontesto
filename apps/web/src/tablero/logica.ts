@@ -119,3 +119,44 @@ export function estadoDeCitas(r: Resumen): string | null {
   if (r.citas.noLlego === 0) return "Todos llegaron";
   return `${r.citas.noLlego} ${r.citas.noLlego === 1 ? "no llegó" : "no llegaron"}`;
 }
+
+export interface OcupacionGeneral {
+  /** lo ocupado dentro del horario: de cada doctor con horario, a lo más su disponible */
+  dentro: number;
+  disponibles: number;
+  /** dentro de lo disponible; null si nadie tuvo horario */
+  pct: number | null;
+  /** lo que no cabe en el horario: de quien no tuvo, todo; de quien sí, lo que pasa de él (un día cerrado con citas) */
+  fuera: number;
+}
+
+/**
+ * La ocupación de todos los doctores (la revisión de fe): sumar lo ocupado de quien no tuvo horario, o lo que pasa del
+ * horario de quien sí, subía el total sobre 100 % y lo contradecía con la lista. La base da minutos por semana, no por
+ * día: lo que pasa del disponible es, por lo menos, lo que se atendió fuera de horario.
+ */
+export function ocupacionGeneral(doctores: readonly Ocupado[]): OcupacionGeneral {
+  let dentro = 0;
+  let disponibles = 0;
+  let fuera = 0;
+  for (const d of doctores) {
+    const cabe = Math.min(d.ocupados, Math.max(d.disponibles ?? 0, 0));
+    dentro += cabe;
+    disponibles += Math.max(d.disponibles ?? 0, 0);
+    fuera += d.ocupados - cabe;
+  }
+  return { dentro, disponibles, pct: porcentaje(dentro, disponibles), fuera };
+}
+
+/** Debajo del total: de cuánto sale, y lo de fuera de horario aparte, si hubo */
+export function textoDeOcupacionGeneral(g: OcupacionGeneral): string {
+  if (!g.disponibles) return `Ningún doctor tuvo horario esta semana${g.fuera ? ` · ${horas(g.fuera)} con pacientes fuera de horario` : ""}`;
+  return `${horas(g.dentro)} con pacientes de ${horas(g.disponibles)} de consulta${g.fuera ? ` · + ${horas(g.fuera)} fuera de horario` : ""}`;
+}
+
+/** El renglón de un doctor o un sillón (sin horario propio: disponibles nulo) */
+export function textoDeOcupado(f: Ocupado): string {
+  if (f.disponibles === null) return `${horas(f.ocupados)} con pacientes`;
+  if (f.disponibles === 0) return f.ocupados ? `${horas(f.ocupados)} con pacientes, fuera de horario` : "Sin horario esta semana";
+  return `${f.pct} % · ${horas(f.ocupados)} de ${horas(f.disponibles)}`;
+}

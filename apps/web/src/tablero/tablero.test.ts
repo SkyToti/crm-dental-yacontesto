@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparar, estadoDeCitas, horas, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
+import { comparar, estadoDeCitas, horas, ocupacionGeneral, textoDeOcupacionGeneral, textoDeOcupado, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
 import { filaDeOcupacion, type DatosDelTablero, type FilaSemana } from "./tipos";
 
 const semana = (s: string, c: Partial<FilaSemana> = {}): FilaSemana => ({
@@ -132,5 +132,30 @@ describe("lo que dice el mosaico de las citas a la derecha", () => {
     expect(de({ citas: 40, atendidas: 10 })).toBe("Todos llegaron");
     expect(de({ citas: 40, atendidas: 10, no_llego: 1 })).toBe("1 no llegó");
     expect(de({ citas: 40, atendidas: 10, no_llego: 3 })).toBe("3 no llegaron");
+  });
+});
+
+describe("la ocupación de los doctores (la revisión de fe)", () => {
+  const doctor = (id: string, ocupados: number, disponibles: number | null) => ({ id, nombre: id, ocupados, disponibles, pct: disponibles ? porcentaje(ocupados, disponibles) : null });
+
+  it("(A) un día cerrado con sus citas: lo de más no sube el total sobre 100 %, se dice aparte", () => {
+    const g = ocupacionGeneral([doctor("a", 1800, 2400), doctor("b", 900, 600)]);
+    expect(g).toEqual({ dentro: 2400, disponibles: 3000, pct: 80, fuera: 300 });
+    expect(textoDeOcupacionGeneral(g)).toBe("40 h con pacientes de 50 h de consulta · + 5 h fuera de horario");
+  });
+
+  it("(B) la semana entera cerrada, con citas: sin porcentaje, y lo atendido se dice", () => {
+    const g = ocupacionGeneral([doctor("a", 180, 0)]);
+    expect(g).toEqual({ dentro: 0, disponibles: 0, pct: null, fuera: 180 });
+    expect(textoDeOcupacionGeneral(g)).toBe("Ningún doctor tuvo horario esta semana · 3 h con pacientes fuera de horario");
+    expect(textoDeOcupacionGeneral(ocupacionGeneral([]))).toBe("Ningún doctor tuvo horario esta semana");
+  });
+
+  it("cada renglón dice lo mismo que el total", () => {
+    expect(textoDeOcupado(doctor("a", 1800, 2400))).toBe("75 % · 30 h de 40 h");
+    expect(textoDeOcupado(doctor("b", 900, 600))).toBe("150 % · 15 h de 10 h");
+    expect(textoDeOcupado(doctor("c", 180, 0))).toBe("3 h con pacientes, fuera de horario");
+    expect(textoDeOcupado(doctor("d", 0, 0))).toBe("Sin horario esta semana");
+    expect(textoDeOcupado(doctor("sillón", 300, null))).toBe("5 h con pacientes");
   });
 });

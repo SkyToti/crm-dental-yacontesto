@@ -18,7 +18,7 @@ import Pantalla from "../ui/PantallaCompleta";
 import { useTelefono } from "../ui/pantalla";
 import { paso, tituloDe } from "../agenda/logica";
 import { ErrorDelTablero, fuenteDeLaBase, type Fuente } from "./datos";
-import { estadoDeCitas, horas, lunesDeHoy, porcentaje, resumir, SEMANAS, semanaCorta, type Ocupado, type Resumen } from "./logica";
+import { estadoDeCitas, lunesDeHoy, ocupacionGeneral, resumir, SEMANAS, semanaCorta, textoDeOcupacionGeneral, textoDeOcupado, type Ocupado, type Resumen } from "./logica";
 import { LineasPorSemana, TrazosPorSemana } from "./graficos";
 import Tesela from "./Tesela";
 
@@ -257,17 +257,15 @@ function Mosaico({ r, cargando }: { r: Resumen; cargando: boolean }) {
 }
 
 function Ocupacion({ r, estreno }: { r: Resumen; estreno: boolean }) {
-  const ocupados = r.doctores.reduce((a, d) => a + (d.disponibles === null ? 0 : d.ocupados), 0);
-  const disponibles = r.doctores.reduce((a, d) => a + (d.disponibles ?? 0), 0);
-  const pct = porcentaje(ocupados, disponibles);
+  const g = ocupacionGeneral(r.doctores);
   return (
     <Tesela
       id="ocupacion"
       n={1}
       etiqueta="Ocupación de los doctores"
-      cifra={pct === null ? "—" : String(pct)}
-      unidad={pct === null ? undefined : "%"}
-      sub={disponibles ? `${horas(ocupados)} con pacientes de ${horas(disponibles)} de consulta` : "Ningún doctor tuvo horario esta semana"}
+      cifra={g.pct === null ? "—" : String(g.pct)}
+      unidad={g.pct === null ? undefined : "%"}
+      sub={textoDeOcupacionGeneral(g)}
       estreno={estreno}
       nota="Lo de cada doctor, de su horario de la semana (con sus días cerrados y abiertos) · los sillones no tienen horario propio: se ve cuánto se usaron"
     >
@@ -290,9 +288,7 @@ function Lista({ titulo, filas, vacia }: { titulo: string; filas: Ocupado[]; vac
           {filas.map((f) => (
             <li key={f.id} className="tab-fila">
               <span className="tab-fila-nombre">{f.nombre}</span>
-              <span className="tab-fila-cifra">
-                {f.pct === null ? `${horas(f.ocupados)} con pacientes` : `${f.pct} % · ${horas(f.ocupados)} de ${horas(f.disponibles ?? 0)}`}
-              </span>
+              <span className="tab-fila-cifra">{textoDeOcupado(f)}</span>
               {f.pct !== null && (
                 <span className="tab-pista" aria-hidden="true">
                   <span className="tab-pista-lleno" style={{ width: `${Math.min(100, f.pct)}%` }} />
