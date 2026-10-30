@@ -117,7 +117,11 @@ select set_eq(
     ('privado.registrar_pago'), ('privado.cancelar_pago'), ('privado.cerrar_corte'), ('privado.sumas_del_corte'),
     ('public.guardar_presupuesto'), ('public.aceptar_presupuesto'), ('public.cancelar_presupuesto'),
     ('public.registrar_pago'), ('public.cancelar_pago'), ('public.cerrar_corte'),
-    ('public.saldo_del_paciente'), ('public.totales_de_presupuestos'), ('public.totales_del_corte')$$,
+    ('public.saldo_del_paciente'), ('public.totales_de_presupuestos'), ('public.totales_del_corte'),
+    -- el tablero del dueño (F2.5): las cifras por semana, la ocupación y el dinero, con los permisos de quien llama y
+    -- solo para el dueño (lo revisa privado.revisar_tablero, también con los permisos de quien llama)
+    ('privado.revisar_tablero'), ('privado.revisar_rango'),
+    ('public.tablero_semanas'), ('public.tablero_ocupacion'), ('public.tablero_dinero')$$,
   'authenticated ejecuta justo las funciones de su lista'
 );
 select set_eq(

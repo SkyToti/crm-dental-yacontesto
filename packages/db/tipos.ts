@@ -1487,6 +1487,54 @@ export type Database = {
           saldo: number
         }[]
       }
+      tablero_dinero: {
+        Args: {
+          p_desde: string
+          p_empresa: string
+          p_hasta: string
+          p_sucursal?: string
+        }
+        Returns: {
+          cobrado: number
+          cobros: number
+          por_cobrar: number
+        }[]
+      }
+      tablero_ocupacion: {
+        Args: {
+          p_desde: string
+          p_empresa: string
+          p_hasta: string
+          p_sucursal?: string
+        }
+        Returns: {
+          id: string
+          minutos_disponibles: number
+          minutos_ocupados: number
+          nombre: string
+          sucursal_id: string
+          tipo: string
+        }[]
+      }
+      tablero_semanas: {
+        Args: {
+          p_empresa: string
+          p_lunes: string
+          p_semanas?: number
+          p_sucursal?: string
+        }
+        Returns: {
+          atendidas: number
+          canceladas: number
+          citas: number
+          no_llego: number
+          pacientes_nuevos: number
+          por_doctor: number
+          por_recepcion: number
+          por_whatsapp: number
+          semana: string
+        }[]
+      }
       totales_de_presupuestos: {
         Args: { p_paciente: string }
         Returns: {
