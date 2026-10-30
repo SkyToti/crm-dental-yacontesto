@@ -11,6 +11,7 @@ import "./estilos/bitacora.css";
 import "./estilos/configuracion.css";
 import "./estilos/cobros.css";
 import "./estilos/tablero.css";
+import "./estilos/elegir.css";
 import App from "./App";
 
 createRoot(document.getElementById("raiz")!).render(<App />);

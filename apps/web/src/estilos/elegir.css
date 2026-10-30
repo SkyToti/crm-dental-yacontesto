@@ -1,0 +1,134 @@
+/* ── Elegir: todos los <select> del CRM, en un solo lugar (Diego, 29-oct: «no tiene el diseño del CRM») ──────────────
+   Los dos campos de la app (.agenda-campo select y .campo-entrada) pintaban el fondo y el borde, pero la flecha y la lista
+   eran las nativas: en el Chrome de Linux la flecha quedaba pegada a la orilla y la lista abierta «parece HTML solo».
+   1. En todos los navegadores: sin la apariencia nativa, con el chevron de ui/iconos.tsx (trazo 1.25) y aire a la derecha.
+   2. Donde se puede diseñar la lista (appearance: base-select; Chromium 135+, el Chrome de Diego y las PC de las clínicas),
+      la lista abierta también: el papel de tarjeta, la línea fina, el radio y la sombra de la casa. En Safari y el iPhone
+      se queda la lista nativa, con el campo y el chevron diseñados.
+   La opción elegida lleva el punto lima (DISENO.md §3: el lima es «lo que elegiste»), como el punto debajo de la vista
+   elegida de la agenda; el renglón no se pinta de lima (decoraría, y el texto sobre lima no es acento). Donde está el
+   teclado o el ratón, el gris de los controles. Este archivo va después de acceso.css y agenda.css (main.tsx). */
+
+.agenda-campo select,
+select.campo-entrada {
+  appearance: none;
+  padding-right: 40px;
+  /* el chevron de IconoChevron, en --tinta-2 (#5d5f5f): una imagen de fondo no sabe de currentColor; con base-select
+     se dibuja con ::picker-icon, que sí la usa */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d5f5f' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 20px 20px;
+  /* lo elegido va en un renglón: en un campo angosto (la cita nueva en 390) bajaba a dos */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.agenda-campo select:disabled,
+select.campo-entrada:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* el error del formulario, también en el campo de la agenda (el de «Clínica» ya lo pinta .campo[data-error]) */
+.agenda-campo select[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--error);
+}
+/* 16 px en el teléfono: con menos, el iPhone hace zoom al enfocar (.campo-entrada ya va en 16) */
+@media (max-width: 640px) {
+  .agenda-campo select {
+    font-size: 16px;
+  }
+}
+
+@supports (appearance: base-select) {
+  .agenda-campo select,
+  select.campo-entrada {
+    appearance: base-select;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 12px;
+    background-image: none;
+  }
+  .agenda-campo select::picker-icon,
+  select.campo-entrada::picker-icon {
+    content: "";
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-left: auto;
+    background-color: var(--tinta-2);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E")
+      center / 20px 20px no-repeat;
+    transition: rotate 0.2s var(--suave);
+  }
+  .agenda-campo select:open::picker-icon,
+  select.campo-entrada:open::picker-icon {
+    rotate: 180deg;
+  }
+  /* la lista abierta: papel de tarjeta, línea fina, radio de tarjeta y la sombra del aviso */
+  .agenda-campo select::picker(select),
+  select.campo-entrada::picker(select) {
+    appearance: base-select;
+    box-sizing: border-box;
+    min-width: anchor-size(width);
+    /* una opción larga no saca la lista de la pantalla del teléfono: se parte en renglones */
+    max-width: calc(100vw - 32px);
+    max-height: min(360px, 60dvh);
+    margin-block: 6px;
+    padding: 6px;
+    border: 0;
+    border-radius: var(--r-tarjeta);
+    background: var(--papel-tarjeta);
+    color: var(--tinta);
+    box-shadow:
+      inset 0 0 0 1px rgba(24, 25, 25, 0.12),
+      0 14px 32px -18px rgba(0, 0, 0, 0.45);
+    overflow-y: auto;
+  }
+  .agenda-campo select option,
+  select.campo-entrada option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: var(--r-pastilla);
+    font-size: 15px;
+    color: var(--tinta);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  /* donde están el ratón o el teclado: el gris de los controles */
+  .agenda-campo select option:hover,
+  select.campo-entrada option:hover,
+  .agenda-campo select option:focus-visible,
+  select.campo-entrada option:focus-visible {
+    background: var(--control);
+    outline: none;
+  }
+  .agenda-campo select option:checked,
+  select.campo-entrada option:checked {
+    font-weight: 500;
+  }
+  .agenda-campo select option:disabled,
+  select.campo-entrada option:disabled {
+    color: var(--tinta-3);
+    cursor: not-allowed;
+  }
+  /* lo que elegiste: el punto lima con su anillo (solo, sobre el papel, casi no se ve) */
+  .agenda-campo select option::checkmark,
+  select.campo-entrada option::checkmark {
+    content: "";
+    order: 1;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--lima);
+    box-shadow: 0 0 0 1px #a8ba0e;
+  }
+}
