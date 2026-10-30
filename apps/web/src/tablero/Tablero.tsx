@@ -16,8 +16,8 @@ import { marcarUso } from "../sesion/uso";
 import Pantalla from "../ui/PantallaCompleta";
 import { useTelefono } from "../ui/pantalla";
 import { paso, tituloDe } from "../agenda/logica";
-import { ErrorDelTablero, fuenteDeLaBase, type Fuente } from "./datos";
-import { estadoDeCitas, hoyDelTablero, ocupacionGeneral, semanaAlElegir, resumir, SEMANAS, semanaCorta, textoDeOcupacionGeneral, textoDeOcupado, type Ocupado, type Resumen } from "./logica";
+import { conLimite, ErrorDelTablero, fuenteDeLaBase, type Fuente } from "./datos";
+import { estadoDeCitas, hoyDelTablero, loQueSeVe, ocupacionGeneral, semanaAlElegir, resumir, SEMANAS, semanaCorta, textoDeOcupacionGeneral, textoDeOcupado, type Ocupado, type Resumen } from "./logica";
 import { LineasPorSemana, TrazosPorSemana } from "./graficos";
 import Tesela from "./Tesela";
 
@@ -43,20 +43,20 @@ export default function Tablero({ supabase, opcion, alCerrar, fuente, procedenci
   const hoy = hoyDe(sucursal);
   const [lunes, setLunes] = useState(hoy);
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
-  // lo último que se vio se queda mientras llega la otra semana: así las cifras cuentan de una a la otra
-  const [ultimo, setUltimo] = useState<Resumen | null>(null);
+  // lo último que se vio, de qué sucursal: se queda mientras llega la otra semana de la misma (loQueSeVe)
+  const [ultimo, setUltimo] = useState<{ r: Resumen; sucursal: string | null } | null>(null);
   const [intento, setIntento] = useState(0);
   const telefono = useTelefono();
 
   useEffect(() => {
     let vigente = true;
     setEstado({ tipo: "cargando" });
-    leer({ empresa: opcion.empresa_id, lunes, domingo: masDias(lunes, 6), semanas: SEMANAS, sucursal })
+    conLimite(leer({ empresa: opcion.empresa_id, lunes, domingo: masDias(lunes, 6), semanas: SEMANAS, sucursal }))
       .then((d) => {
         if (!vigente) return;
         const r = resumir(d);
         setEstado({ tipo: "listo", r });
-        setUltimo(r);
+        setUltimo({ r, sucursal });
       })
       .catch((e: Error) => {
         if (!vigente) return;
@@ -89,7 +89,7 @@ export default function Tablero({ supabase, opcion, alCerrar, fuente, procedenci
     </div>
   );
 
-  const r = estado.tipo === "listo" ? estado.r : ultimo;
+  const r = loQueSeVe(estado.tipo === "listo" ? estado.r : null, ultimo, sucursal);
   const cargando = estado.tipo === "cargando";
   const nombreSucursal = sucursal ? opcion.sucursales.find((s) => s.id === sucursal)?.nombre : null;
 

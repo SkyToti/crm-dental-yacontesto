@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { comparar, estadoDeCitas, horas, hoyDelTablero, semanaAlElegir, ocupacionGeneral, textoDeOcupacionGeneral, textoDeOcupado, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
+import { describe, expect, it, vi } from "vitest";
+import { conLimite, ErrorDelTablero } from "./datos";
+import { comparar, estadoDeCitas, horas, loQueSeVe, hoyDelTablero, semanaAlElegir, ocupacionGeneral, textoDeOcupacionGeneral, textoDeOcupado, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
 import { filaDeOcupacion, type DatosDelTablero, type FilaSemana } from "./tipos";
 
 const semana = (s: string, c: Partial<FilaSemana> = {}): FilaSemana => ({
@@ -172,5 +173,39 @@ describe("qué semana es «hoy» con sucursales en zonas distintas (la revisión
   it("al elegir una sucursal cuya semana todavía no empieza, regresa a su hoy", () => {
     expect(semanaAlElegir("2026-11-02", "2026-10-26")).toBe("2026-10-26");
     expect(semanaAlElegir("2026-10-19", "2026-10-26")).toBe("2026-10-19");
+  });
+});
+
+describe("mientras llega el tablero (la revisión de fe)", () => {
+  it("una petición colgada se vuelve error a los 15 s, con «Intentar otra vez» (no es de permiso)", async () => {
+    vi.useFakeTimers();
+    try {
+      const colgada = conLimite(new Promise<never>(() => {}));
+      const resultado = colgada.then(
+        () => "llegó",
+        (e: unknown) => e,
+      );
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(await Promise.race([resultado, Promise.resolve("todavía")])).toBe("todavía");
+      await vi.advanceTimersByTimeAsync(1);
+      const e = await resultado;
+      expect(e).toBeInstanceOf(ErrorDelTablero);
+      expect((e as ErrorDelTablero).permiso).toBe(false);
+      expect((e as ErrorDelTablero).message).toMatch(/tardó/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lo que llega a tiempo pasa tal cual", async () => {
+    await expect(conLimite(Promise.resolve(7))).resolves.toBe(7);
+  });
+
+  it("lo de antes se queda solo si es de la misma sucursal (otra semana sí; otra sucursal, no)", () => {
+    const antes = { r: "de todas", sucursal: null };
+    expect(loQueSeVe(null, antes, null)).toBe("de todas");
+    expect(loQueSeVe(null, antes, "norte")).toBeNull();
+    expect(loQueSeVe("de norte", antes, "norte")).toBe("de norte");
+    expect(loQueSeVe(null, null, null)).toBeNull();
   });
 });

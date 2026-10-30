@@ -34,6 +34,18 @@ export class ErrorDelTablero extends Error {
   }
 }
 
+/** Cuánto se espera al tablero antes de darlo por perdido: si el Wi-Fi se cae sin que la petición falle, se colgaría */
+export const LIMITE_MS = 15_000;
+
+/** La lectura, o un error con «Intentar otra vez» si no llega a tiempo (la revisión de fe) */
+export function conLimite<T>(promesa: Promise<T>, ms = LIMITE_MS): Promise<T> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<never>((_, falla) => {
+    reloj = setTimeout(() => falla(new ErrorDelTablero("El tablero tardó demasiado en llegar. Revisa tu conexión e intenta de nuevo.")), ms);
+  });
+  return Promise.race([promesa, limite]).finally(() => clearTimeout(reloj));
+}
+
 type FallaDeLaBase = { code?: string; message: string } | null;
 
 function revisar<T>(r: { data: T | null; error: FallaDeLaBase }, que: string): T {

@@ -173,3 +173,12 @@ export function textoDeOcupado(f: Ocupado): string {
   if (f.disponibles === 0) return f.ocupados ? `${horas(f.ocupados)} con pacientes, fuera de horario` : "Sin horario esta semana";
   return `${f.pct} % · ${horas(f.ocupados)} de ${horas(f.disponibles)}`;
 }
+
+/**
+ * Qué se ve mientras llega lo pedido: lo nuevo si ya llegó; si no, lo de antes, para que las cifras cuenten de una
+ * semana a otra, pero solo si es de la misma sucursal. Con otra, la dueña leería las de todas bajo «…, en Norte» (la
+ * revisión de fe).
+ */
+export function loQueSeVe<T>(listo: T | null, antes: { r: T; sucursal: string | null } | null, sucursal: string | null): T | null {
+  return listo ?? (antes && antes.sucursal === sucursal ? antes.r : null);
+}
