@@ -24,7 +24,7 @@ import { pesos } from "@crm/dominio/dinero";
 import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { prepararUsuariosDeEjemplo, type Credencial } from "@crm/db/semilla/usuarios";
-import type { DatosDelTablero, FilaDinero, FilaOcupacion, FilaSemana } from "../src/tablero/tipos.ts";
+import { filaDeOcupacion, type DatosDelTablero } from "../src/tablero/tipos.ts";
 import { lunesDeHoy, porcentaje, resumir, SEMANAS } from "../src/tablero/logica.ts";
 import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
 
@@ -58,18 +58,14 @@ async function sesionAal2(c: Credencial): Promise<ClienteApi> {
   return cliente;
 }
 
-// TODO(F2.5): con las funciones en packages/db/tipos.ts, estas llamadas van con sus tipos (como en src/tablero/datos.ts)
-type Respuesta = { data: unknown; error: { code?: string; message: string } | null };
-const rpc = (c: ClienteApi, funcion: string, argumentos: Record<string, unknown>) =>
-  (c.rpc.bind(c) as unknown as (f: string, a: Record<string, unknown>) => PromiseLike<Respuesta>)(funcion, argumentos);
-
-/** Las tres funciones del tablero, para una semana y todas las sucursales */
-const LLAMADAS = (empresa: string) =>
-  [
-    ["tablero_semanas", { p_empresa: empresa, p_lunes: LUNES, p_semanas: SEMANAS, p_sucursal: null }],
-    ["tablero_ocupacion", { p_empresa: empresa, p_desde: LUNES, p_hasta: DOMINGO, p_sucursal: null }],
-    ["tablero_dinero", { p_empresa: empresa, p_desde: LUNES, p_hasta: DOMINGO, p_sucursal: null }],
-  ] as const;
+/** Las tres funciones del tablero, para la semana de este lunes y todas las sucursales (sin p_sucursal: su nulo de fábrica) */
+const NOMBRES = ["tablero_semanas", "tablero_ocupacion", "tablero_dinero"] as const;
+const lasTres = (c: ClienteApi) =>
+  Promise.all([
+    c.rpc("tablero_semanas", { p_empresa: EMPRESA_EJEMPLO, p_lunes: LUNES, p_semanas: SEMANAS }),
+    c.rpc("tablero_ocupacion", { p_empresa: EMPRESA_EJEMPLO, p_desde: LUNES, p_hasta: DOMINGO }),
+    c.rpc("tablero_dinero", { p_empresa: EMPRESA_EJEMPLO, p_desde: LUNES, p_hasta: DOMINGO }),
+  ]);
 
 /** Las cifras del tablero, desde la pantalla: el texto de cada mosaico, ya quieto */
 async function cifrasEnPantalla(p: Page) {
@@ -139,25 +135,25 @@ async function main() {
     // ── 1. Por la API ──
     console.log("\n1. Por la API (aal2): quién recibe el tablero");
     const apiD = await sesionAal2(de("duena"));
-    const r: Record<string, Respuesta> = {};
-    for (const [f, a] of LLAMADAS(EMPRESA_EJEMPLO)) r[f] = await rpc(apiD, f, a);
-    for (const [f] of LLAMADAS(EMPRESA_EJEMPLO)) exigir(!r[f]!.error, `la dueña recibe ${f}`, r[f]!.error?.message ?? "");
-    const semanas = (r.tablero_semanas!.data ?? []) as FilaSemana[];
-    const ocupacion = (r.tablero_ocupacion!.data ?? []) as FilaOcupacion[];
-    const filasDinero = r.tablero_dinero!.data;
-    const dinero = (Array.isArray(filasDinero) ? filasDinero : [filasDinero]) as FilaDinero[];
+    const [s1, o1, d1] = await lasTres(apiD);
+    [s1, o1, d1].forEach((r, i) => exigir(!r.error, `la dueña recibe ${NOMBRES[i]}`, r.error?.message ?? ""));
+    const semanas = s1.data ?? [];
+    const ocupacion = o1.data ?? [];
+    const dinero = d1.data ?? [];
     exigir(semanas.length === SEMANAS && semanas.at(-1)?.semana === LUNES, `tablero_semanas da ${SEMANAS} semanas y la última es la de este lunes`, JSON.stringify(semanas.map((s) => s.semana)));
     exigir(semanas.every((s, i) => i === 0 || s.semana === masDias(semanas[i - 1]!.semana, 7)), "las semanas van seguidas, de la más vieja a la más nueva");
     exigir(dinero.length === 1, "tablero_dinero da una sola fila");
     exigir(ocupacion.some((o) => o.tipo === "doctor") && ocupacion.every((o) => o.tipo === "doctor" || o.tipo === "sillon"), "tablero_ocupacion trae a los doctores (y solo doctores y sillones)");
+    // los tipos generados no saben de estos nulos (src/tablero/tipos.ts los corrige a mano): que sigan siendo nulos
+    const nulos = (v: unknown) => v === null;
+    exigir(ocupacion.every((o) => (o.tipo === "doctor" ? nulos(o.sucursal_id) : nulos(o.minutos_disponibles))), "el doctor llega sin sucursal y el sillón sin minutos disponibles (nulos)");
     exigir(semanas.reduce((s, x) => s + x.citas, 0) > 0, "la demo tiene citas en esas 8 semanas (si no, las cifras no dirían nada)");
-    const martes = await rpc(apiD, "tablero_semanas", { p_empresa: EMPRESA_EJEMPLO, p_lunes: masDias(LUNES, 1), p_semanas: SEMANAS, p_sucursal: null });
+    const martes = await apiD.rpc("tablero_semanas", { p_empresa: EMPRESA_EJEMPLO, p_lunes: masDias(LUNES, 1), p_semanas: SEMANAS });
     exigir(martes.error?.code === "22023", `un día que no es lunes da 22023 (${martes.error?.code ?? "contestó"})`);
 
     for (const quien of ["norte", "ferrer", "asistente"]) {
       const api = await sesionAal2(de(quien));
-      const codigos = [];
-      for (const [f, a] of LLAMADAS(EMPRESA_EJEMPLO)) codigos.push((await rpc(api, f, a)).error?.code ?? "contestó");
+      const codigos = (await lasTres(api)).map((r) => r.error?.code ?? "contestó");
       exigir(codigos.every((c) => c === "42501"), `${de(quien).nombre} (${de(quien).puesto}) recibe 42501 en las tres`, codigos.join(", "));
     }
 
@@ -167,13 +163,11 @@ async function main() {
     const dialogo = await abrirTablero(pD);
     exigir((await dialogo.getByLabel("Sucursal").inputValue()) === "", "abre con todas las sucursales");
     // otra lectura, ya con la pantalla quieta: lo que la pantalla pidió es lo de este momento
-    const ahora: Record<string, Respuesta> = {};
-    for (const [f, a] of LLAMADAS(EMPRESA_EJEMPLO)) ahora[f] = await rpc(apiD, f, a);
-    const fd = ahora.tablero_dinero!.data;
+    const [s2, o2, d2] = await lasTres(apiD);
     const datos: DatosDelTablero = {
-      semanas: ahora.tablero_semanas!.data as FilaSemana[],
-      ocupacion: ahora.tablero_ocupacion!.data as FilaOcupacion[],
-      dinero: (Array.isArray(fd) ? fd[0] : fd) as FilaDinero,
+      semanas: s2.data ?? [],
+      ocupacion: (o2.data ?? []).map(filaDeOcupacion),
+      dinero: d2.data?.[0] ?? { cobrado: 0, cobros: 0, por_cobrar: 0 },
     };
     const e = resumir(datos);
     const ocupados = e.doctores.reduce((s, d) => s + (d.disponibles === null ? 0 : d.ocupados), 0);

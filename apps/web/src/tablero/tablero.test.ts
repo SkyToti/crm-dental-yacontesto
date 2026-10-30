@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { comparar, horas, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
-import type { DatosDelTablero, FilaSemana } from "./tipos";
+import { filaDeOcupacion, type DatosDelTablero, type FilaSemana } from "./tipos";
 
 const semana = (s: string, c: Partial<FilaSemana> = {}): FilaSemana => ({
   semana: s,
@@ -106,5 +106,18 @@ describe("las palabras del tablero", () => {
     const domingoNoche = new Date("2026-11-02T05:30:00Z");
     expect(lunesDeHoy("America/Mexico_City", domingoNoche)).toBe("2026-10-26");
     expect(lunesDeHoy("UTC", domingoNoche)).toBe("2026-11-02");
+  });
+});
+
+describe("lo que manda la base de la ocupación", () => {
+  const fila = { id: "s1", nombre: "Sillón 1", minutos_ocupados: 60 };
+  it("conserva los nulos que los tipos generados no ven", () => {
+    // los tipos generados dicen number y string; la base manda nulo (el sillón sin horario, el doctor sin sucursal)
+    const sillon = filaDeOcupacion({ ...fila, tipo: "sillon", sucursal_id: "suc", minutos_disponibles: null as unknown as number });
+    expect(sillon).toEqual({ ...fila, tipo: "sillon", sucursal_id: "suc", minutos_disponibles: null });
+  });
+
+  it("un tipo que no es doctor ni sillón no se cuela como uno de los dos", () => {
+    expect(() => filaDeOcupacion({ ...fila, tipo: "consultorio", sucursal_id: "suc", minutos_disponibles: 0 })).toThrow(/consultorio/);
   });
 });
