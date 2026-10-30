@@ -54,6 +54,8 @@ export function semanaCorta(lunes: string): string {
 export interface Ocupado {
   id: string;
   nombre: string;
+  /** la del sillón; del doctor, nula */
+  sucursal: string | null;
   ocupados: number;
   disponibles: number | null;
   /** ocupado de lo disponible; null si no hay horario de dónde sacarlo (los sillones) */
@@ -63,11 +65,13 @@ export interface Ocupado {
 const ocupado = (f: FilaOcupacion): Ocupado => ({
   id: f.id,
   nombre: f.nombre,
+  sucursal: f.sucursal_id,
   ocupados: f.minutos_ocupados,
   disponibles: f.minutos_disponibles,
   pct: f.minutos_disponibles === null ? null : porcentaje(f.minutos_ocupados, f.minutos_disponibles),
 });
-const porNombre = (a: Ocupado, b: Ocupado) => a.nombre.localeCompare(b.nombre, "es");
+// «Sillón 2» antes que «Sillón 10»
+const porNombre = (a: Ocupado, b: Ocupado) => a.nombre.localeCompare(b.nombre, "es", { numeric: true });
 
 export interface Resumen {
   semanas: FilaSemana[];
@@ -181,4 +185,17 @@ export function textoDeOcupado(f: Ocupado): string {
  */
 export function loQueSeVe<T>(listo: T | null, antes: { r: T; sucursal: string | null } | null, sucursal: string | null): T | null {
   return listo ?? (antes && antes.sucursal === sucursal ? antes.r : null);
+}
+
+/**
+ * Los sillones como se leen: con «Todas» y más de una sucursal, cada uno con la suya («Sillón 1 · Centro»), por
+ * sucursal y luego por sillón; si no, Centro y Norte con un «Sillón 1» cada una no se distinguían (31, en la captura).
+ */
+export function sillonesParaVer(sillones: readonly Ocupado[], sucursales: readonly { id: string; nombre: string }[], elegida: string | null): Ocupado[] {
+  if (elegida !== null || sucursales.length < 2) return [...sillones];
+  const nombre = new Map(sucursales.map((s) => [s.id, s.nombre]));
+  const de = (s: Ocupado) => (s.sucursal ? nombre.get(s.sucursal) : undefined) ?? "";
+  return [...sillones]
+    .sort((a, b) => de(a).localeCompare(de(b), "es") || porNombre(a, b))
+    .map((s) => ({ ...s, nombre: de(s) ? `${s.nombre} · ${de(s)}` : s.nombre }));
 }

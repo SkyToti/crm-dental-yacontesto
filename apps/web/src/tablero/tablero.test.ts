@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { conLimite, ErrorDelTablero } from "./datos";
-import { comparar, estadoDeCitas, horas, loQueSeVe, hoyDelTablero, semanaAlElegir, ocupacionGeneral, textoDeOcupacionGeneral, textoDeOcupado, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
+import { comparar, estadoDeCitas, horas, sillonesParaVer, loQueSeVe, hoyDelTablero, semanaAlElegir, ocupacionGeneral, textoDeOcupacionGeneral, textoDeOcupado, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
 import { filaDeOcupacion, type DatosDelTablero, type FilaSemana } from "./tipos";
 
 const semana = (s: string, c: Partial<FilaSemana> = {}): FilaSemana => ({
@@ -137,7 +137,7 @@ describe("lo que dice el mosaico de las citas a la derecha", () => {
 });
 
 describe("la ocupación de los doctores (la revisión de fe)", () => {
-  const doctor = (id: string, ocupados: number, disponibles: number | null) => ({ id, nombre: id, ocupados, disponibles, pct: disponibles ? porcentaje(ocupados, disponibles) : null });
+  const doctor = (id: string, ocupados: number, disponibles: number | null) => ({ id, nombre: id, sucursal: null, ocupados, disponibles, pct: disponibles ? porcentaje(ocupados, disponibles) : null });
 
   it("(A) un día cerrado con sus citas: lo de más no sube el total sobre 100 %, se dice aparte", () => {
     const g = ocupacionGeneral([doctor("a", 1800, 2400), doctor("b", 900, 600)]);
@@ -207,5 +207,26 @@ describe("mientras llega el tablero (la revisión de fe)", () => {
     expect(loQueSeVe(null, antes, "norte")).toBeNull();
     expect(loQueSeVe("de norte", antes, "norte")).toBe("de norte");
     expect(loQueSeVe(null, null, null)).toBeNull();
+  });
+});
+
+describe("los sillones con «Todas las sucursales» (31, en la captura de 1280)", () => {
+  const sucursales = [
+    { id: "c", nombre: "Centro" },
+    { id: "n", nombre: "Norte" },
+  ];
+  const ocupacion = [
+    { tipo: "sillon" as const, id: "n1", nombre: "Sillón 1", sucursal_id: "n", minutos_ocupados: 60, minutos_disponibles: null },
+    { tipo: "sillon" as const, id: "c2", nombre: "Sillón 2", sucursal_id: "c", minutos_ocupados: 60, minutos_disponibles: null },
+    { tipo: "sillon" as const, id: "c10", nombre: "Sillón 10", sucursal_id: "c", minutos_ocupados: 60, minutos_disponibles: null },
+    { tipo: "sillon" as const, id: "c1", nombre: "Sillón 1", sucursal_id: "c", minutos_ocupados: 60, minutos_disponibles: null },
+  ];
+  const r = resumir(datos({ ocupacion }));
+  it("con «Todas», cada uno con su sucursal, por sucursal y luego por sillón", () => {
+    expect(sillonesParaVer(r.sillones, sucursales, null).map((s) => s.nombre)).toEqual(["Sillón 1 · Centro", "Sillón 2 · Centro", "Sillón 10 · Centro", "Sillón 1 · Norte"]);
+  });
+  it("con una sola sucursal (elegida, o la única de la clínica), sin el agregado", () => {
+    expect(sillonesParaVer(r.sillones, sucursales, "c").map((s) => s.nombre)).toEqual(["Sillón 1", "Sillón 1", "Sillón 2", "Sillón 10"]);
+    expect(sillonesParaVer(r.sillones, [sucursales[0]!], null).map((s) => s.nombre)).toEqual(["Sillón 1", "Sillón 1", "Sillón 2", "Sillón 10"]);
   });
 });

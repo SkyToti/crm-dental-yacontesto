@@ -17,7 +17,7 @@ import Pantalla from "../ui/PantallaCompleta";
 import { useTelefono } from "../ui/pantalla";
 import { paso, tituloDe } from "../agenda/logica";
 import { conLimite, ErrorDelTablero, fuenteDeLaBase, type Fuente } from "./datos";
-import { estadoDeCitas, hoyDelTablero, loQueSeVe, ocupacionGeneral, semanaAlElegir, resumir, SEMANAS, semanaCorta, textoDeOcupacionGeneral, textoDeOcupado, type Ocupado, type Resumen } from "./logica";
+import { estadoDeCitas, hoyDelTablero, loQueSeVe, ocupacionGeneral, semanaAlElegir, sillonesParaVer, resumir, SEMANAS, semanaCorta, textoDeOcupacionGeneral, textoDeOcupado, type Ocupado, type Resumen } from "./logica";
 import { LineasPorSemana, TrazosPorSemana } from "./graficos";
 import Tesela from "./Tesela";
 
@@ -141,7 +141,7 @@ export default function Tablero({ supabase, opcion, alCerrar, fuente, procedenci
           </div>
         )}
 
-        {r && estado.tipo !== "error" && <Mosaico r={r} cargando={cargando} />}
+        {r && estado.tipo !== "error" && <Mosaico r={r} cargando={cargando} sillones={sillonesParaVer(r.sillones, opcion.sucursales, sucursal)} />}
         {!r && cargando && <p className="tab-cargando">Leyendo el tablero…</p>}
       </div>
       <p className="agenda-nota">
@@ -152,7 +152,7 @@ export default function Tablero({ supabase, opcion, alCerrar, fuente, procedenci
   );
 }
 
-function Mosaico({ r, cargando }: { r: Resumen; cargando: boolean }) {
+function Mosaico({ r, cargando, sillones }: { r: Resumen; cargando: boolean; sillones: Ocupado[] }) {
   // la primera vez que aparecen, las cifras cuentan desde 0; después, de una semana a la otra
   const estreno = true;
   const semanas = r.semanas.map((s) => s.semana);
@@ -253,12 +253,12 @@ function Mosaico({ r, cargando }: { r: Resumen; cargando: boolean }) {
           <p className="tab-sub">Lo que falta de los presupuestos aceptados</p>
         </div>
       </Tesela>
-      <Ocupacion r={r} estreno={estreno} />
+      <Ocupacion r={r} sillones={sillones} estreno={estreno} />
     </section>
   );
 }
 
-function Ocupacion({ r, estreno }: { r: Resumen; estreno: boolean }) {
+function Ocupacion({ r, sillones, estreno }: { r: Resumen; sillones: Ocupado[]; estreno: boolean }) {
   const g = ocupacionGeneral(r.doctores);
   return (
     <Tesela
@@ -273,7 +273,7 @@ function Ocupacion({ r, estreno }: { r: Resumen; estreno: boolean }) {
     >
       <div className="tab-ocupacion">
         <Lista titulo="Doctores" filas={r.doctores} vacia="Ningún doctor con horario ni citas esta semana." />
-        <Lista titulo="Sillones" filas={r.sillones} vacia="Ningún sillón con citas esta semana." />
+        <Lista titulo="Sillones" filas={sillones} vacia="Ningún sillón con citas esta semana." />
       </div>
     </Tesela>
   );

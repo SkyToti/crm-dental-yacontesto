@@ -14,7 +14,8 @@ function azar(texto: string): number {
 }
 
 const DOCTORES = ["Dra. Elena Ruiz (ficticia)", "Dr. Martín Soto (ficticio)", "Dra. Paula Vega (ficticia)"];
-const SILLONES = ["Sillón 1", "Sillón 2", "Sillón 3"];
+// Centro con dos sillones y Norte con uno, que se llama igual que uno de Centro
+const SILLONES = ["Sillón 1", "Sillón 2", "Sillón 1"];
 
 function semana(lunes: string, factor: number): FilaSemana {
   const r = (k: string) => azar(lunes + k);
@@ -55,7 +56,7 @@ export const fuenteDeEjemplo: Fuente = async ({ lunes, semanas, sucursal }) => {
       tipo: "sillon" as const,
       id: `s${i}`,
       nombre,
-      sucursal_id: "suc",
+      sucursal_id: i === 2 ? "norte" : "centro",
       minutos_disponibles: null,
       minutos_ocupados: Math.round((1500 * factor * (0.3 + 0.7 * azar(lunes + nombre))) / 15) * 15,
     })),
