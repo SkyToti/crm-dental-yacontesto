@@ -10,7 +10,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { masDias } from "@crm/dominio/agenda";
 import { pesos } from "@crm/dominio/dinero";
-import { ZONA_POR_DEFECTO } from "@crm/dominio/tiempo";
 import type { Cliente } from "../supabase";
 import type { Opcion } from "../sesion/donde";
 import { marcarUso } from "../sesion/uso";
@@ -18,7 +17,7 @@ import Pantalla from "../ui/PantallaCompleta";
 import { useTelefono } from "../ui/pantalla";
 import { paso, tituloDe } from "../agenda/logica";
 import { ErrorDelTablero, fuenteDeLaBase, type Fuente } from "./datos";
-import { estadoDeCitas, lunesDeHoy, ocupacionGeneral, resumir, SEMANAS, semanaCorta, textoDeOcupacionGeneral, textoDeOcupado, type Ocupado, type Resumen } from "./logica";
+import { estadoDeCitas, hoyDelTablero, ocupacionGeneral, semanaAlElegir, resumir, SEMANAS, semanaCorta, textoDeOcupacionGeneral, textoDeOcupado, type Ocupado, type Resumen } from "./logica";
 import { LineasPorSemana, TrazosPorSemana } from "./graficos";
 import Tesela from "./Tesela";
 
@@ -39,8 +38,9 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 export default function Tablero({ supabase, opcion, alCerrar, fuente, procedencia }: Props) {
   const leer = useMemo(() => fuente ?? fuenteDeLaBase(supabase!), [fuente, supabase]);
   const [sucursal, setSucursal] = useState<string | null>(null);
-  const zona = (sucursal ? opcion.sucursales.find((s) => s.id === sucursal) : opcion.sucursales[0])?.zona_horaria ?? ZONA_POR_DEFECTO;
-  const hoy = lunesDeHoy(zona);
+  // el lunes de hoy de lo que se ve: de la sucursal elegida o, con «Todas», el más nuevo de todas
+  const hoyDe = (id: string | null) => hoyDelTablero(opcion.sucursales.filter((s) => id === null || s.id === id).map((s) => s.zona_horaria));
+  const hoy = hoyDe(sucursal);
   const [lunes, setLunes] = useState(hoy);
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
   // lo último que se vio se queda mientras llega la otra semana: así las cifras cuentan de una a la otra
@@ -112,7 +112,9 @@ export default function Tablero({ supabase, opcion, alCerrar, fuente, procedenci
                 value={sucursal ?? ""}
                 onChange={(e) => {
                   marcarUso();
-                  setSucursal(e.target.value || null);
+                  const elegida = e.target.value || null;
+                  setSucursal(elegida);
+                  setLunes((l) => semanaAlElegir(l, hoyDe(elegida)));
                 }}
               >
                 <option value="">Todas las sucursales</option>

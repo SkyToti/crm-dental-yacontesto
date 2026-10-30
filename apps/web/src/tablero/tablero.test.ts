@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparar, estadoDeCitas, horas, ocupacionGeneral, textoDeOcupacionGeneral, textoDeOcupado, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
+import { comparar, estadoDeCitas, horas, hoyDelTablero, semanaAlElegir, ocupacionGeneral, textoDeOcupacionGeneral, textoDeOcupado, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
 import { filaDeOcupacion, type DatosDelTablero, type FilaSemana } from "./tipos";
 
 const semana = (s: string, c: Partial<FilaSemana> = {}): FilaSemana => ({
@@ -157,5 +157,20 @@ describe("la ocupación de los doctores (la revisión de fe)", () => {
     expect(textoDeOcupado(doctor("c", 180, 0))).toBe("3 h con pacientes, fuera de horario");
     expect(textoDeOcupado(doctor("d", 0, 0))).toBe("Sin horario esta semana");
     expect(textoDeOcupado(doctor("sillón", 300, null))).toBe("5 h con pacientes");
+  });
+});
+
+describe("qué semana es «hoy» con sucursales en zonas distintas (la revisión de fe)", () => {
+  // domingo 1-nov a las 23:30 en Toluca (centro) = lunes 2-nov a las 0:30 en Cancún
+  const domingoNocheToluca = new Date("2026-11-02T05:30:00Z");
+  it("con «Todas», la semana más nueva de cualquier sucursal (no la de la primera por nombre)", () => {
+    expect(hoyDelTablero(["America/Mexico_City", "America/Cancun"], domingoNocheToluca)).toBe("2026-11-02");
+    expect(hoyDelTablero(["America/Cancun", "America/Mexico_City"], domingoNocheToluca)).toBe("2026-11-02");
+    expect(hoyDelTablero(["America/Mexico_City"], domingoNocheToluca)).toBe("2026-10-26");
+    expect(hoyDelTablero([], domingoNocheToluca)).toBe("2026-10-26"); // sin sucursales, la zona de fábrica (centro)
+  });
+  it("al elegir una sucursal cuya semana todavía no empieza, regresa a su hoy", () => {
+    expect(semanaAlElegir("2026-11-02", "2026-10-26")).toBe("2026-10-26");
+    expect(semanaAlElegir("2026-10-19", "2026-10-26")).toBe("2026-10-19");
   });
 });

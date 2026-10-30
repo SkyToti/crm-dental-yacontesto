@@ -5,7 +5,7 @@
  */
 import { lunesDe } from "@crm/dominio/agenda";
 import { centavosDeLaBase } from "@crm/dominio/dinero";
-import { fechaLocalYMD } from "@crm/dominio/tiempo";
+import { fechaLocalYMD, ZONA_POR_DEFECTO } from "@crm/dominio/tiempo";
 import type { DatosDelTablero, FilaOcupacion, FilaSemana } from "./tipos";
 
 /** Cuántas semanas se piden: las de los gráficos, de la más vieja a la elegida */
@@ -13,6 +13,19 @@ export const SEMANAS = 8;
 
 /** El lunes de esta semana, en la zona de la sucursal */
 export const lunesDeHoy = (zona: string, ahora = new Date()) => lunesDe(fechaLocalYMD(ahora, zona));
+
+/**
+ * El lunes de «hoy» del tablero, con las zonas de las sucursales que se ven: con «Todas», la semana más nueva de
+ * cualquiera (la base cuenta cada cita en la zona de su sucursal). Antes era la de la primera por nombre (la revisión
+ * de fe); sin sucursales, la zona de fábrica.
+ */
+export function hoyDelTablero(zonas: readonly string[], ahora = new Date()): string {
+  const lunes = (zonas.length ? zonas : [ZONA_POR_DEFECTO]).map((z) => lunesDeHoy(z, ahora));
+  return lunes.reduce((a, b) => (b > a ? b : a));
+}
+
+/** Al elegir otra sucursal: si su semana de hoy todavía no llega a la que se veía, se pasa a su hoy */
+export const semanaAlElegir = (lunes: string, hoy: string) => (lunes > hoy ? hoy : lunes);
 
 /** a de b, en porcentaje redondeado; null si b es cero (no es 0 %: no hay de qué) */
 export const porcentaje = (a: number, b: number): number | null => (b > 0 ? Math.round((a / b) * 100) : null);
