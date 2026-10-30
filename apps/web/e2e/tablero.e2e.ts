@@ -8,9 +8,10 @@
  *    este lunes; una sola fila de dinero), y un día que no es lunes da 22023. Recepción, la doctora y el asistente reciben
  *    42501 en las tres.
  * 2. En pantalla (PC, 1280 × 800): la dueña abre «Tablero» y lo que se ve (las citas, cuántos no llegaron, el % de
- *    WhatsApp, los pacientes nuevos, la ocupación, lo cobrado y lo que falta por cobrar) es lo que la API le da para esa
- *    misma semana y todas las sucursales, dicho con la misma lógica de la pantalla (src/tablero/logica.ts). Recepción no
- *    ve el botón.
+ *    WhatsApp, los pacientes nuevos, la ocupación, lo cobrado y lo que falta por cobrar) es lo que debe decir según las
+ *    filas crudas de la API, con fórmulas de esta prueba: no importa src/tablero/logica.ts, así que si la pantalla
+ *    cuenta mal, aquí sale (la revisión de fe). La semana visible no viene vacía. Lo mismo con el filtro en Norte, una
+ *    semana antes («‹») y de vuelta con «Hoy». Con «Todas», cada sillón dice su sucursal. Recepción no ve el botón.
  * 3. Las medidas (sin desborde, nada cortado ni encimado, nada bajo 11 px) del tablero en los 4 tamaños de
  *    scripts/perfiles.ts, con capturas.
  *
@@ -19,13 +20,13 @@
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { createServer } from "vite";
-import { masDias } from "@crm/dominio/agenda";
-import { pesos } from "@crm/dominio/dinero";
+import { lunesDe, masDias } from "@crm/dominio/agenda";
+import { centavosDeLaBase, pesos } from "@crm/dominio/dinero";
+import { fechaLocalYMD } from "@crm/dominio/tiempo";
+import type { Database } from "@crm/db/tipos";
 import { nube } from "@crm/db/semilla/nube";
 import { EMPRESA_EJEMPLO } from "@crm/db/semilla/semilla";
 import { prepararUsuariosDeEjemplo, type Credencial } from "@crm/db/semilla/usuarios";
-import { filaDeOcupacion, type DatosDelTablero } from "../src/tablero/tipos.ts";
-import { lunesDeHoy, porcentaje, resumir, SEMANAS } from "../src/tablero/logica.ts";
 import { bien, capturas, clienteDeLaApi, codigoDe, entrar, esperarAgenda, exigir, fallas, inscribir as inscribirCon, medidas, type ClienteApi } from "./comun.ts";
 
 const CAPTURAS = new URL("../../../capturas/2.5/", import.meta.url);
@@ -35,7 +36,9 @@ const inscribir = (pagina: Page, quien: string) => inscribirCon(pagina, quien, c
 const n = nube(); // carga .env.local
 const PUBLICABLE = process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "";
 const ZONA = "America/Mexico_City";
-const LUNES = lunesDeHoy(ZONA);
+// las sucursales de la demo están todas en la hora del centro: el lunes de hoy es el mismo para «Todas» y para cada una
+const LUNES = lunesDe(fechaLocalYMD(new Date(), ZONA));
+const SEMANAS = 8;
 const DOMINGO = masDias(LUNES, 6);
 
 const claves: Record<string, string> = {};
@@ -58,27 +61,89 @@ async function sesionAal2(c: Credencial): Promise<ClienteApi> {
   return cliente;
 }
 
-/** Las tres funciones del tablero, para la semana de este lunes y todas las sucursales (sin p_sucursal: su nulo de fábrica) */
+/** Las tres funciones del tablero para una semana; sin sucursal, todas (sin p_sucursal: su nulo de fábrica) */
 const NOMBRES = ["tablero_semanas", "tablero_ocupacion", "tablero_dinero"] as const;
-const lasTres = (c: ClienteApi) =>
-  Promise.all([
-    c.rpc("tablero_semanas", { p_empresa: EMPRESA_EJEMPLO, p_lunes: LUNES, p_semanas: SEMANAS }),
-    c.rpc("tablero_ocupacion", { p_empresa: EMPRESA_EJEMPLO, p_desde: LUNES, p_hasta: DOMINGO }),
-    c.rpc("tablero_dinero", { p_empresa: EMPRESA_EJEMPLO, p_desde: LUNES, p_hasta: DOMINGO }),
+const lasTres = (c: ClienteApi, lunes = LUNES, sucursal?: string) => {
+  const donde = sucursal ? { p_sucursal: sucursal } : {};
+  const rango = { p_empresa: EMPRESA_EJEMPLO, p_desde: lunes, p_hasta: masDias(lunes, 6), ...donde };
+  return Promise.all([
+    c.rpc("tablero_semanas", { p_empresa: EMPRESA_EJEMPLO, p_lunes: lunes, p_semanas: SEMANAS, ...donde }),
+    c.rpc("tablero_ocupacion", rango),
+    c.rpc("tablero_dinero", rango),
   ]);
+};
+
+type Funciones = Database["public"]["Functions"];
+type Filas<F extends keyof Funciones> = Funciones[F]["Returns"];
+
+const MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const redondo = (a: number, b: number) => (b > 0 ? Math.round((100 * a) / b) : null);
+
+/**
+ * Lo que la pantalla debe decir, con fórmulas de esta prueba sobre las filas crudas (no las de src/tablero/logica.ts):
+ * la semana es la última fila; lo de «no llegaron», solo con alguna atendida o marcada; la ocupación, de cada doctor con
+ * horario a lo más su disponible, entre la suma de lo disponible; el dinero, en centavos.
+ */
+function loQueDebeDecir(semanas: Filas<"tablero_semanas">, ocupacion: Filas<"tablero_ocupacion">, dinero: Filas<"tablero_dinero">) {
+  const s = semanas.at(-1)!;
+  const conHorario = ocupacion.filter((o) => o.tipo === "doctor" && (o.minutos_disponibles ?? 0) > 0);
+  const disponibles = conHorario.reduce((t, d) => t + d.minutos_disponibles, 0);
+  const dentro = conHorario.reduce((t, d) => t + Math.min(d.minutos_ocupados, d.minutos_disponibles), 0);
+  const whatsapp = redondo(s.por_whatsapp, s.citas);
+  const ocupado = redondo(dentro, disponibles);
+  const d = dinero[0] ?? { cobrado: 0, cobros: 0, por_cobrar: 0 };
+  return {
+    numeros: { citas: s.citas, doctores: ocupacion.filter((o) => o.tipo === "doctor").length, ocupado, porCobrar: centavosDeLaBase(d.por_cobrar) },
+    textos: {
+      citas: String(s.citas),
+      noLlegaron: s.atendidas + s.no_llego === 0 ? null : s.no_llego === 0 ? "Todos llegaron" : `${s.no_llego} ${s.no_llego === 1 ? "no llegó" : "no llegaron"}`,
+      whatsapp: whatsapp === null ? "—" : `${whatsapp} %`,
+      nuevos: String(s.pacientes_nuevos),
+      ocupacion: ocupado === null ? "—" : `${ocupado} %`,
+      cobrado: pesos(centavosDeLaBase(d.cobrado)),
+      porCobrar: `Por cobrar hoy: ${pesos(centavosDeLaBase(d.por_cobrar))}`,
+    },
+  };
+}
 
 /** Las cifras del tablero, desde la pantalla: el texto de cada mosaico, ya quieto */
 async function cifrasEnPantalla(p: Page) {
   const texto = (selector: string) => p.locator(selector).first().innerText().then((t) => t.replace(/\s+/g, " ").trim());
+  const estado = p.locator("[data-tesela='citas'] .tab-estado");
   return {
     citas: await texto("[data-tesela='citas'] .tab-cifra"),
-    noLlegaron: await texto("[data-tesela='citas'] .tab-estado"),
+    noLlegaron: (await estado.count()) ? await texto("[data-tesela='citas'] .tab-estado") : null,
     whatsapp: await texto("[data-tesela='origen'] .tab-cifra"),
     nuevos: await texto("[data-tesela='nuevos'] .tab-cifra"),
     ocupacion: await texto("[data-tesela='ocupacion'] .tab-cifra"),
     cobrado: await texto("[data-tesela='dinero'] .tab-cabeza .tab-cifra"),
     porCobrar: (await p.locator(".tab-cifra-segunda").textContent())?.replace(/\s+/g, " ").trim() ?? "",
   };
+}
+
+/** Lo que se ve contra lo que la API le da a la dueña para esa semana y esa sucursal; también el título de la semana */
+async function compararConLaApi(p: Page, api: ClienteApi, donde: string, lunes: string, sucursal?: string) {
+  const [s, o, d] = await lasTres(api, lunes, sucursal);
+  const debe = loQueDebeDecir(s.data ?? [], o.data ?? [], d.data ?? []);
+  const visto = await cifrasEnPantalla(p);
+  for (const k of Object.keys(debe.textos) as (keyof typeof debe.textos)[]) {
+    exigir(visto[k] === debe.textos[k], `${donde}, ${k}: la pantalla dice «${visto[k] ?? "(nada)"}»`, `según la API: «${debe.textos[k] ?? "(nada)"}»`);
+  }
+  const titulo = await p.locator(".agenda-fecha").innerText();
+  const domingo = masDias(lunes, 6);
+  exigir(
+    titulo.startsWith(`semana del ${Number(lunes.slice(8))}`) && titulo.endsWith(`al ${Number(domingo.slice(8))} de ${MES[Number(domingo.slice(5, 7)) - 1]}`),
+    `${donde}: el título es la semana del ${lunes}`,
+    titulo,
+  );
+  return debe;
+}
+
+/** Después de tocar algo: que la pantalla vuelva a pedir y ya esté quieta */
+async function quietoOtraVez(p: Page) {
+  await p.waitForTimeout(300);
+  await p.locator(".tablero[aria-busy='false'] .tab-mosaico").waitFor();
+  await p.waitForTimeout(1600);
 }
 
 /** Desde la agenda: «Tablero» y, ya leído, quieto (las cifras cuentan hasta su número en ~1 s) */
@@ -103,6 +168,8 @@ async function main() {
   console.log(`0. Preparando los usuarios de ejemplo (la semana del tablero: ${LUNES} al ${DOMINGO})…`);
   const credenciales = await prepararUsuariosDeEjemplo(n);
   const de = (clave: string) => credenciales.find((c) => c.clave === clave)!;
+  const [norte] = await n.leer<{ id: string }>("sucursales", `select=id&empresa_id=eq.${EMPRESA_EJEMPLO}&nombre=eq.Norte`);
+  const NORTE = norte!.id;
 
   const servidor = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), logLevel: "error", server: { port: 5190 } });
   await servidor.listen();
@@ -162,32 +229,31 @@ async function main() {
     exigir(await pD.getByRole("button", { name: "Tablero", exact: true }).isVisible(), "la dueña ve «Tablero» en la barra");
     const dialogo = await abrirTablero(pD);
     exigir((await dialogo.getByLabel("Sucursal").inputValue()) === "", "abre con todas las sucursales");
-    // otra lectura, ya con la pantalla quieta: lo que la pantalla pidió es lo de este momento
-    const [s2, o2, d2] = await lasTres(apiD);
-    const datos: DatosDelTablero = {
-      semanas: s2.data ?? [],
-      ocupacion: (o2.data ?? []).map(filaDeOcupacion),
-      dinero: d2.data?.[0] ?? { cobrado: 0, cobros: 0, por_cobrar: 0 },
-    };
-    const e = resumir(datos);
-    const ocupados = e.doctores.reduce((s, d) => s + (d.disponibles === null ? 0 : d.ocupados), 0);
-    const disponibles = e.doctores.reduce((s, d) => s + (d.disponibles ?? 0), 0);
-    const pctOcupacion = porcentaje(ocupados, disponibles);
-    const esperado = {
-      citas: String(e.citas.n),
-      noLlegaron: e.citas.noLlego === 0 ? "Todos llegaron" : `${e.citas.noLlego} ${e.citas.noLlego === 1 ? "no llegó" : "no llegaron"}`,
-      whatsapp: e.origen.pctWhatsapp === null ? "—" : `${e.origen.pctWhatsapp} %`,
-      nuevos: String(e.nuevos.n),
-      ocupacion: pctOcupacion === null ? "—" : `${pctOcupacion} %`,
-      cobrado: pesos(e.dinero.cobrado),
-      porCobrar: `Por cobrar hoy: ${pesos(e.dinero.porCobrar)}`,
-    };
-    const visto = await cifrasEnPantalla(pD);
-    for (const k of Object.keys(esperado) as (keyof typeof esperado)[]) {
-      exigir(visto[k] === esperado[k], `${k}: la pantalla dice «${visto[k]}», como la API`, `la API: «${esperado[k]}»`);
-    }
-    exigir(e.dinero.porCobrar > 0, `la demo tiene algo por cobrar (${pesos(e.dinero.porCobrar)}): cobros corrió antes`);
-    bien(`la semana: ${e.citas.n} citas, ${e.citas.noLlego} no llegaron, ${e.origen.whatsapp} por WhatsApp, ${e.nuevos.n} nuevos, ${pesos(e.dinero.cobrado)} cobrado`);
+    const todas = await compararConLaApi(pD, apiD, "Todas, esta semana", LUNES);
+    // que la semana visible no venga vacía: si no, las comparaciones de arriba no dirían nada (31 reinició la demo)
+    exigir(todas.numeros.citas > 0, `la semana visible trae citas (${todas.numeros.citas})`);
+    exigir(todas.numeros.doctores > 0 && todas.numeros.ocupado !== null, `trae al menos un doctor con horario (${todas.numeros.doctores}; ${todas.numeros.ocupado ?? "sin"} %)`);
+    exigir(todas.numeros.porCobrar > 0, `la demo tiene algo por cobrar (${pesos(todas.numeros.porCobrar)}): cobros corrió antes`);
+    const sillones = await dialogo.locator(".tab-grupo", { hasText: "Sillones" }).locator(".tab-fila-nombre").allInnerTexts();
+    exigir(sillones.length > 0 && sillones.every((x) => / · (Centro|Norte)$/.test(x)), "con «Todas», cada sillón dice su sucursal", sillones.join(", "));
+    bien(`esta semana, todas: ${Object.values(todas.textos).join(" · ")}`);
+
+    await dialogo.getByLabel("Sucursal").selectOption({ label: "Norte" });
+    await quietoOtraVez(pD);
+    const norte = await compararConLaApi(pD, apiD, "Norte, esta semana", LUNES, NORTE);
+    exigir(norte.textos.porCobrar === todas.textos.porCobrar, "lo por cobrar no cambia con la sucursal (es de hoy y de todas)");
+    const sillonesNorte = await dialogo.locator(".tab-grupo", { hasText: "Sillones" }).locator(".tab-fila-nombre").allInnerTexts();
+    exigir(sillonesNorte.every((x) => !x.includes(" · ")), "con una sucursal, los sillones van sin el agregado", sillonesNorte.join(", "));
+
+    await dialogo.getByRole("button", { name: "Semana anterior" }).click();
+    await quietoOtraVez(pD);
+    await compararConLaApi(pD, apiD, "Norte, la semana anterior", masDias(LUNES, -7), NORTE);
+    exigir(await dialogo.getByRole("button", { name: "Semana siguiente" }).isEnabled(), "una semana antes, «›» se puede tocar");
+
+    await dialogo.getByRole("button", { name: "Hoy", exact: true }).click();
+    await quietoOtraVez(pD);
+    await compararConLaApi(pD, apiD, "Norte, de vuelta con «Hoy»", LUNES, NORTE);
+    exigir(await dialogo.getByRole("button", { name: "Semana siguiente" }).isDisabled(), "en la semana de hoy, «›» no avanza al futuro");
 
     // ── 3. Las medidas en los 4 tamaños ──
     console.log("\n3. Las medidas del tablero:");
