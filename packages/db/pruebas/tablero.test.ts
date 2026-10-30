@@ -28,7 +28,7 @@ const E = EMPRESA_EJEMPLO;
 const EXTRAS = `
 insert into pruebas.ids (nombre) values
   ('duena_ejemplo'), ('costa'), ('sillon_costa'), ('dra_costa'),
-  ('paciente_costa'), ('paciente_medianoche'), ('paciente_no_llego'),
+  ('paciente_costa'), ('paciente_medianoche'), ('paciente_no_llego'), ('paciente_retirado'), ('dr_retirado'),
   ('presupuesto_e_1'), ('presupuesto_e_2'), ('presupuesto_e_3'), ('presupuesto_e_4'), ('presupuesto_e_5'), ('pago_e_cancelado');
 
 -- lo de la semilla, por nombre
@@ -36,6 +36,7 @@ select pruebas.nombrar('centro', (select id from public.sucursales where empresa
 select pruebas.nombrar('norte', (select id from public.sucursales where empresa_id = '${E}' and nombre = 'Norte'));
 select pruebas.nombrar('sillon_centro_1', (select id from public.sillones where sucursal_id = pruebas.id('centro') and nombre = 'Sillón 1'));
 select pruebas.nombrar('sillon_centro_2', (select id from public.sillones where sucursal_id = pruebas.id('centro') and nombre = 'Sillón 2'));
+select pruebas.nombrar('sillon_centro_3', (select id from public.sillones where sucursal_id = pruebas.id('centro') and nombre = 'Sillón 3'));
 select pruebas.nombrar('sillon_norte_1', (select id from public.sillones where sucursal_id = pruebas.id('norte') and nombre = 'Sillón 1'));
 select pruebas.nombrar(d.clave, (select id from public.doctores where empresa_id = '${E}' and cedula = d.cedula))
 from (values ('ruiz', '0000001'), ('ibarra', '0000002'), ('ferrer', '0000003'), ('solis', '0000004')) as d (clave, cedula);
@@ -50,23 +51,34 @@ insert into auth.users (id, email) values (pruebas.id('duena_ejemplo'), 'duena_e
 insert into public.miembros (empresa_id, usuario_id, puesto, nombre) values
   ('${E}', pruebas.id('duena_ejemplo'), 'dueno', 'Dueña de ejemplo (ficticia)');
 
--- Costa, en Cancún (UTC−5 todo el año), con su doctora de los lunes y su sillón
+-- Costa, en Cancún (UTC−5 todo el año), con su doctora de los lunes y los domingos (dia 7, el isodow del domingo) y su sillón
 insert into public.sucursales (id, empresa_id, nombre, zona_horaria) values (pruebas.id('costa'), '${E}', 'Costa (ficticia)', 'America/Cancun');
 insert into public.sillones (id, empresa_id, sucursal_id, nombre) values (pruebas.id('sillon_costa'), '${E}', pruebas.id('costa'), 'Sillón 1');
 insert into public.doctores (id, empresa_id, nombre, cedula, especialidad) values
   (pruebas.id('dra_costa'), '${E}', 'Dra. Marina Costa Pérez (ficticia)', '0000009', 'Odontología general');
 insert into public.horarios_doctor (empresa_id, doctor_id, sucursal_id, dia, abre, cierra) values
-  ('${E}', pruebas.id('dra_costa'), pruebas.id('costa'), 1, '09:00', '13:00');
+  ('${E}', pruebas.id('dra_costa'), pruebas.id('costa'), 1, '09:00', '13:00'),
+  ('${E}', pruebas.id('dra_costa'), pruebas.id('costa'), 7, '09:00', '11:00');
+
+-- Un doctor que ya se fue (activo = false) y un sillón archivado: su historia cuenta igual. Martes de 8 a 9 en Centro
+insert into public.doctores (id, empresa_id, nombre, cedula, especialidad, activo) values
+  (pruebas.id('dr_retirado'), '${E}', 'Dr. Ramón Retirado Soto (ficticio)', '0000008', 'Odontología general', false);
+insert into public.horarios_doctor (empresa_id, doctor_id, sucursal_id, dia, abre, cierra) values
+  ('${E}', pruebas.id('dr_retirado'), pruebas.id('centro'), 2, '08:00', '09:00');
+update public.sillones set activo = false where id = pruebas.id('sillon_centro_3');
 
 insert into public.pacientes (id, empresa_id, nombre, telefono) values
   (pruebas.id('paciente_costa'), '${E}', 'Paciente de Costa (ficticia)', '+520009000001'),
   (pruebas.id('paciente_medianoche'), '${E}', 'Paciente de medianoche (ficticia)', '+520009000002'),
-  (pruebas.id('paciente_no_llego'), '${E}', 'Paciente que no llegó (ficticia)', '+520009000003');
+  (pruebas.id('paciente_no_llego'), '${E}', 'Paciente que no llegó (ficticia)', '+520009000003'),
+  (pruebas.id('paciente_retirado'), '${E}', 'Paciente del doctor que se fue (ficticia)', '+520009000004');
 
 -- Las citas de los bordes:
 --   Costa: lunes 19 a las 00:15 en Cancún = domingo 18 a las 23:15 en la Ciudad de México = 05:15 UTC del lunes
 --   la de medianoche: domingo 18 de 23:30 a 00:30 en Centro (empieza en la semana del 12; en UTC, ya es lunes 19)
 --   una cancelada y una de no llegó, el domingo 18: no ocupan a nadie
+--   la del doctor que se fue, el martes 13 a las 8 en el sillón archivado; y el sábado 17 de la Dra. Ruiz, una en el sillón
+--   (en_sillon también ocupa) y otra sin sillón (ocupa al doctor y a ningún sillón)
 insert into public.citas (empresa_id, sucursal_id, doctor_id, sillon_id, paciente_id, rango, estado, origen) values
   ('${E}', pruebas.id('costa'), pruebas.id('dra_costa'), pruebas.id('sillon_costa'), pruebas.id('paciente_costa'),
    tstzrange('2026-10-19 00:15-05', '2026-10-19 00:45-05'), 'atendida', 'whatsapp'),
@@ -75,7 +87,13 @@ insert into public.citas (empresa_id, sucursal_id, doctor_id, sillon_id, pacient
   ('${E}', pruebas.id('centro'), pruebas.id('ibarra'), pruebas.id('sillon_centro_2'), pruebas.id('paciente_medianoche'),
    tstzrange('2026-10-18 10:00-06', '2026-10-18 11:00-06'), 'cancelada', 'whatsapp'),
   ('${E}', pruebas.id('norte'), pruebas.id('ferrer'), pruebas.id('sillon_norte_1'), pruebas.id('paciente_no_llego'),
-   tstzrange('2026-10-18 12:00-06', '2026-10-18 13:00-06'), 'no_llego', 'doctor');
+   tstzrange('2026-10-18 12:00-06', '2026-10-18 13:00-06'), 'no_llego', 'doctor'),
+  ('${E}', pruebas.id('centro'), pruebas.id('dr_retirado'), pruebas.id('sillon_centro_3'), pruebas.id('paciente_retirado'),
+   tstzrange('2026-10-13 08:00-06', '2026-10-13 08:30-06'), 'atendida', 'recepcion'),
+  ('${E}', pruebas.id('centro'), pruebas.id('ruiz'), pruebas.id('sillon_centro_2'), pruebas.id('paciente_retirado'),
+   tstzrange('2026-10-17 19:00-06', '2026-10-17 19:45-06'), 'en_sillon', 'recepcion'),
+  ('${E}', pruebas.id('centro'), pruebas.id('ruiz'), null, pruebas.id('paciente_retirado'),
+   tstzrange('2026-10-17 20:00-06', '2026-10-17 20:30-06'), 'agendada', 'whatsapp');
 
 -- Lo cerrado y lo abierto, en la semana del 12: Centro cierra el miércoles 14 (las citas de la semilla se quedan) y Solís el
 -- viernes 16 y el sábado 17; la Dra. Ruiz abre el 14 de 10 a 11 (lo abierto le gana a lo cerrado) y el sábado 17; Ibarra el
@@ -320,7 +338,7 @@ describe("las cifras del tablero del dueño cuadran contra SQL propio (F2.5)", (
 
   describe("tablero_semanas", () => {
     it("cada columna de cada semana cuadra, con todas las sucursales y con cada una", async () => {
-      for (const [lunes, semanas] of [["2026-10-19", 8], ["2026-10-26", 3], ["2026-10-12", 1]] as const) {
+      for (const [lunes, semanas] of [["2026-10-19", 8], ["2026-10-26", 3], ["2026-10-12", 1], ["2026-10-19", 1], ["2026-10-26", 1]] as const) {
         for (const [nombre, sucursal] of Object.entries(sucursales)) {
           const params = [E, lunes, semanas, sucursal];
           const deLaFuncion = await como<Semana>("duena_ejemplo", DEL_TABLERO_SEMANAS, params);
@@ -396,12 +414,14 @@ describe("las cifras del tablero del dueño cuadran contra SQL propio (F2.5)", (
     });
 
     it.each(FUENTES)("la cita que cruza la medianoche cuenta completa en el día que empieza; la cancelada y la de no llegó no ocupan: %s", async (fuente) => {
+      // (y el domingo la Dra. Costa abre de 9 a 11: isodow 7)
       const ocupacion = async (desde: string, hasta: string, sucursal: string | null) =>
         porId(await de<Ocupacion>(fuente, "duena_ejemplo", ESPERADO_OCUPACION, DEL_TABLERO_OCUPACION, [E, desde, hasta, sucursal]));
       // el domingo 18 solo está la de medianoche (60 minutos, de Ruiz en el Sillón 1 de Centro): la cancelada de Ibarra y la
       // de no llegó de Ferrer no hacen salir a nadie, y la de Costa ya es del lunes 19 en Cancún
       expect(await ocupacion("2026-10-18", "2026-10-18", null)).toEqual(porId([
         { tipo: "doctor", id: await id("ruiz"), nombre: "Dra. Elena Ruiz Campos", sucursal_id: null, minutos_ocupados: 60, minutos_disponibles: 0 },
+        { tipo: "doctor", id: await id("dra_costa"), nombre: "Dra. Marina Costa Pérez (ficticia)", sucursal_id: null, minutos_ocupados: 0, minutos_disponibles: 120 },
         { tipo: "sillon", id: await id("sillon_centro_1"), nombre: "Sillón 1", sucursal_id: sucursales.centro, minutos_ocupados: 60, minutos_disponibles: null },
       ]));
       expect(await ocupacion("2026-10-19", "2026-10-19", sucursales.costa)).toEqual(porId([
@@ -409,6 +429,21 @@ describe("las cifras del tablero del dueño cuadran contra SQL propio (F2.5)", (
         { tipo: "sillon", id: await id("sillon_costa"), nombre: "Sillón 1", sucursal_id: sucursales.costa, minutos_ocupados: 30, minutos_disponibles: null },
       ]));
     });
+  });
+
+  it.each(FUENTES)("en el sillón también ocupa, la cita sin sillón solo al doctor, y lo archivado cuenta: %s", async (fuente) => {
+    const ocupacion = async (desde: string, hasta: string) =>
+      porId(await de<Ocupacion>(fuente, "duena_ejemplo", ESPERADO_OCUPACION, DEL_TABLERO_OCUPACION, [E, desde, hasta, sucursales.centro]));
+    // el sábado 17 en Centro solo está la Dra. Ruiz: 45 en el sillón 2 y 30 sin sillón, contra su apertura de 9 a 12
+    expect(await ocupacion("2026-10-17", "2026-10-17")).toEqual(porId([
+      { tipo: "doctor", id: await id("ruiz"), nombre: "Dra. Elena Ruiz Campos", sucursal_id: null, minutos_ocupados: 75, minutos_disponibles: 180 },
+      { tipo: "sillon", id: await id("sillon_centro_2"), nombre: "Sillón 2", sucursal_id: sucursales.centro, minutos_ocupados: 45, minutos_disponibles: null },
+    ]));
+    // el doctor que se fue y el sillón archivado, con su cita del martes 13 a las 8
+    const martes = await ocupacion("2026-10-13", "2026-10-13");
+    expect(martes).toContainEqual({ tipo: "doctor", id: await id("dr_retirado"), nombre: "Dr. Ramón Retirado Soto (ficticio)", sucursal_id: null,
+      minutos_ocupados: 30, minutos_disponibles: 60 });
+    expect(martes.find((f) => f.tipo === "sillon" && f.nombre === "Sillón 3")?.minutos_ocupados).toBeGreaterThanOrEqual(30);
   });
 
   describe("tablero_dinero", () => {
