@@ -109,3 +109,13 @@ export function resumir(d: DatosDelTablero): Resumen {
     sillones: d.ocupacion.filter((f) => f.tipo === "sillon").map(ocupado).sort(porNombre),
   };
 }
+
+/**
+ * Lo que dice a la derecha de las citas: cuántos no llegaron o que todos llegaron. Mientras ninguna esté atendida ni
+ * marcada «no llegó» (el lunes temprano, o una semana sin citas), nada: «Todos llegaron» contradecía a la nota de abajo.
+ */
+export function estadoDeCitas(r: Resumen): string | null {
+  if (r.citas.cerradas === 0) return null;
+  if (r.citas.noLlego === 0) return "Todos llegaron";
+  return `${r.citas.noLlego} ${r.citas.noLlego === 1 ? "no llegó" : "no llegaron"}`;
+}

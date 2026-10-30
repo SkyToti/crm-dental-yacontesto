@@ -18,7 +18,7 @@ import Pantalla from "../ui/PantallaCompleta";
 import { useTelefono } from "../ui/pantalla";
 import { paso, tituloDe } from "../agenda/logica";
 import { ErrorDelTablero, fuenteDeLaBase, type Fuente } from "./datos";
-import { horas, lunesDeHoy, porcentaje, resumir, SEMANAS, semanaCorta, type Ocupado, type Resumen } from "./logica";
+import { estadoDeCitas, horas, lunesDeHoy, porcentaje, resumir, SEMANAS, semanaCorta, type Ocupado, type Resumen } from "./logica";
 import { LineasPorSemana, TrazosPorSemana } from "./graficos";
 import Tesela from "./Tesela";
 
@@ -163,7 +163,7 @@ function Mosaico({ r, cargando }: { r: Resumen; cargando: boolean }) {
         etiqueta="Citas de la semana"
         cifra={String(r.citas.n)}
         sub={r.citas.contra}
-        estado={r.citas.noLlego ? `${plural(r.citas.noLlego, "no llegó", "no llegaron")}` : "Todos llegaron"}
+        estado={estadoDeCitas(r)}
         estreno={estreno}
         grafico={(m) => (
           <LineasPorSemana

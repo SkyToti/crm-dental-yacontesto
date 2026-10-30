@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparar, horas, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
+import { comparar, estadoDeCitas, horas, lunesDeHoy, porcentaje, resumir, semanaCorta } from "./logica";
 import { filaDeOcupacion, type DatosDelTablero, type FilaSemana } from "./tipos";
 
 const semana = (s: string, c: Partial<FilaSemana> = {}): FilaSemana => ({
@@ -119,5 +119,18 @@ describe("lo que manda la base de la ocupación", () => {
 
   it("un tipo que no es doctor ni sillón no se cuela como uno de los dos", () => {
     expect(() => filaDeOcupacion({ ...fila, tipo: "consultorio", sucursal_id: "suc", minutos_disponibles: 0 })).toThrow(/consultorio/);
+  });
+});
+
+describe("lo que dice el mosaico de las citas a la derecha", () => {
+  const de = (c: Partial<FilaSemana>) => estadoDeCitas(resumir(datos({ semanas: [semana("2026-10-26", c)] })));
+  it("con citas todavía sin atender ni marcar, no dice «Todos llegaron» (la revisión de fe: lunes 9:00)", () => {
+    expect(de({ citas: 40 })).toBeNull();
+    expect(de({})).toBeNull();
+  });
+  it("cuántos no llegaron, o que todos llegaron solo si ya hubo atendidas", () => {
+    expect(de({ citas: 40, atendidas: 10 })).toBe("Todos llegaron");
+    expect(de({ citas: 40, atendidas: 10, no_llego: 1 })).toBe("1 no llegó");
+    expect(de({ citas: 40, atendidas: 10, no_llego: 3 })).toBe("3 no llegaron");
   });
 });
