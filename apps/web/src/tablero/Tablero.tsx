@@ -269,7 +269,7 @@ function Ocupacion({ r, sillones, estreno }: { r: Resumen; sillones: Ocupado[]; 
       unidad={g.pct === null ? undefined : "%"}
       sub={textoDeOcupacionGeneral(g)}
       estreno={estreno}
-      nota="Lo de cada doctor, de su horario de la semana (con sus días cerrados y abiertos) · los sillones no tienen horario propio: se ve cuánto se usaron"
+      nota="Cada doctor, contra su horario de la semana (con sus días cerrados y abiertos) · lo atendido en un día cerrado cuenta dentro si cabe en ese horario; «fuera de horario» es lo que se pasa de él · los sillones no tienen horario propio: se ve cuánto se usaron"
     >
       <div className="tab-ocupacion">
         <Lista titulo="Doctores" filas={r.doctores} vacia="Ningún doctor con horario ni citas esta semana." />
